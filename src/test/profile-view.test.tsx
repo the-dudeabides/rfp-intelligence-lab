@@ -1,7 +1,7 @@
 import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {RfpWorkspace} from "@/components/rfp-workspace";
-import {parseRegistry,metrics} from "@/lib/registry-model";
+import {parseRegistry,metrics,commercialMetrics} from "@/lib/registry-model";
 import {projectRegistry,stateCounts,v03WebsiteLedExclusions,profileLabel,deadlineDiagnostics} from "@/lib/profile-view";
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 const h=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
@@ -87,4 +87,43 @@ describe("CP13 profile scope for record-level rows",()=>{
   nav("Opportunities");const tr=screen.getByText("Issuer "+ex).closest("tr")!;expect(within(tr).getByTestId("decision-cell").textContent).toBe("Shortlist");
   expect(JSON.stringify(data)).toBe(snapshot);
  });
+});
+describe("CP13 commercial metrics and dashboard projection",()=>{
+ const ex=v03WebsiteLedExclusions;
+ const data={...fixture,opportunities:[h,row(ex[0],"Research","2099-01-02",50000,"range 20000-50000"),row(ex[1],"Verifying","Rolling until filled"),row(ex[2],"Verifying","Not stated"),row("RFP-KEEP-A","Research","2099-01-03",9000,"range 1000-9000"),row("RFP-KEEP-B","Verifying","Rolling until selected")]};
+ it("scopes published ranges, rolling and unknown counts and restores all-record metrics",()=>{
+  const d=parseRegistry(data);
+  expect(commercialMetrics(d,now)).toEqual({rangeMin:21000,rangeMax:59000,rangeCount:2,rolling:2,unknown:1});
+  expect(commercialMetrics(projectRegistry(d,"v03-candidates"),now)).toEqual({rangeMin:1000,rangeMax:9000,rangeCount:1,rolling:1,unknown:0});
+  expect(commercialMetrics(projectRegistry(d,"all"),now)).toEqual(commercialMetrics(d,now));
+ });
+ it("updates dashboard commercial line and counts in the UI, with search runs all-registry",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({...data,runs:[["Run ID","Date","Profile","Count","Notes"],["RUN-1","2026-12-09","LAB-US-01 v0.2",1,"x"]]})));render(<RfpWorkspace/>);await screen.findByText("Connected");
+  const line=()=>screen.getByText(/Published ranges/).textContent;
+  expect(line()).toContain("Published ranges (2): $21,000–$59,000 · Rolling submissions: 2 · Unknown deadlines: 1");
+  fireEvent.change(screen.getByRole("combobox",{name:"Profile view"}),{target:{value:"v03-candidates"}});
+  expect(line()).toContain("Published ranges (1): $1,000–$9,000 · Rolling submissions: 1 · Unknown deadlines: 0");
+  expect(screen.getByTestId("registry-counts").textContent).toContain("Records (selected profile view): 2 of 5");
+  expect(screen.getByTestId("registry-counts").textContent).toContain("Search runs (all registry): 1");
+  fireEvent.change(screen.getByRole("combobox",{name:"Profile view"}),{target:{value:"all"}});
+  expect(line()).toContain("Published ranges (2)");expect(screen.getByTestId("registry-counts").textContent).toContain("Records (all registry): 5 of 5");
+ });
+});
+describe("CP13 registry failure handling",()=>{
+ const check=async(second:()=>Promise<Response>,status:string)=>{
+  const f=vi.fn().mockResolvedValueOnce(Response.json(fixture)).mockImplementationOnce(second);vi.stubGlobal("fetch",f);render(<RfpWorkspace/>);await screen.findByText("Connected");
+  expect(screen.getByRole("combobox",{name:"Profile view"})).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Refresh"}));
+  await screen.findByText(status);
+  expect(screen.getByRole("alert").textContent).toBe("Refresh failed; registry data cleared.");
+  expect(screen.getByText("Registry not connected")).toBeTruthy();
+  expect(screen.queryByRole("combobox",{name:"Profile view"})).toBeNull();
+  expect(screen.queryByTestId("registry-counts")).toBeNull();
+  fireEvent.click(within(screen.getByRole("navigation",{name:"Workspace"})).getByRole("button",{name:"Opportunities"}));
+  expect(screen.queryByText(/Issuer RFP-/)).toBeNull();
+  for(const n of ["Shortlist","Pursue","Decline","Restore"])expect(screen.queryByRole("button",{name:n})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Sign out"})).toBeNull();
+ };
+ it("clears data after a failed /api/registry response",()=>check(async()=>new Response(null,{status:503}),"Registry configuration incomplete"));
+ it("clears data after a network rejection",()=>check(()=>Promise.reject(new TypeError("network")),"Registry unavailable"));
 });

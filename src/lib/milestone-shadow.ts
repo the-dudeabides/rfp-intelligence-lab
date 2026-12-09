@@ -28,6 +28,13 @@ export function normalizationValid(raw:string,timezone:string|null,utc:string):b
  if(fixed!==undefined)return at===Date.parse((m[1]??"")+"T"+(m[2]??"")+":"+(m[3]??"")+":00Z")+fixed*3600000&&localAt(at,timezone)===local;
  try{if(localAt(at,timezone)!==local)return false;return localAt(at-3600000,timezone)!==local&&localAt(at+3600000,timezone)!==local;}catch{return false;}
 }
+const normRaw=(v:string)=>v.trim().replace(/\s+/g," ").toUpperCase();
+/** Conservative duplicate test: equal valid Verified UTC instants are the same claim regardless of raw formatting; otherwise compare normalized raw text. */
+export function sameClaim(a:{raw:string;timezone:string|null;verifiedUtc:string|null},b:{raw:string;timezone:string|null;verifiedUtc:string|null}){
+ const va=a.verifiedUtc!==null&&normalizationValid(a.raw,a.timezone,a.verifiedUtc),vb=b.verifiedUtc!==null&&normalizationValid(b.raw,b.timezone,b.verifiedUtc);
+ if(va&&vb)return Date.parse(a.verifiedUtc??"")===Date.parse(b.verifiedUtc??"");
+ return normRaw(a.raw)===normRaw(b.raw);
+}
 export function parseShadow(input:{opportunityIds:readonly string[];sourceIds:readonly string[];runIds:readonly string[];evidence:unknown[][];milestones:unknown[][]}):ShadowResult{
  const errors:string[]=[];const ids=new Set(input.opportunityIds),sources=new Set(input.sourceIds),runs=new Set(input.runIds);
  if(!headerOk(input.evidence,evidenceV2Headers))errors.push("Schema: evidence v2");
@@ -77,8 +84,7 @@ export function parseShadow(input:{opportunityIds:readonly string[];sourceIds:re
   const first=g[0];if(!first)continue;
   if(g.length<2){errors.push("Conflict group needs at least two claims");continue;}
   if(g.some(m=>m.opportunityId!==first.opportunityId||m.type!==first.type)){errors.push("Conflict group mixes opportunities or types");continue;}
-  const claims=g.map(m=>m.raw+"|"+(m.verifiedUtc??""));
-  if(new Set(claims).size<g.length){errors.push("Duplicate milestone claim");continue;}
+  if(g.some((m,i)=>g.some((o,j)=>j>i&&sameClaim(m,o)))){errors.push("Duplicate milestone claim");continue;}
   if(new Set(g.map(m=>evidence.get(m.evidenceId)?.sourceId)).size<g.length){errors.push("Conflict requires distinct sources");continue;}
   conflicts.push({claimGroup,opportunityId:first.opportunityId,type:first.type,milestoneIds:g.map(m=>m.milestoneId),status:"disputed"});
  }
