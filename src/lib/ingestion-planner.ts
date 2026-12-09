@@ -37,3 +37,38 @@ export function planInsert(snapshot:Snapshot,bundle:InsertBundle):Plan{
  if(registryIntegrity(next).length)return blocked("Proposed registry fails integrity");
  return {status:"INSERT",reason:"Validated append-only plan; not authorization to write",appends:entries.map(({target,row})=>({target,row:row.slice()}))};
 }
+
+export type RevisionBundle={expected:Cell[];opportunity:Cell[];evidence:Cell[];activity:Cell[];run:Cell[];kind:"amendment"|"closure";verifiedByResearch:boolean};
+export type RevisionPlan={status:"UPDATE"|"IDENTICAL_NOOP"|"BLOCKED";reason:string;replacement?:{id:string;expected:Cell[];row:Cell[]};appends:{target:Target;row:Cell[]}[]};
+const denyRevision=(reason:string):RevisionPlan=>({status:"BLOCKED",reason,appends:[]});
+const rowValid=(target:Target,row:Cell[])=>Array.isArray(row)&&row.length===registryHeaders[target].length&&row.every(v=>typeof v==="string"||(typeof v==="number"&&Number.isFinite(v)));
+const runValid=(r:Cell[],count:number)=>rowValid("runs",r)&&typeof r[0]==="string"&&/^RFP-RUN-[A-Za-z0-9_-]+$/.test(r[0])&&/^\d{4}-\d{2}-\d{2}$/.test(String(r[1]))&&validText(r[2])&&r[3]===count&&validText(r[4]);
+export function planZeroRun(snapshot:Snapshot,row:Cell[]):Plan{
+ if(registryIntegrity(snapshot).length||!runValid(row,0))return blocked("Invalid baseline or zero-result run");
+ const old=snapshot.runs.slice(1).filter(r=>r[0]===row[0]);
+ if(old.length)return old.length===1&&same(old[0]!,row,5)?{status:"IDENTICAL_NOOP",reason:"Run already recorded",appends:[]}:blocked("Run ID conflict");
+ return {status:"INSERT",reason:"Record completed zero-result run only",appends:[{target:"runs",row:row.slice()}]};
+}
+export function planRevision(snapshot:Snapshot,b:RevisionBundle):RevisionPlan{
+ if(registryIntegrity(snapshot).length)return denyRevision("Invalid baseline integrity");
+ if(!b||!["amendment","closure"].includes(b.kind)||b.verifiedByResearch!==true)return denyRevision("Research verification required");
+ if(!rowValid("opportunities",b.expected)||!rowValid("opportunities",b.opportunity)||!rowValid("evidence",b.evidence)||!rowValid("activity",b.activity)||!runValid(b.run,0))return denyRevision("Invalid revision shape");
+ const old=b.expected,n=b.opportunity,id=old[0],v=old[10],run=b.run[0];
+ if(typeof id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(id)||typeof v!=="number"||!Number.isInteger(v)||v<1||n[0]!==id||n[1]!==old[1]||n[3]!==old[3]||n[10]!==v+1||!url(n[9]))return denyRevision("Identity or version changed incorrectly");
+ if(b.evidence[0]!==id||b.evidence[2]!==run||!url(b.evidence[1])||!validText(b.evidence[3])||b.activity[0]!==id||b.activity[1]!==v+1||b.activity[3]!==run||!validText(b.activity[2])||String(b.activity[2]).startsWith("APP:"))return denyRevision("Invalid revision provenance");
+ if(b.kind==="closure"?n[7]!=="Closed":!["Research","Verifying","Market intelligence"].includes(String(n[7])))return denyRevision("Unsupported intelligence disposition");
+ if(["Archived","Declined","No-bid"].includes(String(old[7])))return denyRevision("Preserve existing manual disposition");
+ if(n[5]!==old[5]||n[6]!==old[6])return denyRevision("Budget changes require separate validated contract");
+ if(same(old.slice(0,10),n.slice(0,10),10))return denyRevision("No material opportunity change");
+ const current=snapshot.opportunities.slice(1).filter(r=>r[0]===id);
+ const existingRun=snapshot.runs.slice(1).filter(r=>r[0]===run);
+ const evidence=snapshot.evidence.slice(1).filter(r=>r[2]===run),activity=snapshot.activity.slice(1).filter(r=>r[3]===run);
+ if(existingRun.length||evidence.length||activity.length){
+  if(current.length===1&&same(current[0]!,n,11)&&existingRun.length===1&&same(existingRun[0]!,b.run,5)&&evidence.length===1&&same(evidence[0]!,b.evidence,4)&&activity.length===1&&same(activity[0]!,b.activity,4))return {status:"IDENTICAL_NOOP",reason:"Revision already committed",appends:[]};
+  return denyRevision("Partial or conflicting revision replay");
+ }
+ if(current.length!==1||!same(current[0]!,old,11))return denyRevision("Stale expected opportunity");
+ const next={...snapshot,opportunities:snapshot.opportunities.map((r,i)=>i&&r[0]===id?n.slice():r),evidence:[...snapshot.evidence,b.evidence],activity:[...snapshot.activity,b.activity],runs:[...snapshot.runs,b.run]};
+ if(registryIntegrity(next).length)return denyRevision("Proposed registry fails integrity");
+ return {status:"UPDATE",reason:"Verified revision plan; not authorization to write",replacement:{id,expected:old.slice(),row:n.slice()},appends:[{target:"evidence",row:b.evidence.slice()},{target:"activity",row:b.activity.slice()},{target:"runs",row:b.run.slice()}]};
+}
