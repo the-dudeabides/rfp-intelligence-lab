@@ -1,0 +1,22 @@
+import {describe,it,expect} from "vitest";
+import {parseShadow,evidenceV2Headers,milestoneHeaders,legacyMilestone} from "@/lib/milestone-shadow";
+// Synthetic-only identifiers; no issuer records.
+const E=[...evidenceV2Headers],M=[...milestoneHeaders];
+const ev=(id:string,src="SRC-A",verified=true,opp="SYN-1")=>[id,opp,"https://example.com/"+id,src,"RUN-S",verified?"Verified":"Pending",verified?"2026-12-01T00:00:00Z":""];
+const ms=(id:string,evId:string,o:Partial<{raw:string;tz:string;utc:string;ctl:string;amd:string;status:string;opp:string}> ={})=>[o.opp??"SYN-1",id,"initial submission",o.raw??"2027-01-12 14:00 EST",o.tz??"America/New_York",o.utc??"2027-01-12T19:00:00Z","TRUE",o.ctl??"TRUE",evId,"2026-12-01T00:00:00Z",o.amd??"",o.status??"recorded"];
+const base=(evidence:unknown[][],milestones:unknown[][])=>parseShadow({opportunityIds:["SYN-1","SYN-2"],sourceIds:["SRC-A","SRC-B"],runIds:["RUN-S"],evidence:[E,...evidence],milestones:[M,...milestones]});
+describe("shadow milestone parser",()=>{
+ it("accepts a valid verified controlling milestone",()=>{const r=base([ev("EV-1")],[ms("M-1","EV-1")]);expect(r.errors).toEqual([]);expect(r.milestones).toHaveLength(1);});
+ it("accepts unverified rows but rejects recorded status on unverified evidence",()=>{expect(base([ev("EV-1","SRC-A",false)],[ms("M-1","EV-1",{ctl:"FALSE",utc:"",status:"unverified"})]).errors).toEqual([]);expect(base([ev("EV-1","SRC-A",false)],[ms("M-1","EV-1")]).errors).toContain("Recorded milestone requires verified evidence");});
+ it("rejects duplicate and missing joins",()=>{const r=base([ev("EV-1"),ev("EV-1"),["EV-2","NOPE","https://example.com","SRC-X","RUN-X","Verified","2026-12-01T00:00:00Z"]],[ms("M-1","EV-1"),ms("M-1","EV-1"),ms("M-2","EV-MISSING")]);expect(r.errors).toEqual(expect.arrayContaining(["Invalid or duplicate evidence ID","Evidence opportunity join missing","Evidence source join missing","Evidence run join missing","Milestone evidence join missing","Invalid milestone identity"]));});
+ it("rejects malformed headers",()=>{expect(parseShadow({opportunityIds:[],sourceIds:[],runIds:[],evidence:[["Wrong"]],milestones:[M]}).errors).toEqual(["Schema: evidence v2"]);});
+ it("rejects timezone mismatch",()=>{expect(base([ev("EV-1")],[ms("M-1","EV-1",{tz:"America/Chicago"})]).errors).toContain("Invalid normalized deadline");expect(base([ev("EV-1")],[ms("M-1","EV-1",{utc:"2027-01-12T18:00:00Z"})]).errors).toContain("Invalid normalized deadline");});
+ it("handles amended and superseded dates",()=>{const ok=base([ev("EV-1"),ev("EV-2")],[ms("M-1","EV-1",{ctl:"FALSE",status:"superseded"}),ms("M-2","EV-2",{raw:"2027-01-19 14:00 EST",utc:"2027-01-19T19:00:00Z",amd:"AMD-1"})]);expect(ok.errors).toEqual([]);expect(ok.conflicts).toEqual([]);expect(base([ev("EV-1")],[ms("M-1","EV-1",{ctl:"FALSE",status:"superseded"})]).errors).toContain("Superseded milestone without amendment replacement");});
+ it("enforces one controlling initial submission per opportunity",()=>{expect(base([ev("EV-1"),ev("EV-2","SRC-B")],[ms("M-1","EV-1"),ms("M-2","EV-2")]).errors).toContain("Invalid controlling milestone");});
+ it("groups disputed dates only with distinct sources and different claims",()=>{const two=(src:string,raw2:string,utc2:string)=>base([ev("EV-1"),ev("EV-2",src)],[ms("M-1","EV-1",{ctl:"FALSE"}),ms("M-2","EV-2",{ctl:"FALSE",raw:raw2,utc:utc2})]);
+  const d=two("SRC-B","2027-01-13 14:00 EST","2027-01-13T19:00:00Z");expect(d.errors).toEqual([]);expect(d.conflicts).toEqual([{opportunityId:"SYN-1",type:"initial submission",milestoneIds:["M-1","M-2"],status:"disputed"}]);
+  expect(two("SRC-A","2027-01-13 14:00 EST","2027-01-13T19:00:00Z").errors).toContain("Conflict requires distinct sources");
+  expect(two("SRC-B","2027-01-12 14:00 EST","2027-01-12T19:00:00Z").errors).toContain("Duplicate milestone claim");});
+ it("does not mutate inputs",()=>{const e=[E,ev("EV-1")],m=[M,ms("M-1","EV-1")],snap=JSON.stringify([e,m]);parseShadow({opportunityIds:["SYN-1"],sourceIds:["SRC-A"],runIds:["RUN-S"],evidence:e,milestones:m});expect(JSON.stringify([e,m])).toBe(snap);});
+ it("presents legacy deadlines as unclassified with literal timezone only",()=>{expect(legacyMilestone("2027-01-12 14:00 EST")).toEqual({raw:"2027-01-12 14:00 EST",role:"Unclassified",timezoneLabel:"EST",normalizedUtc:"Unknown",verifiedAt:"Unknown",controlling:"Unknown"});expect(legacyMilestone("2027-01-12").timezoneLabel).toBeNull();});
+});
