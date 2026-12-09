@@ -2,7 +2,10 @@ name: RFP CI
 on:
   pull_request:
   push:
-    branches: [main, "feat/**"]
+    branches: [main]
+concurrency:
+  group: rfp-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
