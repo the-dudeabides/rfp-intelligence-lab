@@ -1,5 +1,5 @@
 export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string };
-export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][]; writable:boolean };
+export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][]; writable:boolean; evidence:string[][]; activity:string[][] };
 const str=(v:unknown)=>typeof v==="string"||typeof v==="number"?String(v):"";
 function rows(v:unknown):unknown[][]{if(!Array.isArray(v)||!v.every(Array.isArray))throw Error("Unexpected registry schema");return v;}
 export function parseRegistry(v:unknown):Registry {
@@ -16,7 +16,7 @@ export function parseRegistry(v:unknown):Registry {
  return {id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9]),decision:decisions.get(id)??""};
  });
  if(typeof x["retrievedAt"]!=="string"||!Number.isFinite(Date.parse(x["retrievedAt"])))throw Error("Missing retrieval timestamp");
- return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str)),writable:x["writable"]===true};
+ return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str)),writable:x["writable"]===true,evidence:x["evidence"]===undefined?[]:rows(x["evidence"]).map(a=>a.map(str)),activity:x["activity"]===undefined?[]:rows(x["activity"]).map(a=>a.map(str))};
 }
 export function daysLeft(raw:string,now:Date):number|null{
  const m=/^(\d{4})-(\d{2})-(\d{2})(?:\s|$)/.exec(raw);if(!m)return null;
@@ -59,3 +59,6 @@ export function safeUrl(raw:string){try{const u=new URL(raw);return ["https:","h
 
 export const pursuitActions=["Archive","Restore","Shortlist","Pursue","Decline"] as const;
 export type PursuitAction=(typeof pursuitActions)[number];
+
+export function evidenceFor(data:Registry,id:string){return data.evidence.slice(1).filter(r=>r[0]===id).map(r=>({url:safeUrl(r[1]??""),origin:r[2]??"",status:r[3]??""}));}
+export function submissionGroups(items:Opportunity[],now:Date){const groups=new Map<string,Opportunity[]>();for(const o of items){if(lifecycle(o,now)!=="Active"&&lifecycle(o,now)!=="Verification")continue;const kind=deadlineKind(o.deadline),key=kind==="Fixed"?o.deadline.slice(0,10):kind==="Rolling"?"Rolling":"Unknown";groups.set(key,[...(groups.get(key)??[]),o]);}return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b));}
