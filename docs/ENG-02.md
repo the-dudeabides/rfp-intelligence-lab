@@ -1,0 +1,2 @@
+# ENG-02
+Append-only application decisions in existing Activity A:D. Event APP:<action>, Run APP-<timestamp>-<uuid>. Last appended decision wins. Research state remains owned by Workstream B; no opportunity rows or qualification scores overwritten. Default read-only. Enable RFP_ENABLE_WRITEBACK=true and re-consent to Google spreadsheets scope only after approval; scope covers accessible spreadsheets, endpoint hardcodes registry ID and append range. No hard delete. Concurrent append ordering is provider order; full concurrency and hosted writeback acceptance pending.
