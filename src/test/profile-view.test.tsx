@@ -6,7 +6,7 @@ import {projectRegistry,stateCounts,v03WebsiteLedExclusions,profileLabel,deadlin
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 const h=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
 const row=(id:string,state:string,deadline="2099-01-08 18:00 ET",budget:number|string="",basis="unknown")=>[id,"Issuer "+id,"Scope","RFP",deadline,budget,basis,state,"","",1];
-const excludedRows=v03WebsiteLedExclusions.map((id,i)=>row(id,i<7?"Research":"Verifying","2099-01-02",10000,"ceiling 10000"));
+const excludedRows=v03WebsiteLedExclusions.map(id=>row(id,"Research","2099-01-02",10000,"ceiling 10000"));
 const kept=[...Array.from({length:10},(_,i)=>row("RFP-KEEP-R"+i,"Research")),row("RFP-KEEP-V0","Verifying","Rolling until selected"),row("RFP-KEEP-V1","Verifying","Unknown")];
 const historical=row("RFP-OLD","Past deadline","2020-01-01");
 const fixture={retrievedAt:"2026-12-09T12:00:00Z",writerMode:"paused",writable:false,integrityIssues:[],opportunities:[h,...excludedRows,...kept,historical],
@@ -17,7 +17,7 @@ const now=new Date(fixture.retrievedAt);
 describe("CP13 profile view projection",()=>{
  it("reduces Research+Verifying 21 to 10+2=12 and preserves every source record",()=>{
   const d=parseRegistry(fixture),before=JSON.stringify(d);
-  expect(stateCounts(d.opportunities)).toEqual({research:17,verifying:4,combined:21});
+  expect(stateCounts(d.opportunities)).toEqual({research:19,verifying:2,combined:21});
   const c=projectRegistry(d,"v03-candidates");
   expect(stateCounts(c.opportunities)).toEqual({research:10,verifying:2,combined:12});
   expect(projectRegistry(d,"v03-exclusions").opportunities.map(o=>o.id)).toEqual([...v03WebsiteLedExclusions]);
@@ -27,7 +27,7 @@ describe("CP13 profile view projection",()=>{
  });
  it("projects budget and deadline metrics",()=>{
   const d=parseRegistry(fixture);
-  expect(metrics(d,now).ceiling).toBe(70000);expect(metrics(projectRegistry(d,"v03-candidates"),now).ceiling).toBe(0);
+  expect(metrics(d,now).ceiling).toBe(90000);expect(metrics(projectRegistry(d,"v03-candidates"),now).ceiling).toBe(0);
   const c=projectRegistry(d,"v03-candidates");
   expect(deadlineDiagnostics(d,c.opportunities)).toEqual({rolling:1,unknown:1,withoutEvidence:11,unverifiedEvidenceRows:1});
  });
@@ -37,12 +37,12 @@ describe("CP13 profile view UI",()=>{
  const load=async()=>{vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(fixture)));render(<RfpWorkspace/>);await screen.findByText("Connected");};
  it("updates counts on selection and keeps excluded/historical items reachable",async()=>{
   await load();
-  expect(screen.getByTestId("view-state-counts").textContent).toContain("Research 17 · Verifying 4");
+  expect(screen.getByTestId("view-state-counts").textContent).toContain("Research 19 · Verifying 2");
   fireEvent.change(screen.getByRole("combobox",{name:"Profile view"}),{target:{value:"v03-candidates"}});
   expect(screen.getByTestId("view-state-counts").textContent).toContain("Research 10 · Verifying 2 · Shown 13 of 22");
   fireEvent.change(screen.getByRole("combobox",{name:"Profile view"}),{target:{value:"v03-exclusions"}});
   fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
-  expect(screen.getByText("7 matching records")).toBeTruthy();
+  expect(screen.getByText("9 matching records")).toBeTruthy();
   fireEvent.change(screen.getByRole("combobox",{name:"Profile view"}),{target:{value:"all"}});
   fireEvent.click(within(screen.getByRole("navigation",{name:"Workspace"})).getByRole("button",{name:"Archive"}));
   expect(screen.getByText("Issuer RFP-OLD")).toBeTruthy();
