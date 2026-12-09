@@ -11,4 +11,4 @@
 - [x] Add exact-ID analyst-supplied feasibility context for the five pilot records
 - [x] Add feasibility mapping and panel tests
 - [x] Run focused/full tests, typecheck, targeted lint and inspect preview
-- [ ] Commit the verified revision; hold publication for review
+- [x] Commit the verified revision; hold publication for review
