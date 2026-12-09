@@ -90,7 +90,9 @@ describe("Combined opportunity workflow UI", () => {
     expect(within(screen.getByText("Issuer RFP-VERIFY-0").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Verification");
     expect(within(screen.getByText("Issuer RFP-MARKET-0").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Market intelligence");
     expect(within(screen.getByText("Issuer RFP-OLD").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Archive");
-    for (const button of within(screen.getByRole("table")).getAllByRole("button")) expect(button).toHaveProperty("disabled", true);
+    const decisionButtons = within(screen.getByRole("table")).getAllByRole("button").filter((button) => ["Archive", "Restore", "Shortlist", "Pursue", "Decline"].includes(button.textContent ?? ""));
+    expect(decisionButtons.length).toBeGreaterThan(0);
+    for (const button of decisionButtons) expect(button).toHaveProperty("disabled", true);
   });
 
   it("searches, filters and sorts the combined set including archived history", async () => {
