@@ -1,0 +1,82 @@
+// Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
+type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[] };
+type Session = { token: string; email: string; exp: number };
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0));
+const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
+function config(env: unknown): Config | null {
+  const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
+  const get = (k:string) => typeof bindings[k] === "string" ? String(bindings[k]) : (typeof process !== "undefined" ? process.env[k] || "" : "");
+  const clientId=get("GOOGLE_CLIENT_ID"), secret=get("GOOGLE_CLIENT_SECRET"), sheet=get("GOOGLE_SPREADSHEET_ID"), redirect=get("GOOGLE_REDIRECT_URI"), allowed=get("GOOGLE_ALLOWED_EMAILS").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(!clientId || !secret || !/^[\w-]+$/.test(sheet) || redirect !== "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback" || !allowed.length) return null;
+  return {clientId,secret,sheet,redirect,allowed};
+}
+async function key(c:Config) {
+  return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("rfp-session-v1:"+c.secret)),{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function seal(c:Config,value:unknown) {
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},await key(c),enc.encode(JSON.stringify(value)));
+  return b64(iv)+"."+b64(new Uint8Array(data));
+}
+async function open(c:Config,value:string) {
+  try {const [iv,data]=value.split("."); if(!iv||!data)return null;
+    return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(iv)},await key(c),unb64(data))));
+  } catch {return null;}
+}
+function cookie(req:Request,name:string){return (req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";}
+function set(name:string,value:string,max:number){return name+"="+value+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+max;}
+const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"};
+function json(value:unknown,status=200){return Response.json(value,{status,headers});}
+function redirect(url:string,cookies:string[]=[]){const h=new Headers({...headers,Location:url});for(const c of cookies)h.append("Set-Cookie",c);return new Response(null,{status:303,headers:h});}
+export async function registryGateway(req:Request,env:unknown):Promise<Response|null>{
+  const url=new URL(req.url), path=url.pathname;
+  if(!["/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry"].includes(path))return null;
+  const c=config(env);
+  if(!c)return json({error:"Registry configuration incomplete"},503);
+  if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
+  try{
+    if(path==="/api/auth/google" && req.method==="GET"){
+      const state=random(), verifier=random();
+      const challenge=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
+      const target=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      target.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",scope:"openid email https://www.googleapis.com/auth/spreadsheets.readonly",state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}).toString();
+      return redirect(target.toString(),[set("__Host-rfp-flow",await seal(c,{state,verifier,exp:Date.now()+600000}),600),set("__Host-rfp-session","",0)]);
+    }
+    if(path==="/api/auth/google/callback" && req.method==="GET"){
+      const flow=await open(c,cookie(req,"__Host-rfp-flow")), code=url.searchParams.get("code"), state=url.searchParams.get("state");
+      if(!flow || !code || !state || flow.state!==state || flow.exp<=Date.now())return json({error:"Invalid or expired sign-in"},400);
+      const exchange=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:c.clientId,client_secret:c.secret,redirect_uri:c.redirect,grant_type:"authorization_code",code_verifier:flow.verifier})});
+      if(!exchange.ok)return json({error:"Google authorization failed"},401);
+      const tokens=await exchange.json() as {access_token?:string;expires_in?:number};
+      if(!tokens.access_token || !tokens.expires_in)return json({error:"Invalid Google authorization"},401);
+      const info=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{Authorization:"Bearer "+tokens.access_token}});
+      if(!info.ok)return json({error:"Identity verification failed"},401);
+      const user=await info.json() as {email?:string;email_verified?:boolean};
+      const email=user.email?.toLowerCase()||"";
+      if(user.email_verified!==true || !c.allowed.includes(email))return json({error:"Account not authorized"},403);
+      const ttl=Math.min(3600,Math.floor(tokens.expires_in)-30);
+      if(ttl<=0)return json({error:"Authorization expired"},401);
+      return redirect("/",[set("__Host-rfp-flow","",0),set("__Host-rfp-session",await seal(c,{token:tokens.access_token,email,exp:Date.now()+ttl*1000}),ttl)]);
+    }
+    if(path==="/api/auth/logout" && req.method==="POST"){
+      if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
+      return redirect("/",[set("__Host-rfp-session","",0),set("__Host-rfp-flow","",0)]);
+    }
+    if(path==="/api/registry" && req.method==="GET"){
+      const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
+      if(!s || typeof s.token!=="string" || !Number.isFinite(s.exp) || s.exp<=Date.now() || !c.allowed.includes(s.email))return json({error:"Sign in required"},401);
+      const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
+      for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C"])target.searchParams.append("ranges",range);
+      target.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
+      const result=await fetch(target,{headers:{Authorization:"Bearer "+s.token}});
+      if(!result.ok)return json({error:result.status===401?"Sign in again":"Registry unavailable"},result.status===401?401:502);
+      const data=await result.json() as {valueRanges?:{values?:unknown[][]}[]};
+      if(data.valueRanges?.length!==4)return json({error:"Registry schema unavailable"},502);
+      return json({retrievedAt:new Date().toISOString(),opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[]});
+    }
+    return json({error:"Method not allowed"},405);
+  }catch{return json({error:"Registry or authorization unavailable"},502);}
+}

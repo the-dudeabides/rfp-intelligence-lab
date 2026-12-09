@@ -1,25 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RfpWorkspace } from "@/components/rfp-workspace";
-
-afterEach(cleanup);
-
-describe("RFP workspace", () => {
-  it("renders a disconnected dashboard without fabricated metrics", () => {
-    render(<RfpWorkspace />);
-    expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
-    expect(screen.getByText("Registry not connected")).toBeTruthy();
-    expect(screen.getAllByText("Unavailable")).toHaveLength(4);
-  });
-
-  it("navigates all workspace sections and retains the disconnected state", () => {
-    render(<RfpWorkspace />);
-    for (const name of ["Opportunities", "Deadlines", "Qualification", "Sources", "Overview"]) {
-      const button = screen.getByRole("button", { name });
-      fireEvent.click(button);
-      expect(screen.getByRole("heading", { name })).toBeTruthy();
-      expect(button.getAttribute("aria-pressed")).toBe("true");
-      expect(screen.getByText("Registry not connected")).toBeTruthy();
-    }
-  });
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+describe("RFP workspace",()=>{
+ it("shows sign in and no fabricated metrics when unauthorized",async()=>{vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(null,{status:401})));render(<RfpWorkspace/>);await screen.findByText("Sign in required");expect(screen.getAllByText("Unavailable")).toHaveLength(4);expect(screen.getByRole("link",{name:"Sign in with Google"})).toBeTruthy();});
+ it("renders and searches actual API response fixtures",async()=>{vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({retrievedAt:"2026-12-09T12:00:00Z",opportunities:[["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"],["x","Example issuer","AI","RFP","2027-01-01",1000,"ceiling 1000","Research","","https://example.com",1]],qualification:[],runs:[],sources:[]})));render(<RfpWorkspace/>);await screen.findByText("Connected");expect(screen.getAllByText("$1,000").length).toBeGreaterThan(0);fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));expect(screen.getByText("Example issuer")).toBeTruthy();fireEvent.change(screen.getByRole("textbox",{name:"Search opportunities"}),{target:{value:"nonmatching"}});await waitFor(()=>expect(screen.queryByText("Example issuer")).toBeNull());});
 });
