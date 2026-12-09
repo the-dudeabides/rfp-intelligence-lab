@@ -36,7 +36,7 @@ export function RfpWorkspace(){
   return()=>{live=false;controller.abort();};
  },[revision]);
  const refresh=()=>{setData(null);setStatus("Loading registry");setRevision(n=>n+1);};
- const decide=async(id:string,action:PursuitAction)=>{if(!data?.writable||busy)return;setBusy(true);setDecisionError("");try{const r=await fetch("/api/registry/decision",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action,requestId:crypto.randomUUID()})});if(!r.ok)throw Error("Decision not confirmed. Refresh before retrying.");refresh();}catch{setDecisionError("Decision not confirmed. Refresh before retrying.");}finally{setBusy(false);}};
+ const decide=async(id:string,action:PursuitAction)=>{if(!data?.writable||busy)return;setBusy(true);setDecisionError("");try{const r=await fetch("/api/registry/decision",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action,requestId:crypto.randomUUID(),expectedVersion:data.opportunities.find(o=>o.id===id)?.version})});if(!r.ok)throw Error("Decision not confirmed. Refresh before retrying.");refresh();}catch{setDecisionError("Decision not confirmed. Refresh before retrying.");}finally{setBusy(false);}};
  const now=new Date(clock);
  const m=data?metrics(data,now):null;
  const commercial=data?commercialMetrics(data,now):null;

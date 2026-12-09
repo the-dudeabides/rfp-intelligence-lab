@@ -1,4 +1,4 @@
-export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string };
+export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string; version:number };
 export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][]; writable:boolean; evidence:string[][]; activity:string[][]; integrityIssues:string[]; writerMode:string };
 const str=(v:unknown)=>typeof v==="string"||typeof v==="number"?String(v):"";
 function rows(v:unknown):unknown[][]{if(!Array.isArray(v)||!v.every(Array.isArray))throw Error("Unexpected registry schema");return v;}
@@ -13,7 +13,7 @@ export function parseRegistry(v:unknown):Registry {
  const opportunities=r.slice(1).filter(a=>str(a[0])).map(a=>{
  const id=str(a[0]);if(seen.has(id))throw Error("Duplicate opportunity ID");seen.add(id);
  const budget=typeof a[5]==="number"&&Number.isFinite(a[5])&&a[5]>=0?a[5]:null;
- return {id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9]),decision:decisions.get(id)??""};
+ return {id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9]),decision:decisions.get(id)??"",version:typeof a[10]==="number"?a[10]:0};
  });
  if(typeof x["retrievedAt"]!=="string"||!Number.isFinite(Date.parse(x["retrievedAt"])))throw Error("Missing retrieval timestamp");
  return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str)),writable:x["writable"]===true,integrityIssues:Array.isArray(x["integrityIssues"])?x["integrityIssues"].map(str):[],writerMode:str(x["writerMode"]),evidence:x["evidence"]===undefined?[]:rows(x["evidence"]).map(a=>a.map(str)),activity:x["activity"]===undefined?[]:rows(x["activity"]).map(a=>a.map(str))};
