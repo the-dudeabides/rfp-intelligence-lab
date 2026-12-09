@@ -66,3 +66,25 @@ describe("CP13 profile view UI",()=>{
   expect(screen.getByText(/do not include an explicit run type/)).toBeTruthy();
  });
 });
+describe("CP13 profile scope for record-level rows",()=>{
+ it("hides an excluded record's qualification, evidence and activity in the candidate view and restores them in All",async()=>{
+  const data=structuredClone(fixture);const ex=v03WebsiteLedExclusions[0];
+  data.evidence.push([ex,"https://example.com/ex","RUN-1","Original only"]);
+  const snapshot=JSON.stringify(data);
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(data)));render(<RfpWorkspace/>);await screen.findByText("Connected");
+  const sel=()=>screen.getByRole("combobox",{name:"Profile view"});
+  const nav=(n:string)=>fireEvent.click(within(screen.getByRole("navigation",{name:"Workspace"})).getByRole("button",{name:n}));
+  expect(screen.getByTestId("registry-counts").textContent).toContain("Qualification rows (all registry): 1 · Evidence rows (all registry): 3 · Activity rows (all registry): 1 · Search runs (all registry): 0");
+  fireEvent.change(sel(),{target:{value:"v03-candidates"}});
+  expect(screen.getByTestId("registry-counts").textContent).toContain("Qualification rows (selected profile view): 0 · Evidence rows (selected profile view): 2 · Activity rows (selected profile view): 0");
+  nav("Qualification");expect(screen.queryByText(ex)).toBeNull();
+  nav("Evidence");expect(screen.queryByText("Issuer "+ex+" · 1 evidence records")).toBeNull();
+  nav("Activity");expect(screen.queryByText("APP:Shortlist")).toBeNull();
+  fireEvent.change(sel(),{target:{value:"all"}});
+  nav("Qualification");expect(screen.getByText(ex)).toBeTruthy();
+  nav("Evidence");expect(screen.getByText("Issuer "+ex+" · 1 evidence records")).toBeTruthy();
+  nav("Activity");expect(screen.getByText("APP:Shortlist")).toBeTruthy();
+  nav("Opportunities");const tr=screen.getByText("Issuer "+ex).closest("tr")!;expect(within(tr).getByTestId("decision-cell").textContent).toBe("Shortlist");
+  expect(JSON.stringify(data)).toBe(snapshot);
+ });
+});
