@@ -26,10 +26,12 @@ export function daysLeft(raw:string,now:Date):number|null{
  const part=(t:string)=>Number(p.find(x=>x.type===t)?.value);
  return Math.round((date-Date.UTC(part("year"),part("month")-1,part("day")))/86400000);
 }
-export function isReview(o:Opportunity){return o.type==="RFP"&&["Research","Verifying","Qualified","Shortlisted","Pursuing"].includes(o.state);}
+export function isSolicitation(type:string){return ["RFP","ITN","RFQ","IFB","ITB","RFT"].includes(type.trim().toUpperCase());}
+export function isReview(o:Opportunity){return isSolicitation(o.type)&&["Research","Verifying","Qualified","Shortlisted","Pursuing"].includes(o.state);}
 export function lifecycle(o:Opportunity,now:Date):"Active"|"Archive"|"Verification"|"Market intelligence"{
  if(["Archive","Decline"].includes(o.decision??"")||["Archived","Past deadline","Closed","No-bid","Declined"].includes(o.state)||deadlinePassed(o.deadline,now))return "Archive";
- if(o.type!=="RFP")return "Market intelligence";
+ if(["RFI","SOURCES SOUGHT"].includes(o.type.trim().toUpperCase()))return "Market intelligence";
+ if(!isSolicitation(o.type))return "Verification";
  if(o.state==="Verifying"||daysLeft(o.deadline,now)===null)return "Verification";
  return isReview(o)?"Active":"Verification";
 }
@@ -47,7 +49,7 @@ export function deadlinePassed(raw:string,now:Date){
  const last=new Intl.DateTimeFormat("en-CA",{timeZone:"Pacific/Honolulu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);const p=(t:string)=>last.find(x=>x.type===t)?.value??"";
  return p("year")+"-"+p("month")+"-"+p("day")>raw.slice(0,10);
 }
-export function qualificationRank(data:Registry,id:string){const r=data.qualification.slice(1).find(a=>a[0]===id&&a[1]==="LAB-US-01 v0.2");return r&&Number(r[5])>0&&r[3]!==""?{lower:Number(r[3]),upper:Number(r[4]),coverage:Number(r[5]),gate:r[2]??"UNKNOWN",tier:r[6]??"RESEARCH"}:null;}
+export function qualificationRank(data:Registry,id:string){const r=data.qualification.slice(1).find(a=>a[0]===id&&a[1]==="LAB-US-01 v0.2");if(!r||[r[3],r[4],r[5]].some(v=>v===undefined||v.trim()===""))return null;const lower=Number(r[3]),upper=Number(r[4]),coverage=Number(r[5]);return [lower,upper,coverage].every(Number.isFinite)&&lower>=0&&upper>=lower&&upper<=100&&coverage>0&&coverage<=100?{lower,upper,coverage,gate:r[2]??"UNKNOWN",tier:r[6]??"RESEARCH"}:null;}
 export function metrics(data:Registry,now:Date){
  const a=data.opportunities, active=a.filter(o=>lifecycle(o,now)==="Active");
  return {total:a.length,research:active.filter(o=>o.state==="Research").length,ceiling:active.filter(o=>/^ceiling\s/i.test(o.basis)).reduce((n,o)=>n+(o.budget??0),0),due:active.filter(o=>{const d=daysLeft(o.deadline,now);return d!==null&&d>=0&&d<=7;}).length};
