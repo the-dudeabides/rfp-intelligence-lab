@@ -81,11 +81,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
+      { title: "RFP Intelligence Lab" },
+      { name: "description", content: "RFP Intelligence Lab" },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { property: "og:title", content: "RFP Intelligence Lab" },
+      { property: "og:description", content: "RFP Intelligence Lab" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -124,7 +124,23 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <div className="flex min-h-screen flex-col">
+        <header className="border-b">
+          <div className="mx-auto flex h-14 w-full max-w-6xl items-center px-4 sm:px-6">
+            <Link to="/" className="truncate font-semibold">
+              RFP Intelligence Lab
+            </Link>
+          </div>
+        </header>
+        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+          <Outlet />
+        </main>
+        <footer className="border-t">
+          <div className="mx-auto w-full max-w-6xl px-4 py-4 text-sm text-muted-foreground sm:px-6">
+            RFP Intelligence Lab
+          </div>
+        </footer>
+      </div>
     </QueryClientProvider>
   );
 }
