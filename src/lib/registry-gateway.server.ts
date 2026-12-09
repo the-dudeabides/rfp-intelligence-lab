@@ -71,7 +71,9 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
-      const body=await req.json() as {id?:unknown;action?:unknown};
+      let body:{id?:unknown;action?:unknown;requestId?:unknown};
+      try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
+      if(!body||typeof body!=="object"||typeof body.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.requestId))return json({error:"Invalid request ID"},400);
       if(typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||typeof body.action!=="string"||!["Archive","Restore","Shortlist","Pursue","Decline"].includes(body.action))return json({error:"Invalid decision"},400);
       const root="https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values/";
       const auth={Authorization:"Bearer "+s.token};
@@ -81,11 +83,14 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!values||values[0]?.[0]!=="ID"||values[0]?.[10]!=="Version")return json({error:"Registry schema changed"},409);
       const matches=values.slice(1).filter(r=>r[0]===body.id);
       if(matches.length!==1||typeof matches[0]?.[10]!=="number")return json({error:"Record missing or ambiguous"},409);
-      const activity=await fetch(root+encodeURIComponent("Activity!A1:D1"),{headers:auth});
+      const activity=await fetch(root+encodeURIComponent("Activity!A:D"),{headers:auth});
       if(!activity.ok)return json({error:"Activity unavailable"},502);
       const a=(await activity.json() as {values?:unknown[][]}).values;
       if(!["ID","Version","Event","Run"].every((h,i)=>a?.[0]?.[i]===h))return json({error:"Activity schema changed"},409);
-      const run="APP-"+new Date().toISOString()+"-"+crypto.randomUUID();
+      const suffix="-"+body.requestId;
+      const prior=a?.slice(1).filter(row=>typeof row[3]==="string"&&row[3].startsWith("APP-")&&row[3].endsWith(suffix))??[];
+      if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
+      const run="APP-"+new Date().toISOString()+suffix;
       const result=await fetch(root+encodeURIComponent("Activity!A:D")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{...auth,"Content-Type":"application/json"},body:JSON.stringify({values:[[body.id,matches[0][10],"APP:"+body.action,run]]})});
       if(!result.ok)return json({error:"Decision not confirmed; refresh before retrying"},502);
       return json({ok:true,run});
