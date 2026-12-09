@@ -413,6 +413,28 @@ export function BudgetIntelligencePanel({ opportunityId }: { opportunityId: stri
             )}
           </section>
 
+          <section
+            aria-label="Commercial feasibility"
+            className="mt-5 rounded-lg border border-slate-700 bg-slate-950/60 p-3"
+          >
+            <h4 className="font-medium text-slate-200">Commercial feasibility</h4>
+            <p className="mt-1 text-xs text-slate-400">
+              Analyst-supplied context only; not a formal go/no-go decision, financial advice or a
+              qualification/pursuit decision.
+            </p>
+            <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-400">
+              Decision status
+            </p>
+            <p className="mt-1 text-sm text-slate-200">
+              {pilot.commercial_feasibility.decision_status}
+            </p>
+            <p className="mt-2 text-sm text-slate-300">{pilot.commercial_feasibility.context}</p>
+            <p className="mt-2 text-xs text-slate-500">
+              This context does not alter canonical fields, published budgets, confirmed totals or
+              qualification/pursuit state.
+            </p>
+          </section>
+
           <section aria-label="Pilot evidence" className="mt-5">
             <h4 className="font-medium text-slate-200">Evidence and provenance</h4>
             <ul className="mt-3 grid gap-3">

@@ -39,6 +39,10 @@ export type PilotCase = {
     basis: string;
   };
   scenarios: PilotScenario[];
+  commercial_feasibility: {
+    decision_status: string;
+    context: string;
+  };
   comparable_context: unknown[];
   contextual_evidence_ids: string[];
   evidence: PilotEvidence[];
@@ -96,6 +100,11 @@ const pilotCases: PilotCase[] = [
         exceeds_published_maximum: null,
       },
     ],
+    commercial_feasibility: {
+      decision_status: "Preliminary scoped price scenarios exist; feasibility undetermined.",
+      context:
+        "Pending clarification and validation of staffing, meeting, insurance and travel assumptions.",
+    },
     comparable_context: [],
     contextual_evidence_ids: [
       "p-scope",
@@ -238,6 +247,10 @@ const pilotCases: PilotCase[] = [
     issuer_budget_confidence: "unknown",
     supplier_price_range: null,
     scenarios: [],
+    commercial_feasibility: {
+      decision_status: "Not assessed.",
+      context: "Controlling package and budget clause unavailable; no full-scope price.",
+    },
     comparable_context: [],
     contextual_evidence_ids: ["a-scope", "a-secondary"],
     evidence: [
@@ -305,6 +318,11 @@ const pilotCases: PilotCase[] = [
         exceeds_published_maximum: null,
       },
     ],
+    commercial_feasibility: {
+      decision_status:
+        "Preliminary Phase 1 + assumed 12-month support scenarios only; feasibility undetermined.",
+      context: "Pending architecture, support/SLA, hosting/API and security costs.",
+    },
     comparable_context: [],
     contextual_evidence_ids: ["c-scope", "c-qa"],
     evidence: [
@@ -371,6 +389,11 @@ const pilotCases: PilotCase[] = [
         exceeds_published_maximum: null,
       },
     ],
+    commercial_feasibility: {
+      decision_status:
+        "Per-assigned-project scenarios only; feasibility at assignment level undetermined.",
+      context: "Pending assignment volume, data/PHI/security and vendor cost.",
+    },
     comparable_context: [],
     contextual_evidence_ids: ["l-scope"],
     evidence: [
@@ -399,6 +422,11 @@ const pilotCases: PilotCase[] = [
     issuer_budget_confidence: "unknown",
     supplier_price_range: null,
     scenarios: [],
+    commercial_feasibility: {
+      decision_status: "Not assessed.",
+      context:
+        "Official rate card, task-order terms and minimum guarantee unverified; no model supplied.",
+    },
     comparable_context: [],
     contextual_evidence_ids: ["n-portal", "n-secondary"],
     evidence: [

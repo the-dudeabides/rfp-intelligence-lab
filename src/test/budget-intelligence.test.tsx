@@ -89,6 +89,57 @@ describe("Workstream B pilot read model", () => {
 });
 
 describe("Budget intelligence panel", () => {
+  it("shows the exact analyst-supplied commercial feasibility status for each pilot ID", () => {
+    const cases = [
+      [
+        "RFP-PEW-2026-PHDI-02",
+        "Preliminary scoped price scenarios exist; feasibility undetermined.",
+        "Pending clarification and validation of staffing, meeting, insurance and travel assumptions.",
+      ],
+      [
+        "RFP-ALPHARETTA-27-104",
+        "Not assessed.",
+        "Controlling package and budget clause unavailable; no full-scope price.",
+      ],
+      [
+        "RFP-CHARLOTTEWORKS-202611-AINAV",
+        "Preliminary Phase 1 + assumed 12-month support scenarios only; feasibility undetermined.",
+        "Pending architecture, support/SLA, hosting/API and security costs.",
+      ],
+      [
+        "RFP-LIFEPATH-ADMIN-2027-002",
+        "Per-assigned-project scenarios only; feasibility at assignment level undetermined.",
+        "Pending assignment volume, data/PHI/security and vendor cost.",
+      ],
+      [
+        "RFP-NEWPORTNEWS-27-2371-3608",
+        "Not assessed.",
+        "Official rate card, task-order terms and minimum guarantee unverified; no model supplied.",
+      ],
+    ] as const;
+
+    for (const [id, status, context] of cases) {
+      expect(pilotForOpportunity(id)?.commercial_feasibility).toEqual({
+        decision_status: status,
+        context,
+      });
+      const { unmount } = render(<BudgetIntelligencePanel opportunityId={id} />);
+      const feasibility = within(screen.getByLabelText("Commercial feasibility"));
+      expect(feasibility.getByText("Decision status")).toBeTruthy();
+      expect(feasibility.getByText(status)).toBeTruthy();
+      expect(feasibility.getByText(context)).toBeTruthy();
+      expect(
+        feasibility.getByText(
+          /not a formal go\/no-go decision, financial advice or a qualification\/pursuit decision/,
+        ),
+      ).toBeTruthy();
+      unmount();
+    }
+
+    render(<BudgetIntelligencePanel opportunityId="RFP-UNKNOWN" />);
+    expect(screen.queryByLabelText("Commercial feasibility")).toBeNull();
+  });
+
   it("separates the undisclosed issuer budget from modeled Pew scenarios and evidence", () => {
     render(<BudgetIntelligencePanel opportunityId="RFP-PEW-2026-PHDI-02" />);
     expect(screen.getByText("Published issuer budget")).toBeTruthy();
