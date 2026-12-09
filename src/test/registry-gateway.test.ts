@@ -20,7 +20,7 @@ async function sessionCookie(writable:boolean, email="test@example.com", exp=Dat
  const b=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  return "__Host-rfp-session="+b(iv)+"."+b(new Uint8Array(cipher));
 }
-const writeEnv={...env,RFP_ENABLE_WRITEBACK:"true"};
+const writeEnv={...env,RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_MODE:"manual"};
 const requestId="12345678-1234-1234-1234-123456789abc";
 const opHeader=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
 const opRow=["RFP-X","Example","AI","RFP","2027-01-01","","unknown","Research","","",1];
@@ -38,3 +38,5 @@ describe("authenticated decision tests",()=>{
  it("replays a sequential duplicate without appending",async()=>{const f=vi.fn().mockResolvedValueOnce(Response.json({values:[opHeader,opRow]})).mockResolvedValueOnce(Response.json({values:[activityHeader,["RFP-X",1,"APP:Archive","APP-2026-12-09T00:00:00Z-"+requestId]]}));vi.stubGlobal("fetch",f);const r=await decision(true);expect(r?.status).toBe(200);expect((await r?.json()).replayed).toBe(true);expect(f).toHaveBeenCalledTimes(2);});
  it("rejects ambiguous canonical IDs without writing",async()=>{const f=vi.fn().mockResolvedValueOnce(Response.json({values:[opHeader,opRow,opRow]}));vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(409);expect(f).toHaveBeenCalledTimes(1);});
 });
+
+it("pauses writes unless manual writer mode is explicitly configured",async()=>{expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"intelligence"}))?.status).toBe(423);expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"paused"}))?.status).toBe(423);});

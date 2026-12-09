@@ -1,5 +1,6 @@
+import { registryIntegrity, registryHeaders } from "./registry-integrity";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
-type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean };
+type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
 type Session = { token: string; email: string; exp: number; writable?:boolean };
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -11,7 +12,7 @@ function config(env: unknown): Config | null {
   const get = (k:string) => typeof bindings[k] === "string" ? String(bindings[k]) : (typeof process !== "undefined" ? process.env[k] || "" : "");
   const clientId=get("GOOGLE_CLIENT_ID"), secret=get("GOOGLE_CLIENT_SECRET"), sheet=get("GOOGLE_SPREADSHEET_ID"), redirect=get("GOOGLE_REDIRECT_URI"), allowed=get("GOOGLE_ALLOWED_EMAILS").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!clientId || !secret || !/^[\w-]+$/.test(sheet) || redirect !== "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback" || !allowed.length) return null;
-  return {clientId,secret,sheet,redirect,allowed,writeEnabled:get("RFP_ENABLE_WRITEBACK")==="true"};
+  return {clientId,secret,sheet,redirect,allowed,writeEnabled:get("RFP_ENABLE_WRITEBACK")==="true",writerMode:get("RFP_WRITER_MODE")||"paused"};
 }
 async function key(c:Config) {
   return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("rfp-session-v1:"+c.secret)),{name:"AES-GCM"},false,["encrypt","decrypt"]);
@@ -70,6 +71,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
+      if(c.writerMode!=="manual")return json({error:"Registry writes paused for coordination"},423);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
       let body:{id?:unknown;action?:unknown;requestId?:unknown};
       try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
@@ -80,7 +82,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const lookup=await fetch(root+encodeURIComponent("Opportunities!A:K")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
       if(!lookup.ok)return json({error:"Registry unavailable"},502);
       const values=(await lookup.json() as {values?:unknown[][]}).values;
-      if(!values||values[0]?.[0]!=="ID"||values[0]?.[10]!=="Version")return json({error:"Registry schema changed"},409);
+      if(!values||values[0]?.length!==registryHeaders.opportunities.length||!registryHeaders.opportunities.every((h,i)=>values[0]?.[i]===h))return json({error:"Registry schema changed"},409);
       const matches=values.slice(1).filter(r=>r[0]===body.id);
       if(matches.length!==1||typeof matches[0]?.[10]!=="number")return json({error:"Record missing or ambiguous"},409);
       const activity=await fetch(root+encodeURIComponent("Activity!A:D"),{headers:auth});
@@ -105,7 +107,9 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!result.ok)return json({error:result.status===401?"Sign in again":"Registry unavailable"},result.status===401?401:502);
       const data=await result.json() as {valueRanges?:{values?:unknown[][]}[]};
       if(data.valueRanges?.length!==6)return json({error:"Registry schema unavailable"},502);
-      return json({retrievedAt:new Date().toISOString(),opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[],writable:c.writeEnabled&&s.writable===true});
+      const snapshot={opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[]};
+      const issues=registryIntegrity(snapshot);
+      return json({retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode:c.writerMode,writable:c.writeEnabled&&s.writable===true&&c.writerMode==="manual"&&issues.length===0});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}
