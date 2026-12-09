@@ -12,3 +12,10 @@
 - [x] Add feasibility mapping and panel tests
 - [x] Run focused/full tests, typecheck, targeted lint and inspect preview
 - [x] Commit the verified revision; hold publication for review
+
+## Overview Budget Intelligence discoverability
+
+- [x] Add the five-case Overview summary between KPI cards and Pipeline composition
+- [x] Connect each row to a temporary issuer search and expanded canonical opportunity detail
+- [x] Test summary wording, unchanged no-pilot totals and the open-details path
+- [ ] Run all checks, inspect preview, commit and publish the verified frontend update

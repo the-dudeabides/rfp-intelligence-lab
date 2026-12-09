@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import {
+  budgetPilotCases,
   manualResearchChecklist,
   pilotForOpportunity,
   type PilotEvidence,
 } from "@/lib/budget-intelligence";
 import { calculateSupplierPrice } from "@/lib/budget-pricing";
-import { safeUrl } from "@/lib/registry-model";
+import { safeUrl, type Opportunity } from "@/lib/registry-model";
 
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -87,6 +88,128 @@ function EvidenceItem({ evidence }: { evidence: PilotEvidence }) {
         <p className="mt-2 text-xs text-slate-400">No safe source URL supplied.</p>
       )}
     </li>
+  );
+}
+
+const overviewMoney = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
+const overviewStatus: Record<string, string> = {
+  "RFP-PEW-2026-PHDI-02": "Scenario range",
+  "RFP-ALPHARETTA-27-104": "No full-scope model",
+  "RFP-CHARLOTTEWORKS-202611-AINAV": "Phase 1 + assumed 12-month support scenarios",
+  "RFP-LIFEPATH-ADMIN-2027-002": "Per assigned project only",
+  "RFP-NEWPORTNEWS-27-2371-3608": "No model",
+};
+
+export function BudgetIntelligenceOverview({
+  opportunities,
+  publishedCeiling,
+  onOpenOpportunity,
+}: {
+  opportunities: Opportunity[];
+  publishedCeiling: number;
+  onOpenOpportunity: (id: string, issuer: string) => void;
+}) {
+  const pricedCount = budgetPilotCases.filter((pilot) => pilot.scenarios.length > 0).length;
+  const undisclosedCount = budgetPilotCases.filter(
+    (pilot) => pilot.published_budget === null,
+  ).length;
+
+  return (
+    <section
+      aria-label="Budget Intelligence overview"
+      className="mt-6 rounded-xl border border-slate-700 bg-slate-900 p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold text-teal-200">Budget Intelligence</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Analyst-supplied Workstream B pilot context · read-only · client-side only
+          </p>
+        </div>
+        <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
+          Exact canonical ID matching
+        </span>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div
+          aria-label={`${budgetPilotCases.length} exact-ID opportunities`}
+          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+        >
+          <p className="text-2xl font-semibold">{budgetPilotCases.length}</p>
+          <p className="mt-1 text-xs text-slate-400">exact-ID opportunities</p>
+        </div>
+        <div
+          aria-label={`${pricedCount} with illustrative pricing`}
+          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+        >
+          <p className="text-2xl font-semibold">{pricedCount}</p>
+          <p className="mt-1 text-xs text-slate-400">with illustrative pricing</p>
+        </div>
+        <div
+          aria-label={`${undisclosedCount} issuer budgets not disclosed / not verified`}
+          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+        >
+          <p className="text-2xl font-semibold">{undisclosedCount}</p>
+          <p className="mt-1 text-xs text-slate-400">issuer budgets not disclosed / not verified</p>
+        </div>
+      </div>
+
+      <p className="mt-4 rounded-lg border border-amber-800 bg-slate-950/60 p-3 text-sm text-amber-200">
+        Modeled values are low-confidence supplier estimates and are excluded from the{" "}
+        {overviewMoney.format(publishedCeiling)} published-ceilings metric and confirmed totals.
+      </p>
+
+      <div className="mt-4 grid gap-2">
+        {budgetPilotCases.map((pilot) => {
+          const opportunity = opportunities.find((item) => item.id === pilot.id);
+          const range = pilot.supplier_price_range;
+          return (
+            <article
+              aria-label={`Pilot summary ${pilot.id}`}
+              className="grid gap-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
+              key={pilot.id}
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-slate-100">{opportunity?.issuer ?? pilot.id}</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {opportunity?.scope ?? "Not present in the current canonical registry"} ·{" "}
+                  {pilot.id}
+                </p>
+                <p className="mt-2 text-sm text-slate-300">{overviewStatus[pilot.id]}</p>
+                {range && (
+                  <p className="mt-1 text-sm text-teal-200">
+                    Illustrative scenario range: {overviewMoney.format(range.low)}–
+                    {overviewMoney.format(range.high)} {range.currency}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className={
+                  smallButton + " justify-center disabled:cursor-not-allowed disabled:opacity-40"
+                }
+                disabled={!opportunity}
+                onClick={() => {
+                  if (opportunity) onOpenOpportunity(opportunity.id, opportunity.issuer);
+                }}
+              >
+                Open opportunity details
+              </button>
+            </article>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Opens a temporary issuer search in the existing combined Opportunities view. No saved view,
+        profile, record update, research request or automated work is created.
+      </p>
+    </section>
   );
 }
 

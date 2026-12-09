@@ -52,7 +52,7 @@ export type PilotCase = {
   include_estimate_in_confirmed_pipeline: false;
 };
 
-const pilotCases: PilotCase[] = [
+export const budgetPilotCases: PilotCase[] = [
   {
     id: "RFP-PEW-2026-PHDI-02",
     published_budget: null,
@@ -461,7 +461,7 @@ const pilotCases: PilotCase[] = [
   },
 ];
 
-const pilotById = new Map(pilotCases.map((pilot) => [pilot.id, pilot]));
+const pilotById = new Map(budgetPilotCases.map((pilot) => [pilot.id, pilot]));
 
 export function pilotForOpportunity(id: string): PilotCase | null {
   return pilotById.get(id) ?? null;
