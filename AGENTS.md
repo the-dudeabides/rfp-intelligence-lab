@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Merge the primary and optional additional Google email allowlists only inside the server gateway, normalizing whitespace and case; this permits additive access configuration without replacing existing secrets.

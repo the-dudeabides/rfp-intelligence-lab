@@ -10,7 +10,7 @@ const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 function config(env: unknown): Config | null {
   const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
   const get = (k:string) => typeof bindings[k] === "string" ? String(bindings[k]) : (typeof process !== "undefined" ? process.env[k] || "" : "");
-  const clientId=get("GOOGLE_CLIENT_ID"), secret=get("GOOGLE_CLIENT_SECRET"), sheet=get("GOOGLE_SPREADSHEET_ID"), redirect=get("GOOGLE_REDIRECT_URI"), allowed=get("GOOGLE_ALLOWED_EMAILS").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const clientId=get("GOOGLE_CLIENT_ID"), secret=get("GOOGLE_CLIENT_SECRET"), sheet=get("GOOGLE_SPREADSHEET_ID"), redirect=get("GOOGLE_REDIRECT_URI"), allowed=[get("GOOGLE_ALLOWED_EMAILS"),get("GOOGLE_ADDITIONAL_ALLOWED_EMAILS")].flatMap(value=>value.split(",")).map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!clientId || !secret || !/^[\w-]+$/.test(sheet) || redirect !== "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback" || !allowed.length) return null;
   return {clientId,secret,sheet,redirect,allowed,writeEnabled:get("RFP_ENABLE_WRITEBACK")==="true",writerMode:get("RFP_WRITER_MODE")||"paused"};
 }
@@ -56,7 +56,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const info=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{Authorization:"Bearer "+tokens.access_token}});
       if(!info.ok)return json({error:"Identity verification failed"},401);
       const user=await info.json() as {email?:string;email_verified?:boolean};
-      const email=user.email?.toLowerCase()||"";
+      const email=user.email?.trim().toLowerCase()||"";
       if(user.email_verified!==true || !c.allowed.includes(email))return json({error:"Account not authorized"},403);
       const ttl=Math.min(3600,Math.floor(tokens.expires_in)-30);
       if(ttl<=0)return json({error:"Authorization expired"},401);
