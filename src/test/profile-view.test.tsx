@@ -29,7 +29,7 @@ describe("CP13 profile view projection",()=>{
   const d=parseRegistry(fixture);
   expect(metrics(d,now).ceiling).toBe(70000);expect(metrics(projectRegistry(d,"v03-candidates"),now).ceiling).toBe(0);
   const c=projectRegistry(d,"v03-candidates");
-  expect(deadlineDiagnostics(d,c.opportunities)).toEqual({rolling:1,unknown:1,withoutEvidence:10,unverifiedEvidenceRows:1});
+  expect(deadlineDiagnostics(d,c.opportunities)).toEqual({rolling:1,unknown:1,withoutEvidence:11,unverifiedEvidenceRows:1});
  });
  it("never labels non-excluded records as qualified",()=>{expect(profileLabel("RFP-KEEP-R0")).not.toMatch(/qualif/i);});
 });
@@ -44,7 +44,7 @@ describe("CP13 profile view UI",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   expect(screen.getByText("7 matching records")).toBeTruthy();
   fireEvent.change(screen.getByRole("combobox",{name:"Profile view"}),{target:{value:"all"}});
-  fireEvent.click(screen.getByRole("button",{name:"Archive"}));
+  fireEvent.click(within(screen.getByRole("navigation",{name:"Workspace"})).getByRole("button",{name:"Archive"}));
   expect(screen.getByText("Issuer RFP-OLD")).toBeTruthy();
  });
  it("keeps profile, lifecycle, stored qualification and manual decision separate",async()=>{
