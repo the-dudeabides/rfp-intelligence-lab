@@ -1,5 +1,5 @@
-export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string };
-export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][] };
+export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string };
+export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][]; writable:boolean };
 const str=(v:unknown)=>typeof v==="string"||typeof v==="number"?String(v):"";
 function rows(v:unknown):unknown[][]{if(!Array.isArray(v)||!v.every(Array.isArray))throw Error("Unexpected registry schema");return v;}
 export function parseRegistry(v:unknown):Registry {
@@ -8,13 +8,15 @@ export function parseRegistry(v:unknown):Registry {
  const expected=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
  if(!expected.every((h,i)=>r[0]?.[i]===h))throw Error("Opportunity schema changed");
  const seen=new Set<string>();
+ const decisions=new Map<string,string>();
+ if(x["activity"]!==undefined){const a=rows(x["activity"]);if(!["ID","Version","Event","Run"].every((h,i)=>a[0]?.[i]===h))throw Error("Activity schema changed");for(const row of a.slice(1)){const event=str(row[2]),run=str(row[3]);if(run.startsWith("APP-")&&["APP:Archive","APP:Restore","APP:Shortlist","APP:Pursue","APP:Decline"].includes(event))decisions.set(str(row[0]),event.slice(4));}}
  const opportunities=r.slice(1).filter(a=>str(a[0])).map(a=>{
  const id=str(a[0]);if(seen.has(id))throw Error("Duplicate opportunity ID");seen.add(id);
  const budget=typeof a[5]==="number"&&Number.isFinite(a[5])&&a[5]>=0?a[5]:null;
- return {id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9])};
+ return {id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9]),decision:decisions.get(id)??""};
  });
  if(typeof x["retrievedAt"]!=="string"||!Number.isFinite(Date.parse(x["retrievedAt"])))throw Error("Missing retrieval timestamp");
- return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str))};
+ return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str)),writable:x["writable"]===true};
 }
 export function daysLeft(raw:string,now:Date):number|null{
  const m=/^(\d{4})-(\d{2})-(\d{2})(?:\s|$)/.exec(raw);if(!m)return null;
@@ -26,7 +28,7 @@ export function daysLeft(raw:string,now:Date):number|null{
 }
 export function isReview(o:Opportunity){return o.type==="RFP"&&["Research","Verifying","Qualified","Shortlisted","Pursuing"].includes(o.state);}
 export function lifecycle(o:Opportunity,now:Date):"Active"|"Archive"|"Verification"|"Market intelligence"{
- if(["Archived","Past deadline","Closed","No-bid","Declined"].includes(o.state)||deadlinePassed(o.deadline,now))return "Archive";
+ if(["Archive","Decline"].includes(o.decision??"")||["Archived","Past deadline","Closed","No-bid","Declined"].includes(o.state)||deadlinePassed(o.deadline,now))return "Archive";
  if(o.type!=="RFP")return "Market intelligence";
  if(o.state==="Verifying"||daysLeft(o.deadline,now)===null)return "Verification";
  return isReview(o)?"Active":"Verification";
@@ -51,3 +53,6 @@ export function metrics(data:Registry,now:Date){
  return {total:a.length,research:active.filter(o=>o.state==="Research").length,ceiling:active.filter(o=>/^ceiling\s/i.test(o.basis)).reduce((n,o)=>n+(o.budget??0),0),due:active.filter(o=>{const d=daysLeft(o.deadline,now);return d!==null&&d>=0&&d<=7;}).length};
 }
 export function safeUrl(raw:string){try{const u=new URL(raw);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+
+export const pursuitActions=["Archive","Restore","Shortlist","Pursue","Decline"] as const;
+export type PursuitAction=(typeof pursuitActions)[number];
