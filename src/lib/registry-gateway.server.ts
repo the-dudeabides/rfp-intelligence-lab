@@ -99,13 +99,13 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s || typeof s.token!=="string" || !Number.isFinite(s.exp) || s.exp<=Date.now() || !c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
-      for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D"])target.searchParams.append("ranges",range);
+      for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D","Evidence!A:D"])target.searchParams.append("ranges",range);
       target.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
       const result=await fetch(target,{headers:{Authorization:"Bearer "+s.token}});
       if(!result.ok)return json({error:result.status===401?"Sign in again":"Registry unavailable"},result.status===401?401:502);
       const data=await result.json() as {valueRanges?:{values?:unknown[][]}[]};
-      if(data.valueRanges?.length!==5)return json({error:"Registry schema unavailable"},502);
-      return json({retrievedAt:new Date().toISOString(),opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],writable:c.writeEnabled&&s.writable===true});
+      if(data.valueRanges?.length!==6)return json({error:"Registry schema unavailable"},502);
+      return json({retrievedAt:new Date().toISOString(),opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[],writable:c.writeEnabled&&s.writable===true});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}
