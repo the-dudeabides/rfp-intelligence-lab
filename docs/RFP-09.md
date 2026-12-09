@@ -1,0 +1,2 @@
+# Lifecycle
+Derived expiration is read-only and recalculates every 30 seconds. Exact known US timezone deadlines are evaluated by time; unknown times remain until the last plausible US calendar day. Historical records retained. Manual archive/restore requires scoped authenticated writeback; no fake button. Qualification sort uses existing recorded coverage and lower score only. No scheduled discovery activated.

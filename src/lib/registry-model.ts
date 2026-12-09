@@ -25,8 +25,29 @@ export function daysLeft(raw:string,now:Date):number|null{
  return Math.round((date-Date.UTC(part("year"),part("month")-1,part("day")))/86400000);
 }
 export function isReview(o:Opportunity){return o.type==="RFP"&&["Research","Verifying","Qualified","Shortlisted","Pursuing"].includes(o.state);}
+export function lifecycle(o:Opportunity,now:Date):"Active"|"Archive"|"Verification"|"Market intelligence"{
+ if(["Archived","Past deadline","Closed","No-bid","Declined"].includes(o.state)||deadlinePassed(o.deadline,now))return "Archive";
+ if(o.type!=="RFP")return "Market intelligence";
+ if(o.state==="Verifying"||daysLeft(o.deadline,now)===null)return "Verification";
+ return isReview(o)?"Active":"Verification";
+}
+export function deadlinePassed(raw:string,now:Date){
+ const days=daysLeft(raw,now);if(days===null)return false;
+ const match=/^\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) (ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT)(?:\s|$)/.exec(raw);
+ if(match&&Number(match[1])<24&&Number(match[2])<60){
+ const zones:Record<string,string>={ET:"America/New_York",CT:"America/Chicago",MT:"America/Denver",PT:"America/Los_Angeles"};
+ const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7};
+ const z=match[3]??"", offset=offsets[z], zone=zones[z];
+ if(offset!==undefined)return now.getTime()>=Date.parse(raw.slice(0,10)+"T"+match[1]+":"+match[2]+":00Z")+offset*3600000;
+ if(zone){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);const p=(t:string)=>parts.find(x=>x.type===t)?.value??"";return p("year")+"-"+p("month")+"-"+p("day")+" "+p("hour")+":"+p("minute")>=raw.slice(0,16);}
+ }
+ // Unknown time or zone: retain through the last plausible US calendar day.
+ const last=new Intl.DateTimeFormat("en-CA",{timeZone:"Pacific/Honolulu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);const p=(t:string)=>last.find(x=>x.type===t)?.value??"";
+ return p("year")+"-"+p("month")+"-"+p("day")>raw.slice(0,10);
+}
+export function qualificationRank(data:Registry,id:string){const r=data.qualification.slice(1).find(a=>a[0]===id&&a[1]==="LAB-US-01 v0.2");return r&&Number(r[5])>0&&r[3]!==""?{lower:Number(r[3]),upper:Number(r[4]),coverage:Number(r[5]),gate:r[2]??"UNKNOWN",tier:r[6]??"RESEARCH"}:null;}
 export function metrics(data:Registry,now:Date){
- const a=data.opportunities;
- return {total:a.length,research:a.filter(o=>o.state==="Research"&&o.type==="RFP").length,ceiling:a.filter(o=>o.state==="Research"&&o.type==="RFP"&&/^ceiling\s/i.test(o.basis)).reduce((n,o)=>n+(o.budget??0),0),due:a.filter(o=>{const d=daysLeft(o.deadline,now);return isReview(o)&&d!==null&&d>=0&&d<=7;}).length};
+ const a=data.opportunities, active=a.filter(o=>lifecycle(o,now)==="Active");
+ return {total:a.length,research:active.filter(o=>o.state==="Research").length,ceiling:active.filter(o=>/^ceiling\s/i.test(o.basis)).reduce((n,o)=>n+(o.budget??0),0),due:active.filter(o=>{const d=daysLeft(o.deadline,now);return d!==null&&d>=0&&d<=7;}).length};
 }
 export function safeUrl(raw:string){try{const u=new URL(raw);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
