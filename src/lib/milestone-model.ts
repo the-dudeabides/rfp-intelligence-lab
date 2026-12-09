@@ -5,7 +5,7 @@ export type Milestone={opportunityId:string;milestoneId:string;type:MilestoneTyp
 const instant=(s:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(s)&&Number.isFinite(Date.parse(s));
 function consistentInstant(m:Milestone){
  if(!m.verifiedUtc||!m.timezone||!instant(m.verifiedUtc))return false;
- const raw=/^(\\d{4}-\\d{2}-\\d{2}) (\\d{2}):(\\d{2}) (ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|AKT|AKST|AKDT|HST)(?:\\s|$)/.exec(m.raw);if(!raw)return false;
+ const raw=/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}) (ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|AKT|AKST|AKDT|HST)(?:\s|$)/.exec(m.raw);if(!raw)return false;
  const zones:Record<string,string>={ET:"America/New_York",EST:"America/New_York",EDT:"America/New_York",CT:"America/Chicago",CST:"America/Chicago",CDT:"America/Chicago",MT:"America/Denver",MST:"America/Denver",MDT:"America/Denver",PT:"America/Los_Angeles",PST:"America/Los_Angeles",PDT:"America/Los_Angeles",AKT:"America/Anchorage",AKST:"America/Anchorage",AKDT:"America/Anchorage",HST:"Pacific/Honolulu"};
  const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7,AKST:9,AKDT:8,HST:10};const z=raw[4]??"";if(zones[z]!==m.timezone)return false;
  const at=new Date(m.verifiedUtc);if(at.getUTCSeconds()||at.getUTCMilliseconds())return false;
