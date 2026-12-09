@@ -32,15 +32,16 @@ export function lifecycle(o:Opportunity,now:Date):"Active"|"Archive"|"Verificati
  if(["Archive","Decline"].includes(o.decision??"")||["Archived","Past deadline","Closed","No-bid","Declined"].includes(o.state)||deadlinePassed(o.deadline,now))return "Archive";
  if(["RFI","SOURCES SOUGHT"].includes(o.type.trim().toUpperCase()))return "Market intelligence";
  if(!isSolicitation(o.type))return "Verification";
- if(o.state==="Verifying"||daysLeft(o.deadline,now)===null)return "Verification";
+ if(o.state==="Verifying"||deadlineKind(o.deadline)==="Unknown")return "Verification";
  return isReview(o)?"Active":"Verification";
 }
+export function deadlineKind(raw:string):"Fixed"|"Rolling"|"Unknown"{if(/^rolling\b/i.test(raw.trim()))return "Rolling";return daysLeft(raw,new Date(0))===null?"Unknown":"Fixed";}
 export function deadlinePassed(raw:string,now:Date){
  const days=daysLeft(raw,now);if(days===null)return false;
- const match=/^\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) (ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT)(?:\s|$)/.exec(raw);
+ const match=/^\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) (ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|AKT|AKST|AKDT|HST)(?:\s|$)/.exec(raw);
  if(match&&Number(match[1])<24&&Number(match[2])<60){
- const zones:Record<string,string>={ET:"America/New_York",CT:"America/Chicago",MT:"America/Denver",PT:"America/Los_Angeles"};
- const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7};
+ const zones:Record<string,string>={ET:"America/New_York",CT:"America/Chicago",MT:"America/Denver",PT:"America/Los_Angeles",AKT:"America/Anchorage"};
+ const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7,AKST:9,AKDT:8,HST:10};
  const z=match[3]??"", offset=offsets[z], zone=zones[z];
  if(offset!==undefined)return now.getTime()>=Date.parse(raw.slice(0,10)+"T"+match[1]+":"+match[2]+":00Z")+offset*3600000;
  if(zone){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);const p=(t:string)=>parts.find(x=>x.type===t)?.value??"";return p("year")+"-"+p("month")+"-"+p("day")+" "+p("hour")+":"+p("minute")>=raw.slice(0,16);}

@@ -1,0 +1,3 @@
+import {describe,it,expect} from "vitest";
+import {deadlinePassed,deadlineKind} from "@/lib/registry-model";
+describe("CP03 deadline semantics",()=>{it("uses Alaska standard time rather than Eastern midnight",()=>{expect(deadlinePassed("2026-12-14 16:00 AKST",new Date("2026-12-15T00:59:59Z"))).toBe(false);expect(deadlinePassed("2026-12-14 16:00 AKST",new Date("2026-12-15T01:00:00Z"))).toBe(true);});it("distinguishes rolling submissions from unknown and fixed dates",()=>{expect(deadlineKind("Rolling until consultant selected")).toBe("Rolling");expect(deadlineKind("Not issuer-verified")).toBe("Unknown");expect(deadlineKind("2027-01-12 14:00 EST")).toBe("Fixed");expect(deadlinePassed("Rolling until consultant selected",new Date("2027-02-01"))).toBe(false);});});
