@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RfpWorkspace } from "@/components/rfp-workspace";
+import { emailLinkSearchSchema } from "@/lib/email-deep-link";
 
 export const Route = createFileRoute("/")({
+  validateSearch: emailLinkSearchSchema,
   head: () => ({
     meta: [
       { title: "RFP Intelligence Lab | Command center" },
@@ -12,5 +14,9 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: RfpWorkspace,
+  component: Dashboard,
 });
+
+function Dashboard() {
+  return <RfpWorkspace emailLink={Route.useSearch()} />;
+}

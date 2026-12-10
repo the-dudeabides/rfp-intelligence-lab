@@ -30,3 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Merge the primary and optional additional Google email allowlists only inside the server gateway, normalizing whitespace and case; this permits additive access configuration without replacing existing secrets.
+- Validate email deep links in the root content route and resolve exact canonical IDs only after registry access; GET and hydration never submit decisions, which require explicit confirmation through the existing guarded API.

@@ -1,0 +1,237 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RfpWorkspace } from "@/components/rfp-workspace";
+import { emailLinkError, emailLinkSearchSchema } from "@/lib/email-deep-link";
+
+const id = "RFP-DIGEST-01";
+const header = [
+  "ID",
+  "Issuer",
+  "Scope",
+  "Type",
+  "Deadline raw",
+  "Published USD",
+  "Budget basis",
+  "Review state",
+  "Next action / notes",
+  "Official URL",
+  "Version",
+];
+const fixture = {
+  retrievedAt: "2026-12-10T18:00:00Z",
+  writable: true,
+  writerMode: "manual",
+  integrityIssues: [] as string[],
+  opportunities: [
+    header,
+    [
+      id,
+      "Digest issuer",
+      "AI services",
+      "RFP",
+      "2099-01-01",
+      1000,
+      "ceiling 1000",
+      "Research",
+      "",
+      "https://example.com",
+      7,
+    ],
+    [
+      id + "-OTHER",
+      "Digest issuer",
+      "Different scope",
+      "RFP",
+      "2099-01-01",
+      "",
+      "",
+      "Research",
+      "",
+      "",
+      2,
+    ],
+  ],
+  qualification: [],
+  evidence: [],
+  activity: [["ID", "Version", "Event", "Run"]],
+  runs: [],
+  sources: [],
+};
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+const setup = async (emailAction: string, opportunityId = id, data = fixture) => {
+  const fetchMock = vi
+    .fn()
+    .mockImplementation((_url: string, options?: RequestInit) =>
+      Promise.resolve(
+        options?.method === "POST"
+          ? Response.json({ ok: true, run: "APP-fixture" })
+          : Response.json(data),
+      ),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  const view = render(<RfpWorkspace emailLink={{ opportunityId, emailAction }} />);
+  await screen.findByText("Connected");
+  await waitFor(() =>
+    expect(
+      screen.getByRole("region", { name: "Email opportunity action" }).textContent,
+    ).not.toContain("Sign in and load"),
+  );
+  return { fetchMock, ...view };
+};
+const writes = (mock: ReturnType<typeof vi.fn>) =>
+  mock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === "POST");
+
+describe("Email opportunity deep links", () => {
+  it("invalidates confirmation if the current record becomes archived after refresh", async () => {
+    const { fetchMock } = await setup("shortlist");
+    const refreshed = structuredClone(fixture);
+    refreshed.activity.push([id, "7", "APP:Archive", "APP-other-session"]);
+    fetchMock.mockResolvedValueOnce(Response.json(refreshed));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("This opportunity is now archived. No email decision submitted.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Archive");
+    expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
+  it.each(["shortlist", "decline", "explore"])(
+    "opens exactly the canonical record for %s without writing",
+    async (intent) => {
+      const { fetchMock } = await setup(intent);
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Opportunities"),
+      );
+      expect(screen.getByText("1 matching records")).toBeTruthy();
+      await waitFor(() =>
+        expect(document.querySelector(`details[data-opportunity-details="${id}"]`)).toHaveProperty(
+          "open",
+          true,
+        ),
+      );
+      expect(document.querySelector(`details[data-opportunity-details="${id}-OTHER"]`)).toBeNull();
+      expect(writes(fetchMock)).toHaveLength(0);
+      if (intent === "explore")
+        expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
+      else
+        expect(
+          screen.getByRole("button", {
+            name: intent === "shortlist" ? "Confirm Shortlist" : "Confirm Decline",
+          }),
+        ).toBeTruthy();
+    },
+  );
+  it.each([
+    ["shortlist", "Shortlist"],
+    ["decline", "Decline"],
+  ])(
+    "requires explicit confirmation for %s and uses the current version",
+    async (intent, action) => {
+      if (!intent || !action) throw Error("Missing test case");
+      const { fetchMock } = await setup(intent);
+      expect(writes(fetchMock)).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: `Confirm ${action}` }));
+      await screen.findByText(`${action} confirmed by the registry. Refreshing current records.`);
+      expect(writes(fetchMock)).toHaveLength(1);
+      const request = writes(fetchMock)[0];
+      expect(request?.[0]).toBe("/api/registry/decision");
+      const options = request?.[1] as RequestInit;
+      expect(options.credentials).toBe("same-origin");
+      expect(JSON.parse(String(options.body))).toMatchObject({ id, action, expectedVersion: 7 });
+      expect(JSON.parse(String(options.body)).requestId).toMatch(/^[a-f0-9-]{36}$/i);
+      expect(screen.queryByRole("button", { name: `Confirm ${action}` })).toBeNull();
+    },
+  );
+  it("cancels without a mutation", async () => {
+    const { fetchMock } = await setup("decline");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Email action cancelled. No decision submitted.")).toBeTruthy();
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
+  it.each([401, 403, 503])(
+    "does not offer confirmation when registry access fails with %s",
+    async (status) => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<RfpWorkspace emailLink={{ opportunityId: id, emailAction: "shortlist" }} />);
+      await screen.findByText("Refresh failed; registry data cleared.");
+      expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
+      expect(writes(fetchMock)).toHaveLength(0);
+    },
+  );
+  it("rejects unknown IDs", async () => {
+    const { fetchMock } = await setup("shortlist", "RFP-UNKNOWN");
+    await screen.findByText(
+      "Opportunity not found in the canonical registry. No decision submitted.",
+    );
+    expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
+  it("rejects unsupported intent rather than defaulting to a decision", async () => {
+    const { fetchMock } = await setup("pursue");
+    expect(screen.getByText("Unsupported email action. No decision submitted.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
+  it.each(["shortlist", "decline", "explore"])(
+    "reload and preview of %s are inert",
+    async (intent) => {
+      const { fetchMock, unmount } = await setup(intent);
+      unmount();
+      render(<RfpWorkspace emailLink={{ opportunityId: id, emailAction: intent }} />);
+      await screen.findByText("Connected");
+      expect(writes(fetchMock)).toHaveLength(0);
+      expect(fetchMock.mock.calls.every((call) => call[0] === "/api/registry")).toBe(true);
+    },
+  );
+  it.each([
+    { writable: false, writerMode: "paused", integrityIssues: [] },
+    { writable: true, writerMode: "manual", integrityIssues: ["Conflict"] },
+  ])("keeps write/integrity safeguards", async (config) => {
+    const { fetchMock } = await setup("shortlist", id, { ...fixture, ...config });
+    expect(screen.getByRole("button", { name: "Confirm Shortlist" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
+  it("handles version conflicts without success, retry or replay", async () => {
+    const { fetchMock } = await setup("shortlist");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Shortlist" }));
+    await screen.findByText(
+      "Decision not confirmed. Refresh and reopen the email link before retrying.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("Connected");
+    expect(writes(fetchMock)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
+  });
+  it("retains archived records exclusively in Archive without a decision prompt", async () => {
+    const data = structuredClone(fixture);
+    const record = data.opportunities[1];
+    if (!record) throw Error("Missing fixture record");
+    record[7] = "Archived";
+    const { fetchMock } = await setup("decline", id, data);
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Archive"),
+    );
+    expect(document.querySelector(`details[data-opportunity-details="${id}"]`)).toHaveProperty(
+      "open",
+      true,
+    );
+    expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(0);
+    expect(fixture.opportunities[1]?.[7]).toBe("Research");
+  });
+  it("fails closed on malformed or repeated query values", () => {
+    for (const value of [123, ["shortlist", "decline"], null]) {
+      const search = emailLinkSearchSchema.parse({ opportunityId: id, emailAction: value });
+      expect(emailLinkError(search)).toBe("Unsupported email action. No decision submitted.");
+    }
+    expect(emailLinkError(emailLinkSearchSchema.parse({ emailAction: "shortlist" }))).toBe(
+      "Invalid opportunity ID. No decision submitted.",
+    );
+  });
+});
