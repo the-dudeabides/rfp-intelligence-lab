@@ -4,7 +4,7 @@
 
 - [x] Preserve validated root-relative digest targets in encrypted OAuth flow and sign-in links
 - [x] Test hostile targets, callbacks and no-write boundaries; run checks and inspect preview
-- [ ] Commit, publish and verify hosted return-link behavior without registry writes
+- [x] Commit, publish and verify hosted sign-in return target and encrypted flow cookie without registry writes (authorized Google callback verified with fixtures only)
 
 ## Daily digest dashboard links
 
