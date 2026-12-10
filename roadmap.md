@@ -4,7 +4,7 @@
 
 - [x] Add validated exact-ID email links and explicit decision confirmation without changing server guards
 - [x] Test all intents, failures, reload safety and Archive behavior; inspect preview and run checks
-- [ ] Document Workstream B URL contract, commit, publish and verify hosted route
+- [x] Document Workstream B URL contract, commit, publish and verify hosted route (HTTP 200, signed-out guard, zero decision POSTs)
 
 - [x] Add exact-ID static pilot data and pure budget calculator
 - [x] Add per-opportunity budget intelligence, evidence and research brief UI
