@@ -53,7 +53,7 @@ export function RfpWorkspace(){
  const m=data?metrics(data,now):null;
  const commercial=data?commercialMetrics(data,now):null;
  const bucket=active==="Archive"?"Archive":active==="Verification"?"Verification":active==="Market intelligence"?"Market intelligence":"Active";
- const pool=active==="Opportunities"?(data?.opportunities||[]):(data?.opportunities||[]).filter(o=>lifecycle(o,now)===bucket&&(active!=="Pursuit"||["Shortlist","Pursue"].includes(o.decision??"")));
+ const pool=active==="Opportunities"?(data?.opportunities||[]).filter(o=>lifecycle(o,now)!=="Archive"):(data?.opportunities||[]).filter(o=>lifecycle(o,now)===bucket&&(active!=="Pursuit"||["Shortlist","Pursue"].includes(o.decision??"")));
  const items=pool.filter(o=>(filter==="All"||o.state===filter)&&[o.issuer,o.scope,o.notes,o.id].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="Qualification"?(qualificationRank(data!,b.id)?.lower??-1)-(qualificationRank(data!,a.id)?.lower??-1):sort==="Issuer"?a.issuer.localeCompare(b.issuer):sort==="Budget"?(b.budget??-1)-(a.budget??-1):(daysLeft(a.deadline,now)??Infinity)-(daysLeft(b.deadline,now)??Infinity));
  const review=(data?.opportunities||[]).filter(o=>lifecycle(o,now)==="Active").sort((a,b)=>(daysLeft(a.deadline,now)??Infinity)-(daysLeft(b.deadline,now)??Infinity));
  return <div className="min-h-screen bg-slate-950 text-slate-100"><div className="grid min-h-screen lg:grid-cols-[210px_minmax(0,1fr)]">

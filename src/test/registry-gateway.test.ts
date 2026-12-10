@@ -104,7 +104,7 @@ describe("merged Google allowlists", () => {
     vi.stubGlobal("fetch", fetchMock);
     const result = await registryGateway(new Request(origin + "/api/registry", {
       headers: { cookie: await sessionCookie(false, "additional@example.com") },
-    }), mergedEnv);
+    }), { ...mergedEnv, RFP_ENABLE_WRITEBACK: "", RFP_WRITER_MODE: "" });
     expect(result?.status).toBe(200);
     expect(await result?.json()).toMatchObject({ writerMode: "paused", writable: false });
     expect(fetchMock).toHaveBeenCalledTimes(1);

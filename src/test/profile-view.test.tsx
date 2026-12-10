@@ -71,13 +71,13 @@ describe("Combined opportunity workflow UI", () => {
     expect(screen.getByText(/Published ranges \(0\): \$0–\$0 · Rolling submissions: 1 · Unknown deadlines: 4/)).toBeTruthy();
   });
 
-  it("shows all 30 lifecycle records with row-level relevance and disabled actions", async () => {
+  it("shows all 26 non-archived lifecycle records with row-level relevance and disabled actions", async () => {
     await load();
     nav("Opportunities");
-    expect(screen.getByText("30 matching records")).toBeTruthy();
+    expect(screen.getByText("26 matching records")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Profile relevance" })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Profile view" })).toBeNull();
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(31);
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(27);
 
     const excludedRow = screen.getByText("Issuer " + v03WebsiteLedExclusions[0]).closest("tr")!;
     expect(within(excludedRow).getByTestId("profile-cell").textContent).toBe("Excluded · website-led project");
@@ -89,26 +89,33 @@ describe("Combined opportunity workflow UI", () => {
     expect(within(reviewRow).getByTestId("profile-cell").textContent).toBe("Needs relevance review");
     expect(within(screen.getByText("Issuer RFP-VERIFY-0").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Verification");
     expect(within(screen.getByText("Issuer RFP-MARKET-0").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Market intelligence");
-    expect(within(screen.getByText("Issuer RFP-OLD").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Archive");
+    for (const id of ["RFP-OLD", "RFP-ARCHIVED", "RFP-CLOSED", "RFP-NOBID"]) expect(screen.queryByText("Issuer " + id)).toBeNull();
     const decisionButtons = within(screen.getByRole("table")).getAllByRole("button").filter((button) => ["Archive", "Restore", "Shortlist", "Pursue", "Decline"].includes(button.textContent ?? ""));
     expect(decisionButtons.length).toBeGreaterThan(0);
     for (const button of decisionButtons) expect(button).toHaveProperty("disabled", true);
   });
 
-  it("searches, filters and sorts the combined set including archived history", async () => {
+  it("excludes archived records from Opportunities search, filter and counts", async () => {
     await load();
     nav("Opportunities");
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter status" }), { target: { value: "Past deadline" } });
-    expect(screen.getByText("1 matching records")).toBeTruthy();
-    expect(screen.getByText("Issuer RFP-OLD")).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter status" }), { target: { value: "All" } });
+    const statuses = Array.from((screen.getByRole("combobox", { name: "Filter status" }) as HTMLSelectElement).options).map((o) => o.value);
+    expect(statuses).not.toContain("Past deadline");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search opportunities" }), { target: { value: "RFP-OLD" } });
+    expect(screen.getByText("0 matching records")).toBeTruthy();
+    expect(screen.queryByText("Issuer RFP-OLD")).toBeNull();
     fireEvent.change(screen.getByRole("textbox", { name: "Search opportunities" }), { target: { value: "RFP-MARKET-1" } });
     expect(screen.getByText("1 matching records")).toBeTruthy();
-    expect(screen.getByText("Issuer RFP-MARKET-1")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Search opportunities" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter status" }), { target: { value: "Verifying" } });
+    expect(screen.getByText("5 matching records")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter status" }), { target: { value: "All" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Sort opportunities" }), { target: { value: "Issuer" } });
     const firstRow = within(screen.getByRole("table")).getAllByRole("row")[1]!;
-    expect(within(firstRow).getByText("Issuer RFP-ARCHIVED")).toBeTruthy();
+    expect(within(firstRow).getByTestId("lifecycle-cell").textContent).not.toContain("Archive");
+    nav("Archive");
+    expect(screen.getByText("4 matching records")).toBeTruthy();
+    for (const id of ["RFP-OLD", "RFP-ARCHIVED", "RFP-CLOSED", "RFP-NOBID"]) expect(screen.getByText("Issuer " + id)).toBeTruthy();
+    expect(parseRegistry(fixture).opportunities).toHaveLength(30);
   });
 
   it("retains specialist pages and all record-level rows without a profile selector", async () => {
