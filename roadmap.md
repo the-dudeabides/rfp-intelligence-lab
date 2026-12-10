@@ -1,5 +1,11 @@
 # Current work
 
+## Digest sign-in return
+
+- [x] Preserve validated root-relative digest targets in encrypted OAuth flow and sign-in links
+- [x] Test hostile targets, callbacks and no-write boundaries; run checks and inspect preview
+- [ ] Commit, publish and verify hosted return-link behavior without registry writes
+
 ## Daily digest dashboard links
 
 - [x] Add validated exact-ID email links and explicit decision confirmation without changing server guards

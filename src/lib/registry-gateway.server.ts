@@ -1,4 +1,5 @@
 import { registryIntegrity } from "./registry-integrity";
+import { digestReturnTo } from "./email-deep-link";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
 type Session = { token: string; email: string; exp: number; writable?:boolean };
@@ -40,11 +41,13 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
   if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
   try{
     if(path==="/api/auth/google" && req.method==="GET"){
+      const targets=url.searchParams.getAll("returnTo");
+      const returnTo=targets.length===1?digestReturnTo(targets[0]):"/";
       const state=random(), verifier=random();
       const challenge=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
       const target=new URL("https://accounts.google.com/o/oauth2/v2/auth");
       target.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",scope:"openid email https://www.googleapis.com/auth/"+(c.writeEnabled?"spreadsheets":"spreadsheets.readonly"),state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}).toString();
-      return redirect(target.toString(),[set("__Host-rfp-flow",await seal(c,{state,verifier,exp:Date.now()+600000}),600),set("__Host-rfp-session","",0)]);
+      return redirect(target.toString(),[set("__Host-rfp-flow",await seal(c,{state,verifier,exp:Date.now()+600000,returnTo}),600),set("__Host-rfp-session","",0)]);
     }
     if(path==="/api/auth/google/callback" && req.method==="GET"){
       const flow=await open(c,cookie(req,"__Host-rfp-flow")), code=url.searchParams.get("code"), state=url.searchParams.get("state");
@@ -60,7 +63,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(user.email_verified!==true || !c.allowed.includes(email))return json({error:"Account not authorized"},403);
       const ttl=Math.min(3600,Math.floor(tokens.expires_in)-30);
       if(ttl<=0)return json({error:"Authorization expired"},401);
-      return redirect("/",[set("__Host-rfp-flow","",0),set("__Host-rfp-session",await seal(c,{token:tokens.access_token,email,writable:c.writeEnabled&&tokens.scope?.split(" ").includes("https://www.googleapis.com/auth/spreadsheets")===true,exp:Date.now()+ttl*1000}),ttl)]);
+      return redirect(digestReturnTo(flow.returnTo),[set("__Host-rfp-flow","",0),set("__Host-rfp-session",await seal(c,{token:tokens.access_token,email,writable:c.writeEnabled&&tokens.scope?.split(" ").includes("https://www.googleapis.com/auth/spreadsheets")===true,exp:Date.now()+ttl*1000}),ttl)]);
     }
     if(path==="/api/auth/logout" && req.method==="POST"){
       if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
