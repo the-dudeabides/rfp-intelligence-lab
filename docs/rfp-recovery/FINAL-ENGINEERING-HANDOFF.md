@@ -8,7 +8,7 @@ Browser-independent discovery ingestion is implemented as **staged intake → au
 
 - Branch: `feat/rfp-recovery-01`
 - Base: `1345f9e`
-- Final SHA: _(fill on push from `git rev-parse HEAD`)_
+- Final SHA: `e20260f`
 
 ## GO / NO-GO (engineering pre-authorization)
 
