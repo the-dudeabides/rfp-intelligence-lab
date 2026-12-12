@@ -8,6 +8,7 @@ Browser-independent discovery ingestion uses **Sheets intake → hosted coordina
 
 - Branch: `feat/rfp-recovery-01`
 - Base: `1345f9e`
+- Final SHA: `9d08261` (INT-02/03)
 - Prior SHA: `72fd3d9`
 - PR: https://github.com/the-dudeabides/rfp-intelligence-lab/pull/9
 
