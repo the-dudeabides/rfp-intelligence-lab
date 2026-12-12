@@ -1,5 +1,6 @@
 import { registryIntegrity } from "./registry-integrity";
 import { digestReturnTo } from "./email-deep-link";
+import { effectiveWriterMode, parseWriterCoordinationRows } from "./sheets-registry.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
 type Session = { token: string; email: string; exp: number; writable?:boolean };
@@ -33,6 +34,12 @@ function set(name:string,value:string,max:number){return name+"="+value+"; Path=
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"};
 function json(value:unknown,status=200){return Response.json(value,{status,headers});}
 function redirect(url:string,cookies:string[]=[]){const h=new Headers({...headers,Location:url});for(const c of cookies)h.append("Set-Cookie",c);return new Response(null,{status:303,headers:h});}
+async function coordinationMode(c:Config,auth:Record<string,string>,now:number){
+  const row=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values/"+encodeURIComponent("Writer coordination!A:G")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
+  if(!row.ok)return c.writerMode;
+  const data=await row.json() as {values?:unknown[][]};
+  return effectiveWriterMode(c.writerMode,parseWriterCoordinationRows(data.values||[]),now);
+}
 export async function registryGateway(req:Request,env:unknown):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
   if(!["/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision"].includes(path))return null;
@@ -74,14 +81,15 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
-      if(c.writerMode!=="manual")return json({error:"Registry writes paused for coordination"},423);
+      const auth={Authorization:"Bearer "+s.token};
+      const writerMode=await coordinationMode(c,auth,Date.now());
+      if(writerMode!=="manual")return json({error:"Registry writes paused for coordination"},423);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
       let body:{id?:unknown;action?:unknown;requestId?:unknown;expectedVersion?:unknown};
       try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
       if(!body||typeof body!=="object"||typeof body.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.requestId)||typeof body.expectedVersion!=="number"||!Number.isInteger(body.expectedVersion)||body.expectedVersion<1)return json({error:"Invalid request ID"},400);
       if(typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||typeof body.action!=="string"||!["Archive","Restore","Shortlist","Pursue","Decline"].includes(body.action))return json({error:"Invalid decision"},400);
       const root="https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values/";
-      const auth={Authorization:"Bearer "+s.token};
       const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
       for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D","Evidence!A:D"])target.searchParams.append("ranges",range);
       target.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
@@ -110,6 +118,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
     if(path==="/api/registry" && req.method==="GET"){
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s || typeof s.token!=="string" || !Number.isFinite(s.exp) || s.exp<=Date.now() || !c.allowed.includes(s.email))return json({error:"Sign in required"},401);
+      const writerMode=await coordinationMode(c,{Authorization:"Bearer "+s.token},Date.now());
       const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
       for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D","Evidence!A:D"])target.searchParams.append("ranges",range);
       target.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
@@ -119,7 +128,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(data.valueRanges?.length!==6)return json({error:"Registry schema unavailable"},502);
       const snapshot={opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[]};
       const issues=registryIntegrity(snapshot);
-      return json({retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode:c.writerMode,writable:c.writeEnabled&&s.writable===true&&c.writerMode==="manual"&&issues.length===0});
+      return json({retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&writerMode==="manual"&&issues.length===0});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}

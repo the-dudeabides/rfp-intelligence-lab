@@ -4,6 +4,16 @@ import { planInsert, planRevision, planZeroRun, type InsertBundle, type Revision
 import type { ParsedIntakeCommand } from "./discovery-intake";
 import type { RegistryConfig } from "./registry-config.server";
 import {
+  buildDigestPlanSheetRow,
+  digestPlanRowValues,
+  type IntakeOutcomeRow,
+} from "./digest-plan-sheets.server";
+import {
+  proposeLeaseAcquisition,
+  releasedLease,
+  verifyLeaseOwnership,
+} from "./writer-lease.server";
+import {
   applyAppends,
   applyReplacement,
   machineAccessToken,
@@ -14,6 +24,10 @@ import {
   writeWriterCoordination,
   appendMutationReceipt,
   appendRows,
+  readDigestLedger,
+  tryAcquireWriterLease,
+  updateIntakeStatusRow,
+  upsertDigestDeliveryPlanRow,
   type RegistrySnapshot,
 } from "./sheets-registry.server";
 
@@ -23,6 +37,7 @@ export type CoordinatorOutcome = {
   noop: number;
   rejected: number;
   blocked: boolean;
+  leaseFence: number | null;
   notes: string[];
 };
 
@@ -68,31 +83,65 @@ export async function lookupMutationReceipt(config: RegistryConfig, principal: s
   return { status: String(row[3] ?? ""), reason: String(row[4] ?? ""), recordedAt: String(row[5] ?? "") };
 }
 
+function intakeRowsFromSheet(rows: unknown[][]): IntakeOutcomeRow[] {
+  return rows.slice(1).map((r) => ({
+    discoveryRunId: String(r[1] ?? ""),
+    requestId: String(r[2] ?? ""),
+    status: String(r[6] ?? ""),
+    outcome: String(r[7] ?? ""),
+  }));
+}
+
+async function syncDigestPlansForRuns(
+  config: RegistryConfig,
+  token: string,
+  discoveryRunIds: string[],
+  snapshot: RegistrySnapshot,
+  intakeRows: unknown[][],
+  clock: () => number,
+) {
+  if (!discoveryRunIds.length) return;
+  const ledgerRows = await readDigestLedger(config, token);
+  const ledger = ledgerRows.slice(1).map((r) => ({
+    digestRunId: String(r[0] ?? ""),
+    opportunityId: String(r[1] ?? ""),
+    recipientEmail: String(r[2] ?? ""),
+    status: String(r[3] ?? ""),
+  }));
+  const outcomes = intakeRowsFromSheet(intakeRows);
+  const now = new Date(clock());
+  for (const discoveryRunId of discoveryRunIds) {
+    const planRow = buildDigestPlanSheetRow({
+      discoveryRunId,
+      digestRunId: discoveryRunId,
+      intakeRows: outcomes,
+      snapshot,
+      config,
+      ledger,
+      now,
+    });
+    await upsertDigestDeliveryPlanRow(config, token, discoveryRunId, digestPlanRowValues(planRow));
+  }
+}
+
 export async function runIngestionCoordinator(config: RegistryConfig, clock = () => Date.now()): Promise<CoordinatorOutcome> {
   const notes: string[] = [];
   const token = await machineAccessToken(config);
-  if (!token) return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, notes: ["Machine registry credentials unavailable"] };
+  if (!token) return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, leaseFence: null, notes: ["Machine registry credentials unavailable"] };
 
   const snapshot = await readRegistrySnapshot(config, token);
   if (!snapshot || registryIntegrity(snapshot).length) {
-    return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, notes: ["Registry snapshot unavailable or integrity failed"] };
+    return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, leaseFence: null, notes: ["Registry snapshot unavailable or integrity failed"] };
   }
 
-  const prior = await readWriterCoordination(config, token);
   const now = clock();
-  const leaseMs = now + 15 * 60_000;
-  const nextFence = (prior?.fence ?? 0) + 1;
-  const lease = {
-    mode: "intelligence",
-    owner: "coordinator",
-    windowId: "scheduled",
-    fence: nextFence,
-    expiresAtMs: leaseMs,
-    updatedAt: new Date(now).toISOString(),
-    notes: "Automated ingestion lease",
-  };
-  if (!(await writeWriterCoordination(config, token, lease))) {
-    return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, notes: ["Unable to acquire writer lease"] };
+  const prior = await readWriterCoordination(config, token);
+  const lease = proposeLeaseAcquisition(prior, { mode: "intelligence", owner: "coordinator", windowId: "scheduled", notes: "Automated ingestion lease" }, now);
+  if (!lease) {
+    return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, leaseFence: prior?.fence ?? null, notes: ["Writer lease held by another owner"] };
+  }
+  if (!(await tryAcquireWriterLease(config, token, lease, prior?.fence ?? 0))) {
+    return { processed: 0, committed: 0, noop: 0, rejected: 0, blocked: true, leaseFence: prior?.fence ?? null, notes: ["Unable to acquire writer lease (verification failed)"] };
   }
 
   const intakeRows = await readIntakeQueue(config, token);
@@ -105,14 +154,31 @@ export async function runIngestionCoordinator(config: RegistryConfig, clock = ()
   let committed = 0;
   let noop = 0;
   let rejected = 0;
+  const touchedDiscoveryRuns = new Set<string>();
 
   const { store, state } = memoryStore(snapshot);
+  state.mode = "intelligence";
+  state.owner = lease.owner;
+  state.windowId = lease.windowId;
+  state.fence = lease.fence;
+  state.expiresAt = lease.expiresAtMs;
   const principal = { subject: "coordinator", scope: ["registry:ingest"] };
 
   for (const item of pending) {
     processed++;
+    const sheetRow = item.index + 1;
     const intakeId = String(item.row[0] ?? "");
+    const discoveryRunId = String(item.row[1] ?? "");
     const requestId = String(item.row[2] ?? "");
+    touchedDiscoveryRuns.add(discoveryRunId);
+    await updateIntakeStatusRow(config, token, sheetRow, {
+      status: "PROCESSING",
+      outcome: "",
+      principal: "coordinator",
+      processedAt: new Date(clock()).toISOString(),
+      rejectionReason: "",
+    });
+
     let payload: ParsedIntakeCommand | null = null;
     try {
       const body = JSON.parse(String(item.row[5] ?? "{}")) as { command?: ParsedIntakeCommand };
@@ -123,7 +189,28 @@ export async function runIngestionCoordinator(config: RegistryConfig, clock = ()
     if (!payload || !requestId) {
       rejected++;
       notes.push(`Rejected intake ${intakeId}: invalid payload`);
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "REJECTED",
+        outcome: "BLOCKED",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: "Invalid payload",
+      });
       continue;
+    }
+
+    const currentLease = await readWriterCoordination(config, token);
+    if (!verifyLeaseOwnership(currentLease, lease, clock())) {
+      rejected++;
+      notes.push(`${intakeId}: lease lost before mutation`);
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "FAILED",
+        outcome: "UNKNOWN",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: "Writer lease unavailable at mutation boundary",
+      });
+      break;
     }
 
     const ingestRequest: IngestRequest = {
@@ -135,6 +222,13 @@ export async function runIngestionCoordinator(config: RegistryConfig, clock = ()
     const existing = findReceiptInRows(await readMutationReceipts(config, token), principal.subject, requestId);
     if (existing) {
       noop++;
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "NOOP",
+        outcome: String(existing[3] ?? "NOOP"),
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: String(existing[4] ?? ""),
+      });
       continue;
     }
 
@@ -148,6 +242,13 @@ export async function runIngestionCoordinator(config: RegistryConfig, clock = ()
     if (prePlan.status === "BLOCKED") {
       rejected++;
       notes.push(`${intakeId}: ${prePlan.reason}`);
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "REJECTED",
+        outcome: "BLOCKED",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: prePlan.reason,
+      });
       continue;
     }
 
@@ -164,41 +265,85 @@ export async function runIngestionCoordinator(config: RegistryConfig, clock = ()
     if (outcome.status === "BLOCKED" || outcome.status === "UNKNOWN") {
       rejected++;
       notes.push(`${intakeId}: ${outcome.reason}`);
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: outcome.status === "UNKNOWN" ? "FAILED" : "REJECTED",
+        outcome: outcome.status,
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: outcome.reason,
+      });
       continue;
     }
     if (outcome.status === "NOOP") {
       noop++;
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "NOOP",
+        outcome: "NOOP",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: outcome.reason,
+      });
       continue;
+    }
+
+    if (!verifyLeaseOwnership(await readWriterCoordination(config, token), lease, clock())) {
+      rejected++;
+      notes.push(`${intakeId}: lease lost before Sheets commit`);
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "FAILED",
+        outcome: "UNKNOWN",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: "Lease expired before canonical write",
+      });
+      break;
     }
 
     if (cmd.kind === "revision" && "replacement" in prePlan && prePlan.replacement) {
       if (!(await applyReplacement(config, token, prePlan.replacement.id, prePlan.replacement.row, state.snapshot))) {
         rejected++;
         notes.push(`${intakeId}: opportunity replacement failed`);
+        await updateIntakeStatusRow(config, token, sheetRow, {
+          status: "FAILED",
+          outcome: "UNKNOWN",
+          principal: "coordinator",
+          processedAt: new Date(clock()).toISOString(),
+          rejectionReason: "Opportunity replacement failed",
+        });
         continue;
       }
     }
     if (!(await applyAppends(config, token, prePlan.appends))) {
       rejected++;
       notes.push(`${intakeId}: registry append failed`);
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "FAILED",
+        outcome: "UNKNOWN",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: "Registry append failed",
+      });
       continue;
     }
     committed++;
+    await updateIntakeStatusRow(config, token, sheetRow, {
+      status: "COMMITTED",
+      outcome: "COMMITTED",
+      principal: "coordinator",
+      processedAt: new Date(clock()).toISOString(),
+      rejectionReason: "",
+    });
     const refreshed = await readRegistrySnapshot(config, token);
     if (refreshed) state.snapshot = refreshed;
   }
 
-  await writeWriterCoordination(config, token, {
-    mode: "paused",
-    owner: "",
-    windowId: "",
-    fence: lease.fence,
-    expiresAtMs: 0,
-    updatedAt: new Date(clock()).toISOString(),
-    notes: "Lease released",
-  });
+  const latestSnapshot = (await readRegistrySnapshot(config, token)) ?? snapshot;
+  const latestIntake = await readIntakeQueue(config, token);
+  await syncDigestPlansForRuns(config, token, [...touchedDiscoveryRuns], latestSnapshot, latestIntake, clock);
 
-  return { processed, committed, noop, rejected, blocked: false, notes };
+  await writeWriterCoordination(config, token, releasedLease(lease.fence, clock()));
+
+  return { processed, committed, noop, rejected, blocked: false, leaseFence: lease.fence, notes };
 }
 
 export async function queueDiscoveryIntake(

@@ -43,6 +43,7 @@ Hosted production tracks Lovable-connected `main` (last verified `1345f9e`). Thi
 1. `Discovery intake` — headers per `coordination-contract.ts`
 2. `Writer coordination` — single lease row
 3. `Mutation receipts` — idempotency audit
-4. `Digest ledger` — `(digest_run_id, canonical_opportunity_id, recipient)` delivery state
+4. `Digest ledger` — `(digest_run_id, canonical_opportunity_id, recipient)` delivery state  
+5. `Digest delivery plan` — per discovery run digest gating (`digestDeliveryPlanHeaders`)
 
 Do not place intake rows in canonical opportunity tables.

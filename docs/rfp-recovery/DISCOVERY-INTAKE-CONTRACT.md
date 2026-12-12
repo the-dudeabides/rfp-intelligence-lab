@@ -55,9 +55,10 @@ Response `200`: `{ ok, intakeId, status: "QUEUED", receiptLookup }`.
 ## Retry rules
 
 1. Reuse the same `requestId` for retries of the identical payload.
-2. Query `GET /api/mutation/receipt?principal=coordinator&requestId=…` before submitting a new write.
-3. If receipt is `COMMITTED` or `NOOP`, do not mutate; proceed to digest planning.
-4. If `UNKNOWN`, run coordinator reconcile (no blind duplicate writes).
+2. Before submitting a new write, read intake `Outcome` / `Status` and `Mutation receipts` for `(coordinator, requestId)`.
+3. If outcome is `COMMITTED` or `NOOP`, do not mutate; proceed to digest planning via `Digest delivery plan`.
+4. If `FAILED` / `UNKNOWN`, wait for coordinator reconcile — no blind duplicate writes with a new `requestId`.
+5. Optional operator HTTP: `GET /api/mutation/receipt?principal=coordinator&requestId=…`.
 
 ## Zero-result run example
 

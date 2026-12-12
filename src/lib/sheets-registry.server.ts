@@ -1,6 +1,7 @@
 import { registryHeaders, registryIntegrity } from "./registry-integrity";
 import type { RegistryConfig } from "./registry-config.server";
 import {
+  digestDeliveryPlanHeaders,
   digestLedgerHeaders,
   intakeHeaders,
   mutationReceiptHeaders,
@@ -114,8 +115,7 @@ export async function updateCellRange(
   return result.ok;
 }
 
-export async function readWriterCoordination(config: RegistryConfig, token: string): Promise<WriterCoordination | null> {
-  const rows = await readRange(config, token, "Writer coordination!A:G");
+export function parseWriterCoordinationRows(rows: unknown[][]): WriterCoordination | null {
   const row = rows[1];
   if (!row) return null;
   const fence = row[3];
@@ -128,6 +128,11 @@ export async function readWriterCoordination(config: RegistryConfig, token: stri
     updatedAt: String(row[5] ?? ""),
     notes: String(row[6] ?? ""),
   };
+}
+
+export async function readWriterCoordination(config: RegistryConfig, token: string): Promise<WriterCoordination | null> {
+  const rows = await readRange(config, token, "Writer coordination!A:G");
+  return parseWriterCoordinationRows(rows);
 }
 
 export async function writeWriterCoordination(
@@ -167,6 +172,62 @@ export async function readDigestLedger(config: RegistryConfig, token: string): P
   const rows = await readRange(config, token, "Digest ledger!A:F");
   if (!rows.length) return [[...digestLedgerHeaders]];
   return rows;
+}
+
+export async function readDigestDeliveryPlan(config: RegistryConfig, token: string): Promise<unknown[][]> {
+  const rows = await readRange(config, token, "Digest delivery plan!A:I");
+  if (!rows.length) return [[...digestDeliveryPlanHeaders]];
+  if (rows[0]?.length !== digestDeliveryPlanHeaders.length) return [[...digestDeliveryPlanHeaders]];
+  return rows;
+}
+
+export async function upsertDigestDeliveryPlanRow(
+  config: RegistryConfig,
+  token: string,
+  discoveryRunId: string,
+  values: string[],
+): Promise<boolean> {
+  const rows = await readDigestDeliveryPlan(config, token);
+  const index = rows.findIndex((r, i) => i > 0 && r[0] === discoveryRunId);
+  if (index < 0) {
+    return appendRows(config, token, "Digest delivery plan!A:I", [values]);
+  }
+  const sheetRow = index + 1;
+  return updateCellRange(config, token, `Digest delivery plan!A${sheetRow}:I${sheetRow}`, [values]);
+}
+
+export async function updateIntakeStatusRow(
+  config: RegistryConfig,
+  token: string,
+  sheetRow: number,
+  patch: {
+    status: string;
+    outcome: string;
+    principal: string;
+    processedAt: string;
+    rejectionReason: string;
+  },
+): Promise<boolean> {
+  return updateCellRange(config, token, `Discovery intake!G${sheetRow}:K${sheetRow}`, [
+    [patch.status, patch.outcome, patch.principal, patch.processedAt, patch.rejectionReason],
+  ]);
+}
+
+export async function tryAcquireWriterLease(
+  config: RegistryConfig,
+  token: string,
+  next: WriterCoordination,
+  priorFence: number,
+): Promise<boolean> {
+  const written = await writeWriterCoordination(config, token, next);
+  if (!written) return false;
+  const current = await readWriterCoordination(config, token);
+  if (!current) return false;
+  if (current.owner !== next.owner) return false;
+  if (current.windowId !== next.windowId) return false;
+  if (current.fence !== next.fence) return false;
+  if (current.fence <= priorFence) return false;
+  return true;
 }
 
 export function effectiveWriterMode(envMode: string, coordination: WriterCoordination | null, now: number): string {

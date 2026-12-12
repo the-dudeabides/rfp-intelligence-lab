@@ -120,7 +120,7 @@ describe("RFP recovery acceptance mapping", () => {
     expect(out.status).toBe("COMMITTED");
   });
 
-  it("RFP-006 concurrent writer protection", async () => {
+  it("RFP-006 coordinator blocked without machine registry credentials", async () => {
     const r = await recoveryGateway(new Request(origin + "/api/coordinator/run", { method: "POST", headers: auth(coordinatorSecret) }), {
       ...baseEnv,
       RFP_REGISTRY_REFRESH_TOKEN: "",

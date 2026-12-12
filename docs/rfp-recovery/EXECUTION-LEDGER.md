@@ -27,7 +27,7 @@
 
 ## Engineering outstanding
 
-- Hosted integration tests; worksheet creation; secret provisioning; pending evidence payloads; scheduled cron wiring.
+- INT-02 Sheets orchestration + digest delivery plan worksheet; hosted coordinator cron wiring; worksheet creation; secret provisioning; pending evidence payloads; SCHEDULED acceptance.
 
 ## External dependencies
 

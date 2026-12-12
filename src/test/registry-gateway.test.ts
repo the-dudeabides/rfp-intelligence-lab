@@ -30,17 +30,19 @@ async function decision(writable:boolean, config:Record<string,string>=writeEnv,
 }
 const baselineActivity=["RFP-X",1,"Imported","RUN-1"];
 function batch(activity:unknown[][]=[baselineActivity],opportunities:unknown[][]=[opRow]){return Response.json({valueRanges:[{values:[opHeader,...opportunities]},{values:[["ID","Profile","Gate status","Lower","Upper","Coverage %","Tier","Notes"]]},{values:[["Run ID","Date","Profile","Count","Notes"],["RUN-1","2026-12-09","LAB-US-01 v0.2",1,""]]},{values:[["Source ID","Category","Coverage"]]},{values:[activityHeader,...activity]},{values:[["ID","URL","Evidence origin","Verification status"]]}]});}
+function coordinationPaused(){return Response.json({values:[["Mode","Owner","Window ID","Fence","Expires at ms","Updated at","Notes"],["paused","", "",0,0,"2026-12-12T00:00:00Z",""]]});}
+function registryFetch(...steps:Array<()=>Response>){return vi.fn().mockImplementation(async(url:string)=>{if(String(url).includes("Writer%20coordination"))return coordinationPaused();const step=steps.shift();if(!step)throw new Error("Unexpected fetch: "+url);return step();});}
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 describe("authenticated decision tests",()=>{
  it("denies read-only session",async()=>{expect((await decision(false))?.status).toBe(403);});
  it("denies disabled feature even with writable session",async()=>{expect((await decision(true,{...env,RFP_ENABLE_WRITEBACK:"false"}))?.status).toBe(403);});
  it("rejects expired session and unapproved account",async()=>{expect((await decision(true,writeEnv,undefined,"test@example.com",Date.now()-1000))?.status).toBe(401);expect((await decision(true,writeEnv,undefined,"other@example.com"))?.status).toBe(401);});
  it("rejects unknown action and missing request ID",async()=>{expect((await decision(true,writeEnv,{id:"RFP-X",action:"Delete",requestId}))?.status).toBe(400);expect((await decision(true,writeEnv,{id:"RFP-X",action:"Archive"}))?.status).toBe(400);});
- it("appends only to the designated Activity range and verifies readback",async()=>{const f=vi.fn().mockResolvedValueOnce(batch()).mockResolvedValueOnce(Response.json({updates:{updatedRows:1}})).mockImplementationOnce(async()=>{const call=f.mock.calls[1];if(!call)throw new Error("Expected append call");const row=JSON.parse(call[1].body).values[0];return Response.json({values:[activityHeader,baselineActivity,row]});});vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(200);expect(f).toHaveBeenCalledTimes(3);const call=f.mock.calls[1];if(!call)throw new Error("Expected append call");const [url,options]=call;expect(String(url)).toContain("/fixture/values/Activity!A%3AD:append");expect(options.method).toBe("POST");expect(JSON.parse(options.body).values[0].slice(0,3)).toEqual(["RFP-X",1,"APP:Archive"]);});
- it("replays a sequential duplicate without appending",async()=>{const f=vi.fn().mockResolvedValueOnce(batch([baselineActivity,["RFP-X",1,"APP:Archive","APP-2026-12-09T00:00:00Z-"+requestId]]));vi.stubGlobal("fetch",f);const r=await decision(true);expect(r?.status).toBe(200);if(!r)throw new Error("Expected replay response");expect((await r.json()).replayed).toBe(true);expect(f).toHaveBeenCalledTimes(1);});
- it("rejects ambiguous canonical IDs without writing",async()=>{const f=vi.fn().mockResolvedValueOnce(batch([baselineActivity],[opRow,opRow]));vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(409);expect(f).toHaveBeenCalledTimes(1);});
- it("rejects stale version without writing",async()=>{const f=vi.fn().mockResolvedValueOnce(batch());vi.stubGlobal("fetch",f);expect((await decision(true,writeEnv,{id:"RFP-X",action:"Archive",requestId,expectedVersion:2}))?.status).toBe(409);expect(f).toHaveBeenCalledTimes(1);});
- it("does not confirm an append without matching readback",async()=>{const f=vi.fn().mockResolvedValueOnce(batch()).mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({values:[activityHeader,baselineActivity]}));vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(502);});
+ it("appends only to the designated Activity range and verifies readback",async()=>{const f=registryFetch(()=>batch(),()=>Response.json({updates:{updatedRows:1}}),()=>{const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));if(!call)throw new Error("Expected append call");const row=JSON.parse(call[1].body).values[0];return Response.json({values:[activityHeader,baselineActivity,row]});});vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(200);expect(f).toHaveBeenCalledTimes(4);const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));if(!call)throw new Error("Expected append call");const [url,options]=call;expect(String(url)).toContain("/fixture/values/Activity!A%3AD:append");expect(options.method).toBe("POST");expect(JSON.parse(options.body).values[0].slice(0,3)).toEqual(["RFP-X",1,"APP:Archive"]);});
+ it("replays a sequential duplicate without appending",async()=>{const f=registryFetch(()=>batch([baselineActivity,["RFP-X",1,"APP:Archive","APP-2026-12-09T00:00:00Z-"+requestId]]));vi.stubGlobal("fetch",f);const r=await decision(true);expect(r?.status).toBe(200);if(!r)throw new Error("Expected replay response");expect((await r.json()).replayed).toBe(true);expect(f).toHaveBeenCalledTimes(2);});
+ it("rejects ambiguous canonical IDs without writing",async()=>{const f=registryFetch(()=>batch([baselineActivity],[opRow,opRow]));vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(409);expect(f).toHaveBeenCalledTimes(2);});
+ it("rejects stale version without writing",async()=>{const f=registryFetch(()=>batch());vi.stubGlobal("fetch",f);expect((await decision(true,writeEnv,{id:"RFP-X",action:"Archive",requestId,expectedVersion:2}))?.status).toBe(409);expect(f).toHaveBeenCalledTimes(2);});
+ it("does not confirm an append without matching readback",async()=>{const f=registryFetch(()=>batch(),()=>Response.json({}),()=>Response.json({values:[activityHeader,baselineActivity]}));vi.stubGlobal("fetch",f);expect((await decision(true))?.status).toBe(502);});
 
 });
 
@@ -100,15 +102,15 @@ describe("merged Google allowlists", () => {
     expect((await callback("unlisted@example.com"))?.status).toBe(403);
   });
   it("uses the merged list for registry reads without enabling writes", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(batch());
+    const fetchMock = registryFetch(() => batch());
     vi.stubGlobal("fetch", fetchMock);
     const result = await registryGateway(new Request(origin + "/api/registry", {
       headers: { cookie: await sessionCookie(false, "additional@example.com") },
     }), { ...mergedEnv, RFP_ENABLE_WRITEBACK: "", RFP_WRITER_MODE: "" });
     expect(result?.status).toBe(200);
     expect(await result?.json()).toMatchObject({ writerMode: "paused", writable: false });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect((await decision(true, { ...mergedEnv, RFP_ENABLE_WRITEBACK: "true", RFP_WRITER_MODE: "paused" }, undefined, "additional@example.com"))?.status).toBe(423);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

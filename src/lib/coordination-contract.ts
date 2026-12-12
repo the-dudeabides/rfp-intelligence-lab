@@ -41,6 +41,19 @@ export const digestLedgerHeaders = [
   "Attempt ID",
 ] as const;
 
+/** One row per discovery run; authoritative digest gating for Sheets-only automation. */
+export const digestDeliveryPlanHeaders = [
+  "Discovery run ID",
+  "Digest run ID",
+  "Intake complete",
+  "Ingestion state",
+  "Suppress delivery",
+  "Suppression reason",
+  "Eligible opportunity IDs",
+  "Recipient delivery JSON",
+  "Updated at",
+] as const;
+
 export const intakeStatuses = ["PENDING", "PROCESSING", "COMMITTED", "NOOP", "REJECTED", "FAILED"] as const;
 export type IntakeStatus = (typeof intakeStatuses)[number];
 

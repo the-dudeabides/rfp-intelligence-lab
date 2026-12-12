@@ -62,6 +62,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
         discoveryRunId: parsed.payload.discoveryRunId,
         requestId: parsed.payload.requestId,
         status: "QUEUED",
+        sheetsOutcomeColumns: "Discovery intake → Status, Outcome, Processed at",
+        sheetsDigestPlan: "Digest delivery plan → Suppress delivery, Recipient delivery JSON",
         receiptLookup: `/api/mutation/receipt?principal=coordinator&requestId=${encodeURIComponent(parsed.payload.requestId)}`,
       });
     }
