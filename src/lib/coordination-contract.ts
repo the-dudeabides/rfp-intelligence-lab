@@ -1,0 +1,51 @@
+// Auxiliary registry worksheets. Isolated from canonical opportunity rows.
+export const intakeHeaders = [
+  "Intake ID",
+  "Discovery run ID",
+  "Request ID",
+  "Submitted at",
+  "Kind",
+  "Payload JSON",
+  "Status",
+  "Outcome",
+  "Principal",
+  "Processed at",
+  "Rejection reason",
+] as const;
+
+export const writerCoordinationHeaders = [
+  "Mode",
+  "Owner",
+  "Window ID",
+  "Fence",
+  "Expires at ms",
+  "Updated at",
+  "Notes",
+] as const;
+
+export const mutationReceiptHeaders = [
+  "Principal",
+  "Request ID",
+  "Payload digest",
+  "Outcome status",
+  "Outcome reason",
+  "Recorded at",
+] as const;
+
+export const digestLedgerHeaders = [
+  "Digest run ID",
+  "Canonical opportunity ID",
+  "Recipient email",
+  "Delivery status",
+  "Sent at",
+  "Attempt ID",
+] as const;
+
+export const intakeStatuses = ["PENDING", "PROCESSING", "COMMITTED", "NOOP", "REJECTED", "FAILED"] as const;
+export type IntakeStatus = (typeof intakeStatuses)[number];
+
+export const intakeKinds = ["insert", "zero_run", "revision"] as const;
+export type IntakeKind = (typeof intakeKinds)[number];
+
+export const coordinationModes = ["paused", "manual", "intelligence"] as const;
+export type CoordinationMode = (typeof coordinationModes)[number];

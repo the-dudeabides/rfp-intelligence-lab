@@ -1,5 +1,6 @@
 import "./lib/error-capture";
 import { registryGateway } from "./lib/registry-gateway.server";
+import { recoveryGateway } from "./lib/recovery-gateway.server";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -51,6 +52,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const recovery = await recoveryGateway(request, env);
+      if (recovery) return recovery;
       const gateway = await registryGateway(request, env);
       if (gateway) return gateway;
       const handler = await getServerEntry();
