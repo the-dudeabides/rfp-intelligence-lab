@@ -8,7 +8,8 @@ Browser-independent discovery ingestion is implemented as **staged intake → au
 
 - Branch: `feat/rfp-recovery-01`
 - Base: `1345f9e`
-- Final SHA: `e20260f`
+- Final SHA: `55a0299`
+- Pull request: https://github.com/the-dudeabides/rfp-intelligence-lab/pull/9
 
 ## GO / NO-GO (engineering pre-authorization)
 
