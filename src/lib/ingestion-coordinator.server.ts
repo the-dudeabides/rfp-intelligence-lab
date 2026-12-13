@@ -343,6 +343,21 @@ export async function runIngestionCoordinator(
       }
       return applyAppends(config, token, prePlan.appends);
     });
+    if (canonical.outcome === "in_flight") {
+      notes.push(`${intakeId}: ${canonical.reason}`);
+      continue;
+    }
+    if (canonical.outcome === "committed_replay") {
+      committed++;
+      await updateIntakeStatusRow(config, token, sheetRow, {
+        status: "COMMITTED",
+        outcome: "COMMITTED",
+        principal: "coordinator",
+        processedAt: new Date(clock()).toISOString(),
+        rejectionReason: canonical.reason,
+      });
+      continue;
+    }
     if (canonical.outcome === "blocked") {
       rejected++;
       notes.push(`${intakeId}: ${canonical.reason}`);

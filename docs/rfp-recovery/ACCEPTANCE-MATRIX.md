@@ -66,6 +66,8 @@ Notes:
 | REC-03-05 | Hosted digest delivery dry-run orchestration | LOCAL | PASS | `digest-delivery-coordinator` |
 | REC-03-06 | Email success + ledger failure retry path | LOCAL | PASS | `digest-delivery-coordinator` SENDING/uncertain notes |
 | REC-03-07 | Worksheet idempotent initialization contract | LOCAL | PASS | `worksheet-init.server.ts` |
+| REC-05-01 | RFP-AUTH-01 duplicate in-flight mutation gate | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` + `writer-authority.adapter.test.ts` |
+| REC-05-02 | RFP-AUTH-02 idle vs administrative manual restore | LOCAL | PASS | same + `rfp_set_administrative_pause` RPC |
 | REC-04-01 | Postgres writer authority transactional acceptance | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (requires `RFP_WRITER_AUTHORITY_DATABASE_URL`) |
 | REC-04-02 | Writer authority adapter regressions | LOCAL | PASS | `writer-authority.adapter.test.ts` |
 | REC-04-03 | App decisions under authoritative manual acquire | LOCAL | PASS | `registry-gateway.test.ts` |

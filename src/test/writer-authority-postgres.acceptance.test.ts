@@ -11,7 +11,7 @@ import {
 const dbUrl = writerAuthorityDatabaseUrl();
 const describeHosted = dbUrl ? describe : describe.skip;
 
-describeHosted("RFP-RECOVERY-04 writer authority (Postgres transactional)", () => {
+describeHosted("RFP-RECOVERY-05 writer authority (Postgres transactional)", () => {
   const pool = new pg.Pool(dbUrl ? { connectionString: dbUrl, max: 4 } : undefined);
 
   beforeAll(async () => {
@@ -177,7 +177,7 @@ describeHosted("RFP-RECOVERY-04 writer authority (Postgres transactional)", () =
     }
   });
 
-  it("supports duplicate request replay on same inflight slot", async () => {
+  it("RFP-AUTH-01 rejects duplicate in-flight begin with identical request ID", async () => {
     const now = serverNowMs();
     const client = await pool.connect();
     try {
@@ -189,23 +189,138 @@ describeHosted("RFP-RECOVERY-04 writer authority (Postgres transactional)", () =
         now,
       ]);
       const fence = Number(acquired.fence);
-      const req = "req-replay";
-      const first = await rpcJson<{ allowed?: boolean }>(client, "rfp_begin_canonical_mutation", [
+      const req = "req-inflight-dup";
+      const first = await rpcJson<{ allowed?: boolean; disposition?: string }>(client, "rfp_begin_canonical_mutation", [
         "coordinator",
         "scheduled",
         fence,
         req,
         now + 1,
       ]);
-      const second = await rpcJson<{ allowed?: boolean }>(client, "rfp_begin_canonical_mutation", [
+      const second = await rpcJson<{ allowed?: boolean; disposition?: string; reason?: string }>(
+        client,
+        "rfp_begin_canonical_mutation",
+        ["coordinator", "scheduled", fence, req, now + 2],
+      );
+      expect(first.allowed).toBe(true);
+      expect(first.disposition).toBe("granted");
+      expect(second.allowed).not.toBe(true);
+      expect(second.disposition).toBe("in_flight");
+      const { rows } = await client.query(
+        `select count(*)::int as n from rfp_authority.mutation_audit where request_id = $1 and outcome = 'mutation_begin'`,
+        [req],
+      );
+      expect(rows[0]?.n).toBe(1);
+    } finally {
+      client.release();
+    }
+  });
+
+  it("returns committed_replay for finished committed request IDs", async () => {
+    const now = serverNowMs();
+    const client = await pool.connect();
+    try {
+      const acquired = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+        "coordinator",
+        "scheduled",
+        "intelligence",
+        60_000,
+        now,
+      ]);
+      const fence = Number(acquired.fence);
+      const req = "req-committed-replay";
+      await rpcJson(client, "rfp_begin_canonical_mutation", ["coordinator", "scheduled", fence, req, now + 1]);
+      await rpcJson(client, "rfp_end_canonical_mutation", ["coordinator", fence, req, "committed", now + 2]);
+      const replay = await rpcJson<{ allowed?: boolean; disposition?: string }>(client, "rfp_begin_canonical_mutation", [
         "coordinator",
         "scheduled",
         fence,
         req,
+        now + 3,
+      ]);
+      expect(replay.allowed).not.toBe(true);
+      expect(replay.disposition).toBe("committed_replay");
+    } finally {
+      client.release();
+    }
+  });
+
+  it("RFP-AUTH-02 restores manual app mode after idle pause post reconciliation", async () => {
+    const now = serverNowMs();
+    const client = await pool.connect();
+    try {
+      const acquired = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+        "coordinator",
+        "scheduled",
+        "intelligence",
+        60_000,
+        now,
+      ]);
+      const fence = Number(acquired.fence);
+      await rpcJson(client, "rfp_begin_canonical_mutation", ["coordinator", "scheduled", fence, "req-manual-restore", now + 1]);
+      await rpcJson(client, "rfp_end_canonical_mutation", ["coordinator", fence, "req-manual-restore", "uncertain", now + 2]);
+      await rpcJson(client, "rfp_reconcile_uncertain_mutation", [
+        "coordinator",
+        fence,
+        "req-manual-restore",
+        "aborted_external",
+        now + 3,
+      ]);
+      const manual = await rpcJson<{ mode?: string }>(client, "rfp_effective_app_writer_mode", ["manual", now + 4]);
+      expect(manual.mode).toBe("manual");
+      const admin = await rpcJson<{ ok?: boolean }>(client, "rfp_set_administrative_pause", [true, now + 5]);
+      expect(admin.ok).toBe(true);
+      const paused = await rpcJson<{ mode?: string }>(client, "rfp_effective_app_writer_mode", ["manual", now + 6]);
+      expect(paused.mode).toBe("paused");
+    } finally {
+      client.release();
+    }
+  });
+
+  it("releases lease and allows manual reacquisition", async () => {
+    const now = serverNowMs();
+    const client = await pool.connect();
+    try {
+      const intel = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+        "coordinator",
+        "scheduled",
+        "intelligence",
+        60_000,
+        now,
+      ]);
+      const fence = Number(intel.fence);
+      const released = await rpcJson<{ released?: boolean }>(client, "rfp_release_writer_session", [
+        "coordinator",
+        fence,
+        now + 1,
+      ]);
+      expect(released.released).toBe(true);
+      const manual = await rpcJson<{ acquired?: boolean }>(client, "rfp_acquire_writer_session", [
+        "human",
+        "manual-window",
+        "manual",
+        60_000,
         now + 2,
       ]);
-      expect(first.allowed).toBe(true);
-      expect(second.allowed).toBe(true);
+      expect(manual.acquired).toBe(true);
+    } finally {
+      client.release();
+    }
+  });
+
+  it("rejects client clock skew beyond authoritative server window", async () => {
+    const client = await pool.connect();
+    try {
+      const staleClientMs = serverNowMs() - 10 * 60 * 1000;
+      await expect(
+        client.query(`select public.rfp_acquire_writer_session($1,$2,$3,$4,$5)`, [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          staleClientMs,
+        ]),
+      ).rejects.toThrow(/clock_skew/i);
     } finally {
       client.release();
     }

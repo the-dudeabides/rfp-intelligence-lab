@@ -23,7 +23,11 @@ export type AcquireResult =
   | { ok: true; session: WriterSession }
   | { ok: false; reason: string; fence: number | null };
 
-export type MutationGateResult = { ok: true } | { ok: false; reason: string };
+export type MutationGateDisposition = "granted" | "in_flight" | "committed_replay" | "rejected";
+
+export type MutationGateResult =
+  | { ok: true; disposition: "granted" }
+  | { ok: false; reason: string; disposition?: MutationGateDisposition };
 
 export type MutationEndResult = { ok: true } | { ok: false; reason: string };
 
@@ -74,6 +78,8 @@ type AuthorityRow = {
   inflightRequestId: string;
   uncertainRequestId: string;
   uncertainSinceMs: number;
+  administrativePause: boolean;
+  committedRequestIds: Set<string>;
 };
 
 function sessionFromRow(row: AuthorityRow): WriterSession | null {
@@ -110,6 +116,8 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
     inflightRequestId: "",
     uncertainRequestId: "",
     uncertainSinceMs: 0,
+    administrativePause: false,
+    committedRequestIds: new Set<string>(),
   };
 
   function serialized<T>(fn: () => T | Promise<T>): Promise<T> {
@@ -168,11 +176,25 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
         if (row.uncertainRequestId) {
           return { ok: false, reason: "Uncertain mutation quarantined; reconcile before retry" };
         }
-        if (row.inflightRequestId && row.inflightRequestId !== requestId) {
-          return { ok: false, reason: "Another canonical mutation is in flight" };
+        if (row.committedRequestIds.has(requestId)) {
+          return {
+            ok: false,
+            disposition: "committed_replay",
+            reason: "Canonical mutation already committed for this request ID",
+          };
+        }
+        if (row.inflightRequestId === requestId) {
+          return {
+            ok: false,
+            disposition: "in_flight",
+            reason: "Canonical mutation already in flight for this request ID",
+          };
+        }
+        if (row.inflightRequestId) {
+          return { ok: false, disposition: "rejected", reason: "Another canonical mutation is in flight" };
         }
         row.inflightRequestId = requestId;
-        return { ok: true };
+        return { ok: true, disposition: "granted" };
       });
     },
 
@@ -190,6 +212,9 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
           return { ok: true };
         }
         row.inflightRequestId = "";
+        if (outcome === "committed") {
+          row.committedRequestIds.add(requestId);
+        }
         if (row.uncertainRequestId === requestId) {
           row.uncertainRequestId = "";
           row.uncertainSinceMs = 0;
@@ -214,6 +239,9 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
         row.inflightRequestId = "";
         row.uncertainRequestId = "";
         row.uncertainSinceMs = 0;
+        if (resolution === "committed_external") {
+          row.committedRequestIds.add(requestId);
+        }
         if (resolution === "aborted_external") {
           row.mode = "paused";
           row.owner = "";
@@ -242,8 +270,10 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
     async effectiveAppWriterMode(envWriterMode, now) {
       return serialized(() => {
         if (envWriterMode === "paused") return "paused";
+        if (row.uncertainRequestId || row.inflightRequestId) return "paused";
+        if (row.administrativePause) return "paused";
         const held = sessionFromRow(row);
-        if (held && held.expiresAtMs > now && held.mode === "intelligence") return "intelligence";
+        if (held && held.expiresAtMs > now) return held.mode;
         return envWriterMode;
       });
     },
@@ -326,10 +356,21 @@ export function createSupabaseWriterAuthorityStore(config: WriterAuthorityConfig
         p_request_id: requestId,
         p_now_ms: now,
       });
-      if (!rpc.ok) return { ok: false, reason: rpc.reason };
-      const data = rpc.data as { allowed?: boolean; reason?: string } | null;
-      if (!data?.allowed) return { ok: false, reason: data?.reason || "Mutation gate closed" };
-      return { ok: true };
+      if (!rpc.ok) return { ok: false, reason: rpc.reason, disposition: "rejected" };
+      const data = rpc.data as { allowed?: boolean; disposition?: string; reason?: string } | null;
+      if (data?.allowed === true) {
+        return { ok: true, disposition: "granted" };
+      }
+      const disposition = data?.disposition;
+      const mapped: MutationGateDisposition | undefined =
+        disposition === "in_flight" || disposition === "committed_replay" || disposition === "rejected"
+          ? disposition
+          : undefined;
+      return {
+        ok: false,
+        reason: data?.reason || "Mutation gate closed",
+        disposition: mapped ?? "rejected",
+      };
     },
 
     async endCanonicalMutation(session, requestId, outcome, now) {

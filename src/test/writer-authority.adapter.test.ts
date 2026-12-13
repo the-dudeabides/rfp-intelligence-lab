@@ -99,6 +99,73 @@ describe("writer authority adapter regressions", () => {
     expect(notReady).toBe(false);
   });
 
+  it("RFP-AUTH-01 blocks duplicate in-flight begins without a second Sheets slot", async () => {
+    const authority = createMemoryWriterAuthorityStore();
+    const acquired = await authority.tryAcquire({
+      owner: "coordinator",
+      windowId: "scheduled",
+      mode: "intelligence",
+      ttlMs: 60_000,
+      now,
+    });
+    expect(acquired.ok).toBe(true);
+    if (!acquired.ok) return;
+    const session = acquired.session;
+    const first = await authority.beginCanonicalMutation(session, "req-dup", now);
+    const second = await authority.beginCanonicalMutation(session, "req-dup", now + 1);
+    expect(first).toMatchObject({ ok: true, disposition: "granted" });
+    expect(second).toMatchObject({ ok: false, disposition: "in_flight" });
+    let writes = 0;
+    const inflight = await withAuthoritativeCanonicalMutation(authority, session, "req-dup", () => now + 2, async () => {
+      writes++;
+      return true;
+    });
+    expect(inflight.outcome).toBe("in_flight");
+    expect(writes).toBe(0);
+  });
+
+  it("returns committed_replay without invoking external commit", async () => {
+    const authority = createMemoryWriterAuthorityStore();
+    const acquired = await authority.tryAcquire({
+      owner: "coordinator",
+      windowId: "scheduled",
+      mode: "intelligence",
+      ttlMs: 60_000,
+      now,
+    });
+    expect(acquired.ok).toBe(true);
+    if (!acquired.ok) return;
+    const session = acquired.session;
+    await authority.beginCanonicalMutation(session, "req-done", now);
+    await authority.endCanonicalMutation(session, "req-done", "committed", now);
+    let writes = 0;
+    const replay = await withAuthoritativeCanonicalMutation(authority, session, "req-done", () => now + 1, async () => {
+      writes++;
+      return true;
+    });
+    expect(replay.outcome).toBe("committed_replay");
+    expect(writes).toBe(0);
+  });
+
+  it("RFP-AUTH-02 restores manual env after idle paused authority post reconciliation", async () => {
+    const authority = createMemoryWriterAuthorityStore();
+    const acquired = await authority.tryAcquire({
+      owner: "coordinator",
+      windowId: "scheduled",
+      mode: "intelligence",
+      ttlMs: 60_000,
+      now,
+    });
+    expect(acquired.ok).toBe(true);
+    if (!acquired.ok) return;
+    const session = acquired.session;
+    await authority.beginCanonicalMutation(session, "req-restore", now);
+    await authority.endCanonicalMutation(session, "req-restore", "uncertain", now);
+    await authority.reconcileUncertainMutation(session, "req-restore", "aborted_external", now + 1);
+    expect(await authority.effectiveAppWriterMode("manual", now + 2)).toBe("manual");
+    expect(await authority.effectiveAppWriterMode("paused", now + 3)).toBe("paused");
+  });
+
   it("canonical mutation treats RPC end failure after commit as uncertain", async () => {
     const authority = createMemoryWriterAuthorityStore();
     const acquired = await authority.tryAcquire({

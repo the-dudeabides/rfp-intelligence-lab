@@ -1,6 +1,6 @@
 import type { WriterAuthorityStore, WriterSession } from "./writer-authority.server";
 
-export type CanonicalMutationOutcome = "committed" | "blocked" | "uncertain";
+export type CanonicalMutationOutcome = "committed" | "blocked" | "uncertain" | "in_flight" | "committed_replay";
 
 export async function withAuthoritativeCanonicalMutation(
   authority: WriterAuthorityStore,
@@ -15,6 +15,12 @@ export async function withAuthoritativeCanonicalMutation(
   }
   const gate = await authority.beginCanonicalMutation(session, requestId, now);
   if (!gate.ok) {
+    if (gate.disposition === "in_flight") {
+      return { outcome: "in_flight", reason: gate.reason };
+    }
+    if (gate.disposition === "committed_replay") {
+      return { outcome: "committed_replay", reason: gate.reason };
+    }
     return { outcome: "blocked", reason: gate.reason };
   }
   let sheetsOk = false;

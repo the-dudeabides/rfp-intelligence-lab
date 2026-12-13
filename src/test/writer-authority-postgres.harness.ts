@@ -27,7 +27,8 @@ export async function resetWriterAuthorityState(client: pg.Client): Promise<void
   await client.query(`
     update rfp_authority.writer_state
     set mode = 'paused', owner = '', window_id = '', fence = 0, expires_at_ms = 0,
-        inflight_request_id = '', uncertain_request_id = '', uncertain_since_ms = 0;
+        inflight_request_id = '', uncertain_request_id = '', uncertain_since_ms = 0,
+        administrative_pause = false;
     truncate rfp_authority.mutation_audit restart identity;
   `);
 }

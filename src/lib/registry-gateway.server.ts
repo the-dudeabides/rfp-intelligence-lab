@@ -125,6 +125,15 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
         const verified=(await check.json() as {values?:unknown[][]}).values?.filter(row=>row[3]===run&&row[0]===body.id&&row[1]===body.expectedVersion&&row[2]==="APP:"+body.action)??[];
         return verified.length===1;
       });
+      if(canonical.outcome==="in_flight")return json({error:canonical.reason||"Decision still in flight; retry after completion"},409);
+      if(canonical.outcome==="committed_replay"){
+        const replayCheck=await fetch(root+encodeURIComponent("Activity!A:D")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
+        if(!replayCheck.ok)return json({error:"Registry unavailable"},502);
+        const replayActivity=(await replayCheck.json() as {values?:unknown[][]}).values;
+        const replayRows=replayActivity?.slice(1).filter(row=>typeof row[3]==="string"&&row[3].endsWith(suffix))??[];
+        if(replayRows.length&&replayRows.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:replayRows[0]?.[3],replayed:true});
+        return json({error:"Committed authority replay without registry confirmation; reconcile before retrying"},502);
+      }
       if(canonical.outcome==="blocked")return json({error:canonical.reason||"Registry writes paused for coordination"},423);
       if(canonical.outcome==="uncertain")return json({error:canonical.reason||"Decision not confirmed; reconcile before retrying"},502);
       const released=await authority.release(acquired.session,Date.now());

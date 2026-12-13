@@ -12,6 +12,7 @@ Apply **only** to an isolated acceptance database until production release appro
 |------|---------|
 | `supabase/migrations/20251213040000_rfp_authority_schema.sql` | `rfp_authority.writer_state`, `mutation_audit`, RLS |
 | `supabase/migrations/20251213040001_rfp_authority_rpcs.sql` | Public RPC surface + `service_role` grants |
+| `supabase/migrations/20251213050000_rfp_authority_auth_defects.sql` | RFP-AUTH-01/02 gate dispositions, idle vs admin pause |
 
 Hosted production project `knlbupzwcehswsuaffpj` must **not** receive migrations without explicit release GO.
 
@@ -32,7 +33,8 @@ Hosted production project `knlbupzwcehswsuaffpj` must **not** receive migrations
 | `rfp_writer_authority_probe()` | Operational readiness probe |
 | `rfp_acquire_writer_session(p_owner, p_window_id, p_mode, p_ttl_ms, p_now_ms)` | Transactional CAS on `fence` |
 | `rfp_verify_writer_session(p_owner, p_window_id, p_mode, p_fence, p_now_ms)` | Session validity (server clock skew ≤ 5m) |
-| `rfp_begin_canonical_mutation(...)` | Exclusive in-flight slot |
+| `rfp_begin_canonical_mutation(...)` | Returns `disposition`: `granted`, `in_flight`, `committed_replay`, or `rejected` (never re-opens a duplicate in-flight slot) |
+| `rfp_set_administrative_pause(p_paused, p_now_ms)` | Explicit operator pause; blocks manual even when env is `manual` |
 | `rfp_end_canonical_mutation(..., p_outcome)` | `committed` / `aborted` / `uncertain` (quarantine) |
 | `rfp_reconcile_uncertain_mutation(..., p_resolution)` | Required before uncertain retry |
 | `rfp_release_writer_session(p_owner, p_fence, p_now_ms)` | Safe lease release |
