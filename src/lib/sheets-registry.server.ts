@@ -2,11 +2,14 @@ import { registryHeaders, registryIntegrity } from "./registry-integrity";
 import type { RegistryConfig } from "./registry-config.server";
 import {
   digestDeliveryPlanHeaders,
+  digestDeliveryQueueHeaders,
   digestLedgerHeaders,
+  discoveryRunManifestHeaders,
   intakeHeaders,
   mutationReceiptHeaders,
   writerCoordinationHeaders,
 } from "./coordination-contract";
+import { parseDiscoveryRunManifestRow } from "./discovery-run-completion";
 
 export type RegistrySnapshot = Parameters<typeof registryIntegrity>[0];
 
@@ -67,7 +70,7 @@ export async function readRegistrySnapshot(config: RegistryConfig, token: string
   };
 }
 
-async function readRange(config: RegistryConfig, token: string, range: string): Promise<unknown[][]> {
+export async function readRange(config: RegistryConfig, token: string, range: string): Promise<unknown[][]> {
   const result = await fetch(
     `${root(config.sheet)}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE`,
     { headers: { Authorization: `Bearer ${token}` } },
@@ -181,6 +184,42 @@ export async function readDigestDeliveryPlan(config: RegistryConfig, token: stri
   return rows;
 }
 
+export async function readDiscoveryRunManifest(config: RegistryConfig, token: string): Promise<unknown[][]> {
+  const rows = await readRange(config, token, "Discovery run manifest!A:H");
+  if (!rows.length) return [[...discoveryRunManifestHeaders]];
+  if (rows[0]?.length !== discoveryRunManifestHeaders.length) return [[...discoveryRunManifestHeaders]];
+  return rows;
+}
+
+export function discoveryRunManifestMap(rows: unknown[][]) {
+  const map = new Map<string, ReturnType<typeof parseDiscoveryRunManifestRow>>();
+  for (const row of rows.slice(1)) {
+    const parsed = parseDiscoveryRunManifestRow(row);
+    if (parsed) map.set(parsed.discoveryRunId, parsed);
+  }
+  return map;
+}
+
+export async function readDigestDeliveryQueue(config: RegistryConfig, token: string): Promise<unknown[][]> {
+  const rows = await readRange(config, token, "Digest delivery queue!A:J");
+  if (!rows.length) return [[...digestDeliveryQueueHeaders]];
+  if (rows[0]?.length !== digestDeliveryQueueHeaders.length) return [[...digestDeliveryQueueHeaders]];
+  return rows;
+}
+
+export async function upsertDiscoveryRunManifestRow(
+  config: RegistryConfig,
+  token: string,
+  discoveryRunId: string,
+  values: string[],
+): Promise<boolean> {
+  const rows = await readDiscoveryRunManifest(config, token);
+  const index = rows.findIndex((r, i) => i > 0 && r[0] === discoveryRunId);
+  if (index < 0) return appendRows(config, token, "Discovery run manifest!A:H", [values]);
+  const sheetRow = index + 1;
+  return updateCellRange(config, token, `Discovery run manifest!A${sheetRow}:H${sheetRow}`, [values]);
+}
+
 export async function upsertDigestDeliveryPlanRow(
   config: RegistryConfig,
   token: string,
@@ -256,6 +295,48 @@ export async function applyAppends(
     if (!ok) return false;
   }
   return true;
+}
+
+export async function appendDigestLedgerRows(
+  config: RegistryConfig,
+  token: string,
+  rows: (string | number)[][],
+): Promise<boolean> {
+  if (!rows.length) return true;
+  return appendRows(config, token, "Digest ledger!A:F", rows);
+}
+
+export async function updateDigestLedgerStatus(
+  config: RegistryConfig,
+  token: string,
+  digestRunId: string,
+  opportunityId: string,
+  recipientEmail: string,
+  attemptId: string,
+  status: string,
+  sentAt: string,
+): Promise<boolean> {
+  const rows = await readDigestLedger(config, token);
+  const index = rows.findIndex(
+    (r, i) =>
+      i > 0 &&
+      r[0] === digestRunId &&
+      r[1] === opportunityId &&
+      String(r[2] ?? "").toLowerCase() === recipientEmail.toLowerCase() &&
+      r[5] === attemptId,
+  );
+  if (index < 0) return false;
+  const sheetRow = index + 1;
+  return updateCellRange(config, token, `Digest ledger!D${sheetRow}:E${sheetRow}`, [[status, sentAt]]);
+}
+
+export async function appendDigestDeliveryQueueRows(
+  config: RegistryConfig,
+  token: string,
+  rows: string[][],
+): Promise<boolean> {
+  if (!rows.length) return true;
+  return appendRows(config, token, "Digest delivery queue!A:J", rows);
 }
 
 export async function applyReplacement(

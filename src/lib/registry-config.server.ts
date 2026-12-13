@@ -11,6 +11,8 @@ export type RegistryConfig = {
   intakeSecret: string;
   coordinatorSecret: string;
   machineRefreshToken: string;
+  digestDeliveryEnabled: boolean;
+  digestFromEmail: string;
 };
 
 function binding(env: unknown, key: string): string {
@@ -46,6 +48,8 @@ export function registryConfig(env: unknown): RegistryConfig | null {
     intakeSecret: binding(env, "RFP_DISCOVERY_INTAKE_SECRET"),
     coordinatorSecret: binding(env, "RFP_COORDINATOR_SECRET"),
     machineRefreshToken: binding(env, "RFP_REGISTRY_REFRESH_TOKEN"),
+    digestDeliveryEnabled: binding(env, "RFP_DIGEST_DELIVERY_ENABLED") === "true",
+    digestFromEmail: binding(env, "RFP_DIGEST_FROM_EMAIL"),
   };
 }
 

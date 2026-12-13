@@ -1,4 +1,8 @@
 import { classifyIngestionForDigest, planDigestDelivery, recipientRetryScope, type IngestionRunState } from "./digest-eligibility";
+import {
+  evaluateDiscoveryRunCompletion,
+  type DiscoveryRunManifestRow,
+} from "./discovery-run-completion";
 import { lifecycle, parseRegistry, type Opportunity } from "./registry-model";
 import type { RegistryConfig } from "./registry-config.server";
 import type { RegistrySnapshot } from "./sheets-registry.server";
@@ -65,8 +69,13 @@ export function buildDigestPlanSheetRow(input: {
   ledger: { digestRunId: string; opportunityId: string; recipientEmail: string; status: string }[];
   now: Date;
   discoveryCompleted?: boolean;
+  manifest?: DiscoveryRunManifestRow | null;
 }): DigestPlanSheetRow {
-  const intakeComplete = intakeBatchComplete(input.intakeRows, input.discoveryRunId);
+  const completion = evaluateDiscoveryRunCompletion(input.manifest ?? null, input.intakeRows, input.discoveryRunId);
+  const intakeComplete =
+    completion.readyForDigestEligibility &&
+    completion.ingestionProcessingComplete &&
+    intakeBatchComplete(input.intakeRows, input.discoveryRunId);
   const registry = parseRegistry({
     retrievedAt: input.now.toISOString(),
     ...input.snapshot,
@@ -78,10 +87,11 @@ export function buildDigestPlanSheetRow(input: {
     const bucket = lifecycle(o, input.now);
     return bucket === "Active" || bucket === "Verification";
   }).length;
+  const discoveryCompleted = input.discoveryCompleted ?? completion.discoverySubmissionComplete;
   const ingestionState = aggregateIngestionState(
     input.intakeRows,
     input.discoveryRunId,
-    input.discoveryCompleted ?? intakeComplete,
+    discoveryCompleted && intakeComplete,
     activeEligible,
   );
   const plan = planDigestDelivery({
@@ -92,10 +102,12 @@ export function buildDigestPlanSheetRow(input: {
     ledger: input.ledger,
     ingestionState: intakeComplete ? ingestionState : "partial_discovery",
   });
-  const suppressDelivery = !intakeComplete || plan.suppress;
-  const suppressionReason = !intakeComplete
-    ? "Digest suppressed: intake processing incomplete"
-    : plan.suppressionReason;
+  const suppressDelivery = !intakeComplete || !completion.readyForDigestEligibility || plan.suppress;
+  const suppressionReason = !completion.readyForDigestEligibility
+    ? completion.suppressionReason || "Digest suppressed: discovery submission incomplete"
+    : !intakeComplete
+      ? "Digest suppressed: intake processing incomplete"
+      : plan.suppressionReason;
   const recipientDelivery = input.config.allowed.map((email) => {
     const scope = recipientRetryScope(input.digestRunId, email, input.ledger);
     return {

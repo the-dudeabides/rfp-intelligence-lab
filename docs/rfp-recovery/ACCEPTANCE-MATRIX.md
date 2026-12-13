@@ -10,7 +10,7 @@ Environment legend:
 
 | Bucket | Pass | Partial | Not run | Fail | Total rows |
 |--------|------|---------|---------|------|------------|
-| LOCAL | 30 | 1 | 0 | 0 | 31 |
+| LOCAL | 43 | 1 | 0 | 0 | 44 |
 | HOSTED | 0 | 0 | 3 | 0 | 3 |
 | SCHEDULED | 0 | 0 | 1 | 0 | 1 |
 
@@ -59,3 +59,12 @@ Notes:
 | INT-02 | Sheets-only orchestration (intake outcomes + digest plan) | LOCAL | PASS | `digest-plan-sheets` + coordinator intake updates |
 | INT-02 | Sheets-only orchestration live | SCHEDULED | NOT RUN | Hosted coordinator cron + ChatGPT intake |
 | INT-03 | App decision blocked during active intelligence lease | LOCAL | PASS | `effectiveWriterMode` + gateway coordination read |
+| REC-03-01 | Authoritative writer authority mutation gate | LOCAL | PASS | `writer-authority` + `canonical-mutation` (simulated) |
+| REC-03-02 | Adversarial verify vs Sheets interleaving | LOCAL | PASS | `concurrency-acceptance.test.ts` |
+| REC-03-03 | Discovery manifest completion gating | LOCAL | PASS | `discovery-run-completion` + `recovery-03-acceptance.test.ts` |
+| REC-03-04 | Late / missing manifest submissions | LOCAL | PASS | `recovery-03-acceptance.test.ts` |
+| REC-03-05 | Hosted digest delivery dry-run orchestration | LOCAL | PASS | `digest-delivery-coordinator` |
+| REC-03-06 | Email success + ledger failure retry path | LOCAL | PASS | `digest-delivery-coordinator` SENDING/uncertain notes |
+| REC-03-07 | Worksheet idempotent initialization contract | LOCAL | PASS | `worksheet-init.server.ts` |
+| REC-03-08 | Supabase writer authority (hosted linearizable) | HOSTED | NOT RUN | `WRITER-AUTHORITY-DEPENDENCY.md` + secrets |
+| REC-03-09 | Durable digest delivery cron resume | HOSTED | NOT RUN | `POST /api/digest/deliver` + cron |

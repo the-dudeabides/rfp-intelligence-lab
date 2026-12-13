@@ -14,6 +14,9 @@ import {
   queueDiscoveryIntake,
   runIngestionCoordinator,
 } from "./ingestion-coordinator.server";
+import { runDigestDeliveryCoordinator } from "./digest-delivery-coordinator.server";
+import { initializeAuxiliaryWorksheets } from "./worksheet-init.server";
+import { writerAuthorityProductionReady } from "./writer-authority.server";
 import { classifyIngestionForDigest, planDigestDelivery } from "./digest-eligibility";
 import { parseRegistry } from "./registry-model";
 import {
@@ -25,7 +28,14 @@ import {
 export async function recoveryGateway(req: Request, env: unknown): Promise<Response | null> {
   const url = new URL(req.url);
   const path = url.pathname;
-  const routes = ["/api/discovery/intake", "/api/coordinator/run", "/api/mutation/receipt", "/api/digest/plan"];
+  const routes = [
+    "/api/discovery/intake",
+    "/api/coordinator/run",
+    "/api/coordinator/init-worksheets",
+    "/api/mutation/receipt",
+    "/api/digest/plan",
+    "/api/digest/deliver",
+  ];
   if (!routes.includes(path)) return null;
 
   const config = registryConfig(env);
@@ -70,7 +80,27 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
 
     if (path === "/api/coordinator/run" && req.method === "POST") {
       if (!bearerAuthorized(req, config.coordinatorSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
-      const outcome = await runIngestionCoordinator(config);
+      const outcome = await runIngestionCoordinator(config, undefined, env);
+      return jsonResponse({
+        ok: !outcome.blocked,
+        productionWriterAuthority: outcome.writerAuthorityProductionReady,
+        ...outcome,
+      });
+    }
+
+    if (path === "/api/coordinator/init-worksheets" && req.method === "POST") {
+      if (!bearerAuthorized(req, config.coordinatorSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const results = await initializeAuxiliaryWorksheets(config);
+      return jsonResponse({
+        ok: results.every((r) => r.ok || r.action === "verified"),
+        writerAuthorityProductionReady: writerAuthorityProductionReady(env),
+        results,
+      });
+    }
+
+    if (path === "/api/digest/deliver" && req.method === "POST") {
+      if (!bearerAuthorized(req, config.coordinatorSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const outcome = await runDigestDeliveryCoordinator(config);
       return jsonResponse({ ok: !outcome.blocked, ...outcome });
     }
 

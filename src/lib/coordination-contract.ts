@@ -54,6 +54,31 @@ export const digestDeliveryPlanHeaders = [
   "Updated at",
 ] as const;
 
+/** Discovery submission manifest — one row per discovery run ID. */
+export const discoveryRunManifestHeaders = [
+  "Discovery run ID",
+  "Expected submission count",
+  "Manifest request IDs JSON",
+  "Submission complete",
+  "Submission completed at",
+  "Zero eligible declared",
+  "Notes",
+  "Updated at",
+] as const;
+
+export const digestDeliveryQueueHeaders = [
+  "Delivery attempt ID",
+  "Digest run ID",
+  "Discovery run ID",
+  "Recipient email",
+  "Opportunity IDs JSON",
+  "Status",
+  "Lease owner",
+  "Created at",
+  "Updated at",
+  "Last error",
+] as const;
+
 export const intakeStatuses = ["PENDING", "PROCESSING", "COMMITTED", "NOOP", "REJECTED", "FAILED"] as const;
 export type IntakeStatus = (typeof intakeStatuses)[number];
 

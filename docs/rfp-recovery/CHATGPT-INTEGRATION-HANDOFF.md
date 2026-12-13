@@ -12,10 +12,10 @@ Do **not** create a second discovery scheduler.
 
 After discovery completes:
 
-1. **Submit evidence** using the Sheets connector:
-   - Append to `Discovery intake` per `DISCOVERY-INTAKE-CONTRACT.md`.
-   - Set `Status` = `PENDING`.
-   - Use stable `requestId` per run mutation.
+1. **Open the discovery run** on `Discovery run manifest`:
+   - Stable `Discovery run ID`, manifest JSON of `requestId` values, `Expected submission count`.
+   - Append to `Discovery intake` per `DISCOVERY-INTAKE-CONTRACT.md` (`Status=PENDING`).
+   - After the **last** intake append, set `Submission complete=TRUE` (never before).
 
 2. **Wait for hosted processing** (Josh-configured coordinator cron on Lovable — see `INTEGRATION-ORCHESTRATION.md`):
    - ChatGPT does **not** call `POST /api/coordinator/run`.
@@ -25,12 +25,13 @@ After discovery completes:
    - `Outcome` ∈ `COMMITTED`, `NOOP`, `BLOCKED`, `UNKNOWN` (via `FAILED` status).
    - Cross-check `Mutation receipts` for `(principal=coordinator, Request ID)`.
 
-4. **Plan digest** from Sheets (authoritative):
-   - Read `Digest delivery plan` row for the `Discovery run ID`.
-   - Send HTML digest only when `Intake complete=TRUE` **and** `Suppress delivery=FALSE`.
-   - Use `Eligible opportunity IDs` and `Recipient delivery JSON` for per-recipient sends/retries.
+4. **Digest delivery** (hosted primary):
+   - Josh-configured cron calls `POST /api/digest/deliver` (see `INTEGRATION-ORCHESTRATION.md`).
+   - Automation may read `Digest delivery plan` + `Digest ledger` for verification.
+   - Send HTML digest only when manifest complete, `Intake complete=TRUE`, **and** `Suppress delivery=FALSE`.
+   - Preserve approved HTML design when sending manually; hosted dry-run records ledger without Gmail until enabled.
 
-5. Record each successful send in `Digest ledger` with `(digest_run_id, canonical_opportunity_id, recipient_email)`.
+5. Record each successful send in `Digest ledger` with `(digest_run_id, canonical_opportunity_id, recipient_email)` when not using hosted delivery coordinator.
 
 ### Optional operator HTTP (not required for ChatGPT)
 

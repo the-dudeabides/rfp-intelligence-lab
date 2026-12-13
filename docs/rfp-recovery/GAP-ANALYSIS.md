@@ -10,7 +10,9 @@
 | Env writer mode barrier | IMPLEMENTED AND VERIFIED | `registry-gateway.test.ts` |
 | Browser-independent discovery transport | PARTIALLY IMPLEMENTED | HTTP intake + Sheets queue; ChatGPT must append or POST |
 | Durable intake queue | IMPLEMENTED BUT UNVERIFIED | Needs worksheet + machine token in production |
-| Authoritative coordinator writer | PARTIALLY IMPLEMENTED | Lease row + coordinator; hosted end-to-end NOT RUN |
+| Authoritative coordinator writer | PARTIALLY IMPLEMENTED | Writer authority adapter + coordinator; Supabase RPC HOSTED NOT RUN |
+| Discovery run completion manifest | IMPLEMENTED (LOCAL) | `discovery-run-completion.ts`; requires worksheet + ChatGPT protocol |
+| Hosted digest delivery orchestration | IMPLEMENTED (LOCAL dry-run) | `POST /api/digest/deliver`; Gmail transport BLOCKED |
 | Mutation receipt lookup | IMPLEMENTED BUT UNVERIFIED | API + sheet ledger |
 | Digest delivery ledger | IMPLEMENTED BUT UNVERIFIED | Planner only; email send remains ChatGPT/automation |
 | Pending evidence reconciliation (Dec 11–12) | NOT IMPLEMENTED | Awaiting structured evidence handoff |

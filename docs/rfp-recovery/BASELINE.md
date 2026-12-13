@@ -41,9 +41,11 @@ Hosted production tracks Lovable-connected `main` (last verified `1345f9e`). Thi
 ## Auxiliary worksheets (create in registry spreadsheet)
 
 1. `Discovery intake` — headers per `coordination-contract.ts`
-2. `Writer coordination` — single lease row
+2. `Writer coordination` — advisory lease mirror
 3. `Mutation receipts` — idempotency audit
 4. `Digest ledger` — `(digest_run_id, canonical_opportunity_id, recipient)` delivery state  
 5. `Digest delivery plan` — per discovery run digest gating (`digestDeliveryPlanHeaders`)
+6. `Discovery run manifest` — submission completion protocol
+7. `Digest delivery queue` — hosted delivery orchestration audit
 
 Do not place intake rows in canonical opportunity tables.

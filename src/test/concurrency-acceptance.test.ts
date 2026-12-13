@@ -10,6 +10,8 @@ import {
   releasedLease,
 } from "@/lib/writer-lease.server";
 import { intakeBatchComplete, buildDigestPlanSheetRow } from "@/lib/digest-plan-sheets.server";
+import { createMemoryWriterAuthorityStore } from "@/lib/writer-authority.server";
+import { withAuthoritativeCanonicalMutation } from "@/lib/canonical-mutation.server";
 import type { RegistryConfig } from "@/lib/registry-config.server";
 
 const now = 1_700_000_000_000;
@@ -162,11 +164,44 @@ describe("INT-03 concurrency acceptance (simulated)", () => {
     expect(verifyLeaseOwnership(afterRelease, active, now + 5_000)).toBe(false);
   });
 
-  it("INT-02 digest blocked until intake terminal states committed", () => {
+  it("INT-03 adversarial interleaving between authority verify and external Sheets write", async () => {
+    const authority = createMemoryWriterAuthorityStore();
+    const acquired = await authority.tryAcquire({
+      owner: "coordinator",
+      windowId: "scheduled",
+      mode: "intelligence",
+      ttlMs: 60_000,
+      now,
+    });
+    expect(acquired.ok).toBe(true);
+    if (!acquired.ok) return;
+    let externalWrite = false;
+    const result = await withAuthoritativeCanonicalMutation(authority, acquired.session, "req-interleave", () => now, async () => {
+      externalWrite = true;
+      return externalWrite;
+    });
+    expect(result.outcome).toBe("committed");
+    const stale = await withAuthoritativeCanonicalMutation(authority, acquired.session, "req-interleave-2", () => now, async () => {
+      throw new Error("external sheets failure");
+    });
+    expect(stale.outcome).toBe("uncertain");
+  });
+
+  it("INT-02 digest blocked until discovery manifest + intake terminal states committed", () => {
     const config = {
       writerMode: "manual",
       allowed: ["josh@example.com"],
     } as RegistryConfig;
+    const manifest = {
+      discoveryRunId: "RFP-RUN-1",
+      expectedSubmissionCount: 1,
+      manifestRequestIds: ["a"],
+      submissionComplete: true,
+      submissionCompletedAt: new Date(now).toISOString(),
+      zeroEligibleDeclared: false,
+      notes: "",
+      updatedAt: new Date(now).toISOString(),
+    };
     const snapshot = {
       opportunities: [[...registryHeaders.opportunities]],
       qualification: [[...registryHeaders.qualification]],
@@ -183,6 +218,7 @@ describe("INT-03 concurrency acceptance (simulated)", () => {
       config,
       ledger: [],
       now: new Date(now),
+      manifest,
     });
     expect(pending.suppressDelivery).toBe(true);
     expect(intakeBatchComplete([{ discoveryRunId: "RFP-RUN-1", requestId: "a", status: "PENDING", outcome: "" }], "RFP-RUN-1")).toBe(
@@ -196,6 +232,7 @@ describe("INT-03 concurrency acceptance (simulated)", () => {
       config,
       ledger: [],
       now: new Date(now),
+      manifest,
     });
     expect(done.intakeComplete).toBe(true);
   });

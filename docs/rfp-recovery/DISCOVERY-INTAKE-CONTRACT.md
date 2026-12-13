@@ -42,6 +42,17 @@ Append one row:
 
 Never write discovery evidence directly to Opportunities.
 
+## Discovery run completion (required)
+
+Worksheet: **Discovery run manifest** (`discoveryRunManifestHeaders`)
+
+1. At run start, upsert a row with stable `Discovery run ID`, `Expected submission count`, and `Manifest request IDs JSON` (JSON array of stable `requestId` values).
+2. Append intake rows for each manifest request ID.
+3. Only after the **final** intake append, set `Submission complete` = `TRUE` and `Submission completed at` (ISO).
+4. For zero-opportunity days, declare `Zero eligible declared` = `TRUE` and include the `zero_run` request ID in the manifest.
+
+Digest eligibility requires **both** `Submission complete=TRUE` and terminal intake outcomes for every manifest request ID. Late rows after the completion marker block digest delivery until reconciled.
+
 ## HTTP intake
 
 ```http

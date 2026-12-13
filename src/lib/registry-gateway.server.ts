@@ -1,5 +1,6 @@
 import { registryIntegrity } from "./registry-integrity";
 import { digestReturnTo } from "./email-deep-link";
+import { createWriterAuthorityStore } from "./writer-authority.server";
 import { effectiveWriterMode, parseWriterCoordinationRows } from "./sheets-registry.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
@@ -34,11 +35,14 @@ function set(name:string,value:string,max:number){return name+"="+value+"; Path=
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"};
 function json(value:unknown,status=200){return Response.json(value,{status,headers});}
 function redirect(url:string,cookies:string[]=[]){const h=new Headers({...headers,Location:url});for(const c of cookies)h.append("Set-Cookie",c);return new Response(null,{status:303,headers:h});}
-async function coordinationMode(c:Config,auth:Record<string,string>,now:number){
+async function coordinationMode(c:Config,auth:Record<string,string>,now:number,env:unknown){
+  const authority=createWriterAuthorityStore(env);
+  const authorityMode=await authority.effectiveAppWriterMode(c.writerMode,now);
   const row=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values/"+encodeURIComponent("Writer coordination!A:G")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
-  if(!row.ok)return c.writerMode;
-  const data=await row.json() as {values?:unknown[][]};
-  return effectiveWriterMode(c.writerMode,parseWriterCoordinationRows(data.values||[]),now);
+  const sheetsMode=!row.ok?authorityMode:effectiveWriterMode(c.writerMode,parseWriterCoordinationRows((await row.json() as {values?:unknown[][]}).values||[]),now);
+  if(authorityMode==="intelligence"||sheetsMode==="intelligence")return "intelligence";
+  if(authorityMode==="paused"||sheetsMode==="paused")return "paused";
+  return authorityMode;
 }
 export async function registryGateway(req:Request,env:unknown):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
@@ -82,7 +86,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
       const auth={Authorization:"Bearer "+s.token};
-      const writerMode=await coordinationMode(c,auth,Date.now());
+      const writerMode=await coordinationMode(c,auth,Date.now(),env);
       if(writerMode!=="manual")return json({error:"Registry writes paused for coordination"},423);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
       let body:{id?:unknown;action?:unknown;requestId?:unknown;expectedVersion?:unknown};
@@ -118,7 +122,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
     if(path==="/api/registry" && req.method==="GET"){
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s || typeof s.token!=="string" || !Number.isFinite(s.exp) || s.exp<=Date.now() || !c.allowed.includes(s.email))return json({error:"Sign in required"},401);
-      const writerMode=await coordinationMode(c,{Authorization:"Bearer "+s.token},Date.now());
+      const writerMode=await coordinationMode(c,{Authorization:"Bearer "+s.token},Date.now(),env);
       const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
       for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D","Evidence!A:D"])target.searchParams.append("ranges",range);
       target.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
