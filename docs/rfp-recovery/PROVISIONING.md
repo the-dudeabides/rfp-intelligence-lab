@@ -44,7 +44,21 @@ Invoke-RestMethod -Method Post -Uri "$origin/api/coordinator/run" `
   -Headers @{ Authorization = "Bearer $secret" }
 ```
 
-Expect JSON with `writerAuthorityProductionReady` when Supabase authority is configured.
+Expect JSON with `writerAuthorityProductionReady: true` only after migrations are applied and `rfp_writer_authority_probe` succeeds (not merely when secrets are present).
+
+### Writer authority migrations (isolated / pre-production)
+
+```powershell
+# Do not apply to production Supabase (knlbupzwcehswsuaffpj) until release GO.
+$DbUrl = "postgresql://postgres:postgres@127.0.0.1:54329/postgres"  # isolated acceptance example
+Get-ChildItem supabase/migrations/*.sql | Sort-Object Name | ForEach-Object {
+  psql $DbUrl -f $_.FullName
+}
+$env:RFP_WRITER_AUTHORITY_DATABASE_URL = $DbUrl
+bun run test:writer-authority:postgres
+```
+
+Expected: 8/8 scenarios **PASS** in `writer-authority-postgres.acceptance.test.ts`.
 
 ## Secrets (Lovable)
 

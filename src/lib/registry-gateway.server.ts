@@ -1,5 +1,6 @@
 import { registryIntegrity } from "./registry-integrity";
 import { digestReturnTo } from "./email-deep-link";
+import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
 import { createWriterAuthorityStore } from "./writer-authority.server";
 import { effectiveWriterMode, parseWriterCoordinationRows } from "./sheets-registry.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
@@ -111,12 +112,23 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
       if(matches[0]?.[10]!==body.expectedVersion)return json({error:"Opportunity changed; refresh before retrying"},409);
       const run="APP-"+new Date().toISOString()+suffix;
-      const result=await fetch(root+encodeURIComponent("Activity!A:D")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{...auth,"Content-Type":"application/json"},body:JSON.stringify({values:[[body.id,matches[0][10],"APP:"+body.action,run]]})});
-      if(!result.ok)return json({error:"Decision not confirmed; refresh before retrying"},502);
-      const check=await fetch(root+encodeURIComponent("Activity!A:D")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
-      if(!check.ok)return json({error:"Decision not confirmed; refresh before retrying"},502);
-      const verified=(await check.json() as {values?:unknown[][]}).values?.filter(row=>row[3]===run&&row[0]===body.id&&row[1]===body.expectedVersion&&row[2]==="APP:"+body.action)??[];
-      if(verified.length!==1)return json({error:"Decision not confirmed; reconcile before retrying"},502);
+      const authority=createWriterAuthorityStore(env);
+      const acquired=await authority.tryAcquire({owner:s.email,windowId:body.requestId,mode:"manual",ttlMs:120000,now:Date.now()});
+      if(!acquired.ok)return json({error:"Registry writes paused for coordination"},423);
+      const opportunityVersion=matches[0]?.[10];
+      const canonical=await withAuthoritativeCanonicalMutation(authority,acquired.session,body.requestId,()=>Date.now(),async()=>{
+        if(opportunityVersion===undefined)return false;
+        const result=await fetch(root+encodeURIComponent("Activity!A:D")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{...auth,"Content-Type":"application/json"},body:JSON.stringify({values:[[body.id,opportunityVersion,"APP:"+body.action,run]]})});
+        if(!result.ok)return false;
+        const check=await fetch(root+encodeURIComponent("Activity!A:D")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
+        if(!check.ok)return false;
+        const verified=(await check.json() as {values?:unknown[][]}).values?.filter(row=>row[3]===run&&row[0]===body.id&&row[1]===body.expectedVersion&&row[2]==="APP:"+body.action)??[];
+        return verified.length===1;
+      });
+      if(canonical.outcome==="blocked")return json({error:canonical.reason||"Registry writes paused for coordination"},423);
+      if(canonical.outcome==="uncertain")return json({error:canonical.reason||"Decision not confirmed; reconcile before retrying"},502);
+      const released=await authority.release(acquired.session,Date.now());
+      if(!released.ok)return json({error:"Decision committed but writer release failed; reconcile before retrying"},502);
       return json({ok:true,run});
     }
     if(path==="/api/registry" && req.method==="GET"){

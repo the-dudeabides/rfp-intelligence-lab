@@ -10,7 +10,7 @@ export async function withAuthoritativeCanonicalMutation(
   commit: () => Promise<boolean>,
 ): Promise<{ outcome: CanonicalMutationOutcome; reason: string }> {
   const now = clock();
-  if (!authority.verify(session, now)) {
+  if (!(await authority.verify(session, now))) {
     return { outcome: "blocked", reason: "Writer authority session invalid before canonical mutation" };
   }
   const gate = await authority.beginCanonicalMutation(session, requestId, now);
@@ -21,13 +21,28 @@ export async function withAuthoritativeCanonicalMutation(
   try {
     sheetsOk = await commit();
   } catch {
-    await authority.endCanonicalMutation(session, requestId, "uncertain");
+    const end = await authority.endCanonicalMutation(session, requestId, "uncertain", clock());
+    if (!end.ok) {
+      return {
+        outcome: "uncertain",
+        reason: `Canonical Sheets mutation threw; reconcile by request ID (${end.reason})`,
+      };
+    }
     return { outcome: "uncertain", reason: "Canonical Sheets mutation threw; reconcile by request ID" };
   }
   if (!sheetsOk) {
-    await authority.endCanonicalMutation(session, requestId, "uncertain");
+    const end = await authority.endCanonicalMutation(session, requestId, "uncertain", clock());
+    if (!end.ok) {
+      return {
+        outcome: "uncertain",
+        reason: `Canonical Sheets mutation not confirmed (${end.reason})`,
+      };
+    }
     return { outcome: "uncertain", reason: "Canonical Sheets mutation not confirmed" };
   }
-  await authority.endCanonicalMutation(session, requestId, "committed");
+  const end = await authority.endCanonicalMutation(session, requestId, "committed", clock());
+  if (!end.ok) {
+    return { outcome: "uncertain", reason: `Committed locally but authority end failed: ${end.reason}` };
+  }
   return { outcome: "committed", reason: "" };
 }

@@ -10,7 +10,7 @@ Environment legend:
 
 | Bucket | Pass | Partial | Not run | Fail | Total rows |
 |--------|------|---------|---------|------|------------|
-| LOCAL | 43 | 1 | 0 | 0 | 44 |
+| LOCAL | 47 | 1 | 0 | 0 | 48 |
 | HOSTED | 0 | 0 | 3 | 0 | 3 |
 | SCHEDULED | 0 | 0 | 1 | 0 | 1 |
 
@@ -66,5 +66,8 @@ Notes:
 | REC-03-05 | Hosted digest delivery dry-run orchestration | LOCAL | PASS | `digest-delivery-coordinator` |
 | REC-03-06 | Email success + ledger failure retry path | LOCAL | PASS | `digest-delivery-coordinator` SENDING/uncertain notes |
 | REC-03-07 | Worksheet idempotent initialization contract | LOCAL | PASS | `worksheet-init.server.ts` |
-| REC-03-08 | Supabase writer authority (hosted linearizable) | HOSTED | NOT RUN | `WRITER-AUTHORITY-DEPENDENCY.md` + secrets |
+| REC-04-01 | Postgres writer authority transactional acceptance | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (requires `RFP_WRITER_AUTHORITY_DATABASE_URL`) |
+| REC-04-02 | Writer authority adapter regressions | LOCAL | PASS | `writer-authority.adapter.test.ts` |
+| REC-04-03 | App decisions under authoritative manual acquire | LOCAL | PASS | `registry-gateway.test.ts` |
+| REC-03-08 | Supabase writer authority (hosted linearizable) | HOSTED | NOT RUN | Apply migrations + `RFP_WRITER_AUTHORITY_MODE=supabase` on approved project |
 | REC-03-09 | Durable digest delivery cron resume | HOSTED | NOT RUN | `POST /api/digest/deliver` + cron |

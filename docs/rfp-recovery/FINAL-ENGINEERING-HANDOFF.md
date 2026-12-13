@@ -10,7 +10,7 @@ Browser-independent discovery uses **Sheets manifest + intake → hosted coordin
 - Base: `1345f9e`
 - Prior verified: `fdd848a` (INT-02/03 docs)
 - PR: https://github.com/the-dudeabides/rfp-intelligence-lab/pull/9
-- Final SHA: `49f1f1d` (RFP-RECOVERY-03)
+- Final SHA: see PR #9 head after RFP-RECOVERY-04 push
 
 ## GO / NO-GO (engineering pre-authorization)
 
@@ -18,7 +18,8 @@ Browser-independent discovery uses **Sheets manifest + intake → hosted coordin
 |------|----------------------------|
 | Code merge | **GO** after CI + PR review |
 | Production deployment | **NO-GO** until secrets + worksheets |
-| Writer authority (hosted) | **NO-GO** until Supabase RPC + `RFP_WRITER_AUTHORITY_MODE=supabase` |
+| Writer authority (hosted) | **NO-GO** until migrations applied on approved Supabase + probe passes |
+| Writer authority (isolated Postgres) | **GO** — `bun run test:writer-authority:postgres` with `RFP_WRITER_AUTHORITY_DATABASE_URL` |
 | Discovery intake activation | **NO-GO** until seven auxiliary worksheets + manifest protocol |
 | Canonical ingestion activation | **NO-GO** until machine token + writer authority verified hosted |
 | Hosted coordinator cron | **NO-GO** until `RFP_COORDINATOR_SECRET` + cron wired |
@@ -48,6 +49,10 @@ Follow `CHATGPT-INTEGRATION-HANDOFF.md` — maintain manifest, append intake, re
 - `src/lib/digest-delivery-coordinator.server.ts`
 - `src/lib/worksheet-init.server.ts`
 - `src/test/recovery-03-acceptance.test.ts`
+- `src/test/writer-authority-postgres.acceptance.test.ts`
+- `src/test/writer-authority.adapter.test.ts`
+- `supabase/migrations/20251213040000_rfp_authority_schema.sql`
+- `supabase/migrations/20251213040001_rfp_authority_rpcs.sql`
 - `docs/rfp-recovery/WRITER-AUTHORITY-DEPENDENCY.md`
 - `docs/rfp-recovery/PROVISIONING.md`
 

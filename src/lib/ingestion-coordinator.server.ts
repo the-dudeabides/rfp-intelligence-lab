@@ -141,7 +141,7 @@ export async function runIngestionCoordinator(
 ): Promise<CoordinatorOutcome> {
   const notes: string[] = [];
   const authority = createWriterAuthorityStore(env);
-  const authorityReady = writerAuthorityProductionReady(env);
+  const authorityReady = await writerAuthorityProductionReady(env);
   const blockedOutcome = (extra: string[]): CoordinatorOutcome => ({
     processed: 0,
     committed: 0,
@@ -244,7 +244,7 @@ export async function runIngestionCoordinator(
       continue;
     }
 
-    if (!authority.verify(session, clock())) {
+    if (!(await authority.verify(session, clock()))) {
       rejected++;
       notes.push(`${intakeId}: writer authority lost before mutation`);
       await updateIntakeStatusRow(config, token, sheetRow, {
@@ -331,7 +331,7 @@ export async function runIngestionCoordinator(
     }
 
     const canonical = await withAuthoritativeCanonicalMutation(authority, session, requestId, clock, async () => {
-      if (!authority.verify(session, clock())) return false;
+      if (!(await authority.verify(session, clock()))) return false;
       const advisory = await readWriterCoordination(config, token);
       if (!verifyLeaseOwnership(advisory, { ...lease, fence: session.fence, owner: session.owner }, clock())) {
         return false;
@@ -385,7 +385,8 @@ export async function runIngestionCoordinator(
   await syncDigestPlansForRuns(config, token, [...touchedDiscoveryRuns], latestSnapshot, latestIntake, manifestRows, clock);
 
   await writeWriterCoordination(config, token, releasedLease(session.fence, clock()));
-  await authority.release(session, clock());
+  const released = await authority.release(session, clock());
+  if (!released.ok) notes.push(`Writer authority release failed: ${released.reason}`);
 
   return {
     processed,

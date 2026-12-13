@@ -35,7 +35,7 @@ const baseSnapshot = {
 
 const config = {
   clientId: "test",
-  clientSecret: "secret",
+  secret: "secret",
   sheet: "fixture",
   redirect: "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback",
   allowed: ["josh@example.com"],
@@ -114,7 +114,7 @@ describe("RFP-RECOVERY-03 acceptance (local simulated)", () => {
     expect(gate1.ok).toBe(true);
     const gate2 = await authority.beginCanonicalMutation(session, "req-b", now);
     expect(gate2.ok).toBe(false);
-    await authority.endCanonicalMutation(session, "req-a", "committed");
+    await authority.endCanonicalMutation(session, "req-a", "committed", now);
     const gate3 = await authority.beginCanonicalMutation(session, "req-b", now + 1);
     expect(gate3.ok).toBe(true);
   });

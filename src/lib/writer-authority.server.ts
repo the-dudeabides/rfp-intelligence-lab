@@ -25,8 +25,13 @@ export type AcquireResult =
 
 export type MutationGateResult = { ok: true } | { ok: false; reason: string };
 
+export type MutationEndResult = { ok: true } | { ok: false; reason: string };
+
+export type ReleaseResult = { ok: true } | { ok: false; reason: string };
+
+export type ReconcileResult = { ok: true } | { ok: false; reason: string };
+
 export interface WriterAuthorityStore {
-  /** Linearizable writer session acquisition (compare-and-swap on fence). */
   tryAcquire(input: {
     owner: string;
     windowId: string;
@@ -35,16 +40,26 @@ export interface WriterAuthorityStore {
     now: number;
   }): Promise<AcquireResult>;
 
-  verify(session: WriterSession, now: number): boolean;
+  verify(session: WriterSession, now: number): Promise<boolean>;
 
-  /** Exclusive mutation slot; must be held through canonical Sheets commit. */
   beginCanonicalMutation(session: WriterSession, requestId: string, now: number): Promise<MutationGateResult>;
 
-  endCanonicalMutation(session: WriterSession, requestId: string, outcome: "committed" | "aborted" | "uncertain"): Promise<void>;
+  endCanonicalMutation(
+    session: WriterSession,
+    requestId: string,
+    outcome: "committed" | "aborted" | "uncertain",
+    now: number,
+  ): Promise<MutationEndResult>;
 
-  release(session: WriterSession, now: number): Promise<void>;
+  reconcileUncertainMutation(
+    session: WriterSession,
+    requestId: string,
+    resolution: "committed_external" | "aborted_external",
+    now: number,
+  ): Promise<ReconcileResult>;
 
-  /** For app decision path: manual only when intelligence session not held. */
+  release(session: WriterSession, now: number): Promise<ReleaseResult>;
+
   effectiveAppWriterMode(envWriterMode: string, now: number): Promise<string>;
 
   implementationLabel(): string;
@@ -57,6 +72,8 @@ type AuthorityRow = {
   fence: number;
   expiresAtMs: number;
   inflightRequestId: string;
+  uncertainRequestId: string;
+  uncertainSinceMs: number;
 };
 
 function sessionFromRow(row: AuthorityRow): WriterSession | null {
@@ -71,6 +88,16 @@ function sessionFromRow(row: AuthorityRow): WriterSession | null {
   };
 }
 
+function sessionValid(row: AuthorityRow, session: WriterSession, now: number): boolean {
+  return (
+    row.mode === session.mode &&
+    row.owner === session.owner &&
+    row.windowId === session.windowId &&
+    row.fence === session.fence &&
+    row.expiresAtMs > now
+  );
+}
+
 /** Process-local serializable store — simulates exclusion in tests, not multi-instance hosted safety. */
 export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
   let tail: Promise<unknown> = Promise.resolve();
@@ -81,6 +108,8 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
     fence: 0,
     expiresAtMs: 0,
     inflightRequestId: "",
+    uncertainRequestId: "",
+    uncertainSinceMs: 0,
   };
 
   function serialized<T>(fn: () => T | Promise<T>): Promise<T> {
@@ -94,6 +123,13 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
 
     async tryAcquire(input) {
       return serialized(() => {
+        if (row.uncertainRequestId) {
+          return {
+            ok: false as const,
+            reason: "Uncertain mutation quarantined; reconcile before acquiring",
+            fence: row.fence,
+          };
+        }
         const held = sessionFromRow(row);
         if (held && held.expiresAtMs > input.now && held.owner !== input.owner) {
           return { ok: false as const, reason: "Writer authority held by another owner", fence: held.fence };
@@ -120,19 +156,18 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
       });
     },
 
-    verify(session, now) {
-      return (
-        row.mode === session.mode &&
-        row.owner === session.owner &&
-        row.windowId === session.windowId &&
-        row.fence === session.fence &&
-        row.expiresAtMs > now
-      );
+    async verify(session, now) {
+      return serialized(() => sessionValid(row, session, now));
     },
 
     async beginCanonicalMutation(session, requestId, now) {
       return serialized(() => {
-        if (!this.verify(session, now)) return { ok: false, reason: "Writer authority session invalid at mutation boundary" };
+        if (!sessionValid(row, session, now)) {
+          return { ok: false, reason: "Writer authority session invalid at mutation boundary" };
+        }
+        if (row.uncertainRequestId) {
+          return { ok: false, reason: "Uncertain mutation quarantined; reconcile before retry" };
+        }
         if (row.inflightRequestId && row.inflightRequestId !== requestId) {
           return { ok: false, reason: "Another canonical mutation is in flight" };
         }
@@ -141,24 +176,66 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
       });
     },
 
-    async endCanonicalMutation(session, requestId, outcome) {
-      await serialized(() => {
-        if (row.inflightRequestId === requestId) row.inflightRequestId = "";
-        if (outcome === "aborted" && this.verify(session, Date.now())) {
+    async endCanonicalMutation(session, requestId, outcome, now) {
+      return serialized(() => {
+        if (row.inflightRequestId !== requestId) {
+          return { ok: false, reason: "Inflight request mismatch at mutation end" };
+        }
+        if (!sessionValid(row, session, now) && outcome !== "uncertain") {
+          return { ok: false, reason: "Writer authority session mismatch at mutation end" };
+        }
+        if (outcome === "uncertain") {
+          row.uncertainRequestId = requestId;
+          row.uncertainSinceMs = now;
+          return { ok: true };
+        }
+        row.inflightRequestId = "";
+        if (row.uncertainRequestId === requestId) {
+          row.uncertainRequestId = "";
+          row.uncertainSinceMs = 0;
+        }
+        if (outcome === "aborted" && sessionValid(row, session, now)) {
           row.mode = "paused";
           row.owner = "";
           row.windowId = "";
         }
+        return { ok: true };
+      });
+    },
+
+    async reconcileUncertainMutation(session, requestId, resolution, now) {
+      return serialized(() => {
+        if (!sessionValid(row, session, now)) {
+          return { ok: false, reason: "Writer authority session mismatch at reconciliation" };
+        }
+        if (row.uncertainRequestId !== requestId) {
+          return { ok: false, reason: "No matching uncertain mutation to reconcile" };
+        }
+        row.inflightRequestId = "";
+        row.uncertainRequestId = "";
+        row.uncertainSinceMs = 0;
+        if (resolution === "aborted_external") {
+          row.mode = "paused";
+          row.owner = "";
+          row.windowId = "";
+        }
+        return { ok: true };
       });
     },
 
     async release(session, now) {
-      await serialized(() => {
-        if (!this.verify(session, now)) return;
+      return serialized(() => {
+        if (!sessionValid(row, session, now)) {
+          return { ok: false, reason: "Writer authority session invalid at release" };
+        }
+        if (row.inflightRequestId || row.uncertainRequestId) {
+          return { ok: false, reason: "Inflight or uncertain mutation must complete or reconcile before release" };
+        }
         row.mode = "paused";
         row.owner = "";
         row.windowId = "";
         row.inflightRequestId = "";
+        return { ok: true };
       });
     },
 
@@ -192,12 +269,13 @@ async function supabaseRpc(
     body: JSON.stringify(body),
   });
   if (!result.ok) {
-    return { ok: false, reason: `Writer authority RPC failed (${result.status})` };
+    const detail = await result.text().catch(() => "");
+    return { ok: false, reason: `Writer authority RPC failed (${result.status})${detail ? `: ${detail.slice(0, 200)}` : ""}` };
   }
   return { ok: true, data: await result.json() };
 }
 
-/** Durable authority when Lovable/Supabase RPC is provisioned (see WRITER-AUTHORITY-DEPENDENCY.md). */
+/** Durable authority when Supabase RPC is provisioned (see supabase/migrations and WRITER-AUTHORITY-DEPENDENCY.md). */
 export function createSupabaseWriterAuthorityStore(config: WriterAuthorityConfig): WriterAuthorityStore {
   return {
     implementationLabel: () => "supabase-hosted",
@@ -227,10 +305,17 @@ export function createSupabaseWriterAuthorityStore(config: WriterAuthorityConfig
       };
     },
 
-    verify(session, now) {
-      void session;
-      void now;
-      return true;
+    async verify(session, now) {
+      const rpc = await supabaseRpc(config, "rfp_verify_writer_session", {
+        p_owner: session.owner,
+        p_window_id: session.windowId,
+        p_mode: session.mode,
+        p_fence: session.fence,
+        p_now_ms: now,
+      });
+      if (!rpc.ok) return false;
+      const data = rpc.data as { valid?: boolean } | null;
+      return data?.valid === true;
     },
 
     async beginCanonicalMutation(session, requestId, now) {
@@ -247,21 +332,44 @@ export function createSupabaseWriterAuthorityStore(config: WriterAuthorityConfig
       return { ok: true };
     },
 
-    async endCanonicalMutation(session, requestId, outcome) {
-      await supabaseRpc(config, "rfp_end_canonical_mutation", {
+    async endCanonicalMutation(session, requestId, outcome, now) {
+      const rpc = await supabaseRpc(config, "rfp_end_canonical_mutation", {
         p_owner: session.owner,
         p_fence: session.fence,
         p_request_id: requestId,
         p_outcome: outcome,
+        p_now_ms: now,
       });
+      if (!rpc.ok) return { ok: false, reason: rpc.reason };
+      const data = rpc.data as { ok?: boolean; reason?: string } | null;
+      if (!data?.ok) return { ok: false, reason: data?.reason || "Mutation end rejected" };
+      return { ok: true };
+    },
+
+    async reconcileUncertainMutation(session, requestId, resolution, now) {
+      const rpc = await supabaseRpc(config, "rfp_reconcile_uncertain_mutation", {
+        p_owner: session.owner,
+        p_fence: session.fence,
+        p_request_id: requestId,
+        p_resolution: resolution,
+        p_now_ms: now,
+      });
+      if (!rpc.ok) return { ok: false, reason: rpc.reason };
+      const data = rpc.data as { ok?: boolean; reason?: string } | null;
+      if (!data?.ok) return { ok: false, reason: data?.reason || "Reconciliation rejected" };
+      return { ok: true };
     },
 
     async release(session, now) {
-      await supabaseRpc(config, "rfp_release_writer_session", {
+      const rpc = await supabaseRpc(config, "rfp_release_writer_session", {
         p_owner: session.owner,
         p_fence: session.fence,
         p_now_ms: now,
       });
+      if (!rpc.ok) return { ok: false, reason: rpc.reason };
+      const data = rpc.data as { released?: boolean; reason?: string } | null;
+      if (!data?.released) return { ok: false, reason: data?.reason || "Writer release rejected" };
+      return { ok: true };
     },
 
     async effectiveAppWriterMode(envWriterMode, now) {
@@ -296,7 +404,24 @@ export function createWriterAuthorityStore(env: unknown): WriterAuthorityStore {
   return createMemoryWriterAuthorityStore();
 }
 
-export function writerAuthorityProductionReady(env: unknown): boolean {
+let productionReadyProbe: { at: number; value: boolean } | null = null;
+const PRODUCTION_READY_TTL_MS = 30_000;
+
+/** Test-only: clears cached production-readiness probe. */
+export function resetWriterAuthorityProductionReadyCache(): void {
+  productionReadyProbe = null;
+}
+
+/** Verified operational authority (RPC probe), not credential presence alone. */
+export async function writerAuthorityProductionReady(env: unknown): Promise<boolean> {
   const config = writerAuthorityConfigFromEnv(env);
-  return config.mode === "supabase" && Boolean(config.supabaseUrl && config.supabaseServiceKey);
+  if (config.mode !== "supabase" || !config.supabaseUrl || !config.supabaseServiceKey) return false;
+  const now = Date.now();
+  if (productionReadyProbe && now - productionReadyProbe.at < PRODUCTION_READY_TTL_MS) {
+    return productionReadyProbe.value;
+  }
+  const rpc = await supabaseRpc(config, "rfp_writer_authority_probe", {});
+  const value = rpc.ok && (rpc.data as { ok?: boolean } | null)?.ok === true;
+  productionReadyProbe = { at: now, value };
+  return value;
 }

@@ -93,7 +93,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       const results = await initializeAuxiliaryWorksheets(config);
       return jsonResponse({
         ok: results.every((r) => r.ok || r.action === "verified"),
-        writerAuthorityProductionReady: writerAuthorityProductionReady(env),
+        writerAuthorityProductionReady: await writerAuthorityProductionReady(env),
         results,
       });
     }

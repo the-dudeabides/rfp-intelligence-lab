@@ -1,51 +1,62 @@
-# Writer authority dependency (minimum infrastructure)
+# Writer authority dependency (transactional Supabase)
 
 ## Finding
 
-The application **does not** ship an activated transactional database or Supabase migrations. Google Sheets auxiliary tabs (including `Writer coordination`) cannot provide atomic compare-and-swap. The guarded ingestion contract (`guarded-ingestion.ts`) requires a serializable store adapter for linearizable writer exclusion.
+Google Sheets `Writer coordination` is advisory only. Linearizable writer exclusion and canonical mutation fences require Postgres RPCs in schema `rfp_authority`.
 
-## Required production dependency
+## Version-controlled migrations (repo)
 
-| Component | Purpose |
-|-----------|---------|
-| Lovable-managed **Supabase Postgres** (or equivalent approved transactional store) | Single-row writer authority with RPC fences |
+Apply **only** to an isolated acceptance database until production release approval:
+
+| File | Purpose |
+|------|---------|
+| `supabase/migrations/20251213040000_rfp_authority_schema.sql` | `rfp_authority.writer_state`, `mutation_audit`, RLS |
+| `supabase/migrations/20251213040001_rfp_authority_rpcs.sql` | Public RPC surface + `service_role` grants |
+
+Hosted production project `knlbupzwcehswsuaffpj` must **not** receive migrations without explicit release GO.
+
+## Server configuration
+
+| Secret / env | Purpose |
+|--------------|---------|
 | `RFP_WRITER_AUTHORITY_MODE=supabase` | Select durable adapter |
-| `RFP_SUPABASE_URL` + `RFP_SUPABASE_SERVICE_ROLE_KEY` | Server-only RPC access |
+| `RFP_SUPABASE_URL` | PostgREST base (server-only) |
+| `RFP_SUPABASE_SERVICE_ROLE_KEY` | RPC execution (never in browser code) |
 
-Without these secrets, the coordinator runs in **`memory-simulated`** mode for local acceptance only. Hosted multi-instance runs remain **NO-GO**.
+`writerAuthorityProductionReady` returns true only when `rfp_writer_authority_probe` succeeds (not credential presence alone).
 
-## RPC contract (apply via Lovable — not in repo migrations)
+## RPC contract
 
-```sql
-create table if not exists rfp_writer_authority (
-  id int primary key default 1 check (id = 1),
-  mode text not null default 'paused',
-  owner text not null default '',
-  window_id text not null default '',
-  fence int not null default 0,
-  expires_at_ms bigint not null default 0,
-  inflight_request_id text not null default ''
-);
+| Function | Role |
+|----------|------|
+| `rfp_writer_authority_probe()` | Operational readiness probe |
+| `rfp_acquire_writer_session(p_owner, p_window_id, p_mode, p_ttl_ms, p_now_ms)` | Transactional CAS on `fence` |
+| `rfp_verify_writer_session(p_owner, p_window_id, p_mode, p_fence, p_now_ms)` | Session validity (server clock skew ≤ 5m) |
+| `rfp_begin_canonical_mutation(...)` | Exclusive in-flight slot |
+| `rfp_end_canonical_mutation(..., p_outcome)` | `committed` / `aborted` / `uncertain` (quarantine) |
+| `rfp_reconcile_uncertain_mutation(..., p_resolution)` | Required before uncertain retry |
+| `rfp_release_writer_session(p_owner, p_fence, p_now_ms)` | Safe lease release |
+| `rfp_effective_app_writer_mode(p_env_mode, p_now_ms)` | App decision gating |
 
-insert into rfp_writer_authority (id) values (1) on conflict do nothing;
-```
-
-Implement RPC functions:
-
-- `rfp_acquire_writer_session(p_owner, p_window_id, p_mode, p_ttl_ms, p_now_ms)` — atomic CAS on `fence`, reject when held or inflight.
-- `rfp_begin_canonical_mutation(p_owner, p_window_id, p_fence, p_request_id, p_now_ms)` — verify session + set `inflight_request_id`.
-- `rfp_end_canonical_mutation(p_owner, p_fence, p_request_id, p_outcome)` — clear inflight; optional pause on `aborted`.
-- `rfp_release_writer_session(p_owner, p_fence, p_now_ms)` — pause mode when fence matches.
-- `rfp_effective_app_writer_mode(p_env_mode, p_now_ms)` — return `intelligence` when active intelligence session held.
+Permissions: `EXECUTE` granted to `service_role` only; tables in `rfp_authority` have RLS enabled with no `anon` / `authenticated` policies.
 
 Server adapter: `src/lib/writer-authority.server.ts` (`createSupabaseWriterAuthorityStore`).
 
 ## Coordination boundary
 
-1. **Acquire** authoritative session (Supabase).
-2. **Mirror** advisory state to `Writer coordination` worksheet for dashboard visibility.
+1. **Acquire** authoritative session (Supabase RPC).
+2. **Mirror** advisory state to `Writer coordination`.
 3. **Guarded ingest** in memory (`AtomicStore`) with matching fence/window.
-4. **`withAuthoritativeCanonicalMutation`** wraps every canonical Sheets append/replace.
+4. **`withAuthoritativeCanonicalMutation`** wraps coordinator canonical writes **and** `/api/registry/decision` app commits.
 5. **Release** authority session; advisory lease row returns to `paused`.
 
-Application decisions (`/api/registry/decision`) consult authoritative `effectiveAppWriterMode` in addition to the Sheets lease row.
+## Postgres acceptance (isolated)
+
+```powershell
+# Example: local Postgres 16
+docker run --rm -e POSTGRES_PASSWORD=postgres -p 54329:5432 -d postgres:16
+$env:RFP_WRITER_AUTHORITY_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54329/postgres"
+bun run test:writer-authority:postgres
+```
+
+Expected: all scenarios in `src/test/writer-authority-postgres.acceptance.test.ts` **PASS** (skipped automatically when `RFP_WRITER_AUTHORITY_DATABASE_URL` is unset in default CI).
