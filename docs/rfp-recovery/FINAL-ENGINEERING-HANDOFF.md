@@ -10,7 +10,7 @@ Browser-independent discovery uses **Sheets manifest + intake → hosted coordin
 - Base: `1345f9e`
 - Prior verified: `fdd848a` (INT-02/03 docs)
 - PR: https://github.com/the-dudeabides/rfp-intelligence-lab/pull/9
-- Final SHA: *(see RFP-RECOVERY-05 commit on this branch)* — supersedes `18bd16c` / `4ba6a63`
+- Final SHA: `4f331cb` (RFP-RECOVERY-05) — supersedes `18bd16c` / `4ba6a63`
 
 ## GO / NO-GO (engineering pre-authorization)
 
