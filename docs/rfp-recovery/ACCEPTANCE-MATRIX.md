@@ -68,6 +68,7 @@ Notes:
 | REC-03-07 | Worksheet idempotent initialization contract | LOCAL | PASS | `worksheet-init.server.ts` |
 | REC-05-01 | RFP-AUTH-01 duplicate in-flight mutation gate | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` + `writer-authority.adapter.test.ts` |
 | REC-05-02 | RFP-AUTH-02 idle vs administrative manual restore | LOCAL | PASS | same + `rfp_set_administrative_pause` RPC |
+| REC-05-03 | RFP-AUTH-03 administrative pause at acquire/verify/begin | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (RFP-AUTH-03 describe) |
 | REC-04-01 | Postgres writer authority transactional acceptance | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (requires `RFP_WRITER_AUTHORITY_DATABASE_URL`) |
 | REC-04-02 | Writer authority adapter regressions | LOCAL | PASS | `writer-authority.adapter.test.ts` |
 | REC-04-03 | App decisions under authoritative manual acquire | LOCAL | PASS | `registry-gateway.test.ts` |

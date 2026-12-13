@@ -106,7 +106,8 @@ describeHosted("RFP-RECOVERY-05 writer authority (Postgres transactional)", () =
         now,
       ]);
       expect(acquired.acquired).toBe(true);
-      const expiredNow = now + 5000;
+      await client.query(`update rfp_authority.writer_state set expires_at_ms = $1 where id = 1`, [now - 1000]);
+      const expiredNow = now + 1;
       const verify = await rpcJson<{ valid?: boolean }>(client, "rfp_verify_writer_session", [
         "coordinator",
         "scheduled",
@@ -384,5 +385,220 @@ describeHosted("RFP-RECOVERY-05 writer authority (Postgres transactional)", () =
     } finally {
       client.release();
     }
+  });
+
+  describe("RFP-AUTH-03 administrative pause enforcement", () => {
+    it("blocks intelligence and manual session acquisition while paused", async () => {
+      const now = serverNowMs();
+      const client = await pool.connect();
+      try {
+        await rpcJson(client, "rfp_set_administrative_pause", [true, now]);
+        const intel = await rpcJson<{ acquired?: boolean; reason?: string }>(client, "rfp_acquire_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          now + 1,
+        ]);
+        expect(intel.acquired).not.toBe(true);
+        expect(String(intel.reason)).toMatch(/administrative pause/i);
+        const manual = await rpcJson<{ acquired?: boolean; reason?: string }>(client, "rfp_acquire_writer_session", [
+          "human",
+          "manual-window",
+          "manual",
+          60_000,
+          now + 2,
+        ]);
+        expect(manual.acquired).not.toBe(true);
+      } finally {
+        client.release();
+      }
+    });
+
+    it("blocks mutation begin when pause is imposed after session acquisition", async () => {
+      const now = serverNowMs();
+      const client = await pool.connect();
+      try {
+        const acquired = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          now,
+        ]);
+        expect(acquired.acquired).toBe(true);
+        const fence = Number(acquired.fence);
+        await rpcJson(client, "rfp_set_administrative_pause", [true, now + 1]);
+        const verify = await rpcJson<{ valid?: boolean; reason?: string }>(client, "rfp_verify_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          fence,
+          now + 2,
+        ]);
+        expect(verify.valid).not.toBe(true);
+        const begin = await rpcJson<{ allowed?: boolean; disposition?: string; reason?: string }>(
+          client,
+          "rfp_begin_canonical_mutation",
+          ["coordinator", "scheduled", fence, "req-pause-mid", now + 3],
+        );
+        expect(begin.allowed).not.toBe(true);
+        expect(begin.disposition).toBe("rejected");
+        expect(String(begin.reason)).toMatch(/administrative pause/i);
+        const released = await rpcJson<{ released?: boolean }>(client, "rfp_release_writer_session", [
+          "coordinator",
+          fence,
+          now + 4,
+        ]);
+        expect(released.released).toBe(true);
+      } finally {
+        client.release();
+      }
+    });
+
+    it("allows in-flight completion and reconcile while administratively paused", async () => {
+      const now = serverNowMs();
+      const client = await pool.connect();
+      try {
+        const acquired = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          now,
+        ]);
+        const fence = Number(acquired.fence);
+        const req = "req-inflight-under-pause";
+        const begun = await rpcJson<{ allowed?: boolean }>(client, "rfp_begin_canonical_mutation", [
+          "coordinator",
+          "scheduled",
+          fence,
+          req,
+          now + 1,
+        ]);
+        expect(begun.allowed).toBe(true);
+        await rpcJson(client, "rfp_set_administrative_pause", [true, now + 2]);
+        const verify = await rpcJson<{ valid?: boolean }>(client, "rfp_verify_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          fence,
+          now + 3,
+        ]);
+        expect(verify.valid).toBe(true);
+        const inFlight = await rpcJson<{ allowed?: boolean; disposition?: string }>(client, "rfp_begin_canonical_mutation", [
+          "coordinator",
+          "scheduled",
+          fence,
+          req,
+          now + 4,
+        ]);
+        expect(inFlight.disposition).toBe("in_flight");
+        const ended = await rpcJson<{ ok?: boolean }>(client, "rfp_end_canonical_mutation", [
+          "coordinator",
+          fence,
+          req,
+          "committed",
+          now + 5,
+        ]);
+        expect(ended.ok).toBe(true);
+        const blockedBegin = await rpcJson<{ allowed?: boolean }>(client, "rfp_begin_canonical_mutation", [
+          "coordinator",
+          "scheduled",
+          fence,
+          "req-after-pause",
+          now + 6,
+        ]);
+        expect(blockedBegin.allowed).not.toBe(true);
+      } finally {
+        client.release();
+      }
+    });
+
+    it("restores authorized behavior after administrative pause is cleared", async () => {
+      const now = serverNowMs();
+      const client = await pool.connect();
+      try {
+        await rpcJson(client, "rfp_set_administrative_pause", [true, now]);
+        await rpcJson(client, "rfp_set_administrative_pause", [false, now + 1]);
+        const acquired = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          now + 2,
+        ]);
+        expect(acquired.acquired).toBe(true);
+        const fence = Number(acquired.fence);
+        const granted = await rpcJson<{ allowed?: boolean; disposition?: string }>(client, "rfp_begin_canonical_mutation", [
+          "coordinator",
+          "scheduled",
+          fence,
+          "req-after-clear",
+          now + 3,
+        ]);
+        expect(granted.allowed).toBe(true);
+        expect(granted.disposition).toBe("granted");
+        await rpcJson(client, "rfp_end_canonical_mutation", ["coordinator", fence, "req-after-clear", "committed", now + 4]);
+        await rpcJson(client, "rfp_release_writer_session", ["coordinator", fence, now + 5]);
+        const manual = await rpcJson<{ mode?: string }>(client, "rfp_effective_app_writer_mode", ["manual", now + 6]);
+        expect(manual.mode).toBe("manual");
+      } finally {
+        client.release();
+      }
+    });
+
+    it("fails closed when writer_state row is missing", async () => {
+      const now = serverNowMs();
+      const client = await pool.connect();
+      try {
+        await client.query(`delete from rfp_authority.writer_state where id = 1`);
+        const acquire = await rpcJson<{ acquired?: boolean; reason?: string }>(client, "rfp_acquire_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          now,
+        ]);
+        expect(acquire.acquired).not.toBe(true);
+        expect(acquire.reason).toBe("writer_state_row_missing");
+        const probe = await rpcJson<{ ok?: boolean; reason?: string }>(client, "rfp_writer_authority_probe", []);
+        expect(probe.ok).not.toBe(true);
+        await client.query(
+          `insert into rfp_authority.writer_state (id) values (1) on conflict (id) do nothing`,
+        );
+      } finally {
+        client.release();
+      }
+    });
+
+    it("evaluates lease expiry using authoritative server time", async () => {
+      const now = serverNowMs();
+      const client = await pool.connect();
+      try {
+        const acquired = await rpcJson<{ acquired?: boolean; fence?: number }>(client, "rfp_acquire_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          60_000,
+          now,
+        ]);
+        const fence = Number(acquired.fence);
+        await client.query(
+          `update rfp_authority.writer_state set expires_at_ms = $1 where id = 1`,
+          [now - 1000],
+        );
+        const verify = await rpcJson<{ valid?: boolean }>(client, "rfp_verify_writer_session", [
+          "coordinator",
+          "scheduled",
+          "intelligence",
+          fence,
+          now + 1,
+        ]);
+        expect(verify.valid).not.toBe(true);
+      } finally {
+        client.release();
+      }
+    });
   });
 });

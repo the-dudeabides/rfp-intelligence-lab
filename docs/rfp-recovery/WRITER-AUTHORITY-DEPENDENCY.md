@@ -13,6 +13,7 @@ Apply **only** to an isolated acceptance database until production release appro
 | `supabase/migrations/20251213040000_rfp_authority_schema.sql` | `rfp_authority.writer_state`, `mutation_audit`, RLS |
 | `supabase/migrations/20251213040001_rfp_authority_rpcs.sql` | Public RPC surface + `service_role` grants |
 | `supabase/migrations/20251213050000_rfp_authority_auth_defects.sql` | RFP-AUTH-01/02 gate dispositions, idle vs admin pause |
+| `supabase/migrations/20251213060000_rfp_authority_admin_pause_enforcement.sql` | RFP-AUTH-03 administrative pause at acquire, verify, and mutation begin |
 
 Hosted production project `knlbupzwcehswsuaffpj` must **not** receive migrations without explicit release GO.
 

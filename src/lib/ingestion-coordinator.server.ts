@@ -163,6 +163,10 @@ export async function runIngestionCoordinator(
   }
 
   const now = clock();
+  const effectiveWriterMode = await authority.effectiveAppWriterMode(config.writerMode, now);
+  if (effectiveWriterMode === "paused") {
+    return blockedOutcome(["Writer authority paused; ingestion coordinator will not acquire sessions"]);
+  }
   const authorityAcquire = await authority.tryAcquire({
     owner: "coordinator",
     windowId: "scheduled",

@@ -131,6 +131,13 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
 
     async tryAcquire(input) {
       return serialized(() => {
+        if (row.administrativePause) {
+          return {
+            ok: false as const,
+            reason: "Administrative pause blocks new writer session acquisition",
+            fence: row.fence,
+          };
+        }
         if (row.uncertainRequestId) {
           return {
             ok: false as const,
@@ -165,7 +172,13 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
     },
 
     async verify(session, now) {
-      return serialized(() => sessionValid(row, session, now));
+      return serialized(() => {
+        if (!sessionValid(row, session, now)) return false;
+        if (row.administrativePause && !row.inflightRequestId && !row.uncertainRequestId) {
+          return false;
+        }
+        return true;
+      });
     },
 
     async beginCanonicalMutation(session, requestId, now) {
@@ -188,6 +201,13 @@ export function createMemoryWriterAuthorityStore(): WriterAuthorityStore {
             ok: false,
             disposition: "in_flight",
             reason: "Canonical mutation already in flight for this request ID",
+          };
+        }
+        if (row.administrativePause) {
+          return {
+            ok: false,
+            disposition: "rejected",
+            reason: "Administrative pause blocks new canonical mutations",
           };
         }
         if (row.inflightRequestId) {
