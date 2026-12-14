@@ -214,7 +214,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
         return jsonResponse({ error: "Production digest delivery must stay disabled for Gmail test path" }, 403);
       }
       const outcome = await runSyntheticDigestDeliveryGmailTest(config, undefined, { env });
-      return jsonResponse({ ok: !outcome.blocked, synthetic: true, transport: "gmail-test", ...outcome });
+      return jsonResponse({ ok: !outcome.blocked, synthetic: true, ...outcome });
     }
 
     if (path === "/api/mutation/receipt" && req.method === "GET") {
