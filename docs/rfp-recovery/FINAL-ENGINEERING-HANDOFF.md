@@ -18,7 +18,7 @@ Browser-independent discovery uses **Sheets manifest + intake → hosted coordin
 | Code merge | **GO** after CI + PR review |
 | Production deployment | **NO-GO** until secrets + worksheets |
 | Writer authority (hosted) | **NO-GO** until migrations applied on approved Supabase + readiness RPC passes |
-| Digest delivery authority | **NO-GO** until `20251213210000_rfp_digest_delivery_authority.sql` applied |
+| Digest delivery authority | **NO-GO** until `20251213210000` + `20251213220000` digest delivery migrations applied |
 | Writer authority (isolated Postgres) | **GO** — `npm run test:writer-authority:postgres` with `RFP_WRITER_AUTHORITY_DATABASE_URL` |
 | Digest delivery (isolated Postgres) | **GO** — `npm run test:digest-delivery:postgres` with same DB URL |
 | Discovery intake activation | **NO-GO** until seven auxiliary worksheets + manifest protocol |
@@ -34,7 +34,7 @@ Follow `PROVISIONING.md` (PowerShell examples). Minimum:
 
 1. Create **seven** auxiliary worksheet tabs; run `POST /api/coordinator/init-worksheets`.
 2. Provision secrets per `INTEGRATION-ORCHESTRATION.md` + `WRITER-AUTHORITY-DEPENDENCY.md`.
-3. Apply Supabase migrations through `20251213210000_rfp_digest_delivery_authority.sql`.
+3. Apply Supabase migrations through `20251213220000_rfp_digest_delivery_transactional_corrections.sql`.
 4. Enable coordinator cron (`/api/coordinator/run`) and digest delivery cron (`/api/digest/deliver`) only after activation checklist in `PRODUCTION-CERTIFICATION-01.md`.
 5. Hosted smoke: manifest + `zero_run` intake → coordinator → digest dry-run → synthetic `deliver-test`.
 

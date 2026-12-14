@@ -59,7 +59,8 @@ CI: `.github/workflows/ci.yml` (canonical). Record the run URL on the PR after p
 
 Authoritative per-recipient delivery attempts live in Supabase (`rfp_authority.digest_delivery_attempt`), not the Sheets queue lease row.
 
-- Apply migration `supabase/migrations/20251213210000_rfp_digest_delivery_authority.sql` on the approved project **before** enabling Gmail transport.
+- Apply migrations `20251213210000_rfp_digest_delivery_authority.sql` and `20251213220000_rfp_digest_delivery_transactional_corrections.sql` on the approved project **before** enabling Gmail transport.
+- Gmail request boundary: the coordinator calls external transport only after authoritative `claim`, database-granted `CLAIMED→SENDING`, ledger staging, and a passing `verify()` on the attempt fence. Authoritative `already_delivered` repairs Sheets projections only (no provider call). Administrative pause is enforced in the database at **new claims** and **CLAIMED→SENDING**; in-flight `SENDING` completions and explicit quarantine reconciliation remain available.
 - Sheets `Digest delivery queue` and `Digest ledger` remain audit projections only.
 - Concurrent workers receive at most one active `CLAIMED` / `SENDING` / `QUARANTINED` row per `(digest_run_id, recipient_email)`.
 - Provider Gmail message IDs are persisted in the authoritative attempt row before Sheets ledger confirmation when possible.

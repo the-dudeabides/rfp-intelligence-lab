@@ -33,6 +33,49 @@ const baseConfig = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("RFP-DIGEST certification (local)", () => {
+  it("memory authority rejects duplicate claim after authoritative SENT", async () => {
+    const authority = createMemoryDigestDeliveryAuthorityStore();
+    const now = Date.now();
+    const first = await authority.claim({
+      attemptId: "A-SENT",
+      digestRunId: "RUN",
+      discoveryRunId: "RUN",
+      recipientEmail: "josh@example.com",
+      opportunityIds: ["RFP-1"],
+      workerOwner: "test",
+      now,
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    await authority.transition({
+      attemptId: "A-SENT",
+      fence: first.fence,
+      fromStatus: "CLAIMED",
+      toStatus: "SENDING",
+      now: now + 1,
+    });
+    await authority.transition({
+      attemptId: "A-SENT",
+      fence: first.fence,
+      fromStatus: "SENDING",
+      toStatus: "SENT",
+      providerMessageId: "sim-msg",
+      now: now + 2,
+    });
+    const second = await authority.claim({
+      attemptId: "A-REPLAY",
+      digestRunId: "RUN",
+      discoveryRunId: "RUN",
+      recipientEmail: "josh@example.com",
+      opportunityIds: ["RFP-1"],
+      workerOwner: "test",
+      now: now + 3,
+    });
+    expect(second.ok).toBe(false);
+    if (second.ok) return;
+    expect(second.alreadyDelivered).toBe(true);
+  });
+
   it("memory authority rejects concurrent duplicate claims", async () => {
     const authority = createMemoryDigestDeliveryAuthorityStore();
     const now = Date.now();

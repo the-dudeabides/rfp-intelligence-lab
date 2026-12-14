@@ -100,6 +100,90 @@ function sheetsLedgerStatus(authoritative: DigestDeliveryLifecycleStatus): strin
   return authoritative;
 }
 
+/**
+ * External Gmail transport is invoked only after: authoritative claim succeeds,
+ * CLAIMED→SENDING is granted by the database (administrative pause enforced there),
+ * Sheets ledger rows are staged, and verify() still holds the attempt fence.
+ * Authoritative `already_delivered` short-circuits before any provider request.
+ */
+async function repairAuthoritativeDeliveryProjections(input: {
+  config: RegistryConfig;
+  token: string;
+  digestRunId: string;
+  discoveryRunId: string;
+  email: string;
+  attemptId: string;
+  opportunityIds: string[];
+  providerMessageId: string;
+  ledger: { digestRunId: string; opportunityId: string; recipientEmail: string; status: string }[];
+  clock: () => number;
+  notes: string[];
+  counters: { sent: number; ledgerUncertain: number };
+}): Promise<void> {
+  const {
+    config,
+    token,
+    digestRunId,
+    discoveryRunId,
+    email,
+    attemptId,
+    opportunityIds,
+    providerMessageId,
+    ledger,
+    clock,
+    notes,
+    counters,
+  } = input;
+  const nowIso = new Date(clock()).toISOString();
+  let ledgerConfirmed = true;
+  for (const id of opportunityIds) {
+    const existing = ledger.find(
+      (r) =>
+        r.digestRunId === digestRunId &&
+        r.opportunityId === id &&
+        r.recipientEmail.toLowerCase() === email.toLowerCase(),
+    );
+    if (existing?.status === "SENT") continue;
+    const ok = await updateDigestLedgerStatus(
+      config,
+      token,
+      digestRunId,
+      id,
+      email,
+      attemptId,
+      "SENT",
+      nowIso,
+    );
+    if (!ok) ledgerConfirmed = false;
+    if (existing) existing.status = "SENT";
+    else {
+      ledger.push({ digestRunId, opportunityId: id, recipientEmail: email, status: "SENT" });
+    }
+  }
+  await projectQueueLease(
+    config,
+    token,
+    {
+      attemptId,
+      digestRunId,
+      discoveryRunId,
+      recipientEmail: email,
+      opportunityIds,
+      queueStatus: "SENT",
+    },
+    clock,
+  );
+  if (ledgerConfirmed) {
+    counters.sent++;
+    notes.push(`${digestRunId}/${email}: authoritative SENT replay (${providerMessageId}); projection repaired without resend`);
+  } else {
+    counters.ledgerUncertain++;
+    notes.push(
+      `${digestRunId}/${email}: authoritative SENT (${providerMessageId}); Sheets ledger incomplete — projection repair only`,
+    );
+  }
+}
+
 async function deliverOneRecipient(input: {
   config: RegistryConfig;
   token: string;
@@ -140,8 +224,6 @@ async function deliverOneRecipient(input: {
   }
 
   const attemptId = newAttemptId();
-  counters.attempted++;
-
   const claim = await authority.claim({
     attemptId,
     digestRunId,
@@ -152,9 +234,29 @@ async function deliverOneRecipient(input: {
     now: clock(),
   });
   if (!claim.ok) {
+    if (claim.alreadyDelivered && claim.authoritativeAttemptId) {
+      const oppIds = claim.opportunityIds?.length ? claim.opportunityIds : pendingIds;
+      await repairAuthoritativeDeliveryProjections({
+        config,
+        token,
+        digestRunId,
+        discoveryRunId: claim.discoveryRunId || discoveryRunId,
+        email,
+        attemptId: claim.authoritativeAttemptId,
+        opportunityIds: oppIds,
+        providerMessageId: claim.providerMessageId || "",
+        ledger,
+        clock,
+        notes,
+        counters,
+      });
+      return;
+    }
     notes.push(`${digestRunId}/${email}: ${claim.reason}`);
     return;
   }
+
+  counters.attempted++;
 
   await projectQueueLease(
     config,
