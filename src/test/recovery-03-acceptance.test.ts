@@ -39,6 +39,7 @@ const config = {
   sheet: "fixture",
   redirect: "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback",
   allowed: ["josh@example.com"],
+  digestRecipients: ["josh@example.com"],
   writeEnabled: false,
   writerMode: "manual",
   intakeSecret: "",
@@ -46,6 +47,8 @@ const config = {
   machineRefreshToken: "refresh",
   digestDeliveryEnabled: false,
   digestFromEmail: "",
+  digestTestRecipient: "",
+  digestTestSendAuthorized: false,
 } satisfies RegistryConfig;
 
 afterEach(() => vi.unstubAllGlobals());
@@ -149,7 +152,7 @@ describe("RFP-RECOVERY-03 acceptance (local simulated)", () => {
     expect(commits).toBe(0);
   });
 
-  it("digest delivery dry-run records SENDING then SENT ledger transitions", async () => {
+  it("disabled digest delivery performs no ledger writes", async () => {
     const manifestRow = [
       "RFP-RUN-D",
       1,
@@ -225,15 +228,15 @@ describe("RFP-RECOVERY-03 acceptance (local simulated)", () => {
             ],
           });
         }
-        if (u.includes("Digest%20ledger") && u.includes(":append")) return Response.json({ updates: {} });
+        if (u.includes("Digest%20ledger") && u.includes(":append")) throw new Error("ledger append must not run when delivery disabled");
         if (u.includes("Digest%20ledger")) return Response.json({ values: [["Digest run ID", "Canonical opportunity ID", "Recipient email", "Delivery status", "Sent at", "Attempt ID"]] });
-        if (u.includes("values/Digest%20ledger")) return Response.json({ updatedCells: 2 });
         return Response.json({ values: [] });
       }),
     );
     const outcome = await runDigestDeliveryCoordinator(config, () => now);
-    expect(outcome.blocked).toBe(false);
-    expect(outcome.transport).toBe("dry-run");
+    expect(outcome.blocked).toBe(true);
+    expect(outcome.transport).toBe("disabled");
+    expect(outcome.sent).toBe(0);
   });
 
   it("worksheet init contract exposes seven auxiliary specs", () => {

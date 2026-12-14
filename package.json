@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:writer-authority:postgres": "vitest run src/test/writer-authority-postgres.acceptance.test.ts"
+    "test:writer-authority:postgres": "vitest run src/test/writer-authority-postgres.acceptance.test.ts",
+    "test:digest-delivery:postgres": "vitest run src/test/digest-delivery-postgres.acceptance.test.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",

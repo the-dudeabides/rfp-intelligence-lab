@@ -445,24 +445,64 @@ export function createSupabaseWriterAuthorityStore(config: WriterAuthorityConfig
   };
 }
 
-export function writerAuthorityConfigFromEnv(env: unknown): WriterAuthorityConfig {
+function envBindingString(env: unknown, key: string): string {
   const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
-  const get = (key: string) => {
-    if (typeof bindings[key] === "string") return String(bindings[key]);
-    return typeof process !== "undefined" ? process.env[key] || "" : "";
-  };
-  const mode = get("RFP_WRITER_AUTHORITY_MODE") === "supabase" ? "supabase" : "memory";
+  if (typeof bindings[key] === "string") return String(bindings[key]).trim();
+  return typeof process !== "undefined" ? (process.env[key] || "").trim() : "";
+}
+
+/** Hosted supabase or explicitly opted-in isolated memory tests only. */
+export function parseWriterAuthorityMode(env: unknown): WriterAuthorityMode | null {
+  const raw = envBindingString(env, "RFP_WRITER_AUTHORITY_MODE").toLowerCase();
+  if (raw === "supabase") return "supabase";
+  if (raw === "memory" && envBindingString(env, "RFP_WRITER_AUTHORITY_ALLOW_MEMORY") === "true") return "memory";
+  return null;
+}
+
+export function writerAuthorityConfigFromEnv(env: unknown): WriterAuthorityConfig {
+  const mode = parseWriterAuthorityMode(env) ?? "supabase";
   return {
     mode,
-    supabaseUrl: get("RFP_SUPABASE_URL") || get("SUPABASE_URL"),
-    supabaseServiceKey: get("RFP_SUPABASE_SERVICE_ROLE_KEY") || get("SUPABASE_SERVICE_ROLE_KEY"),
+    supabaseUrl: envBindingString(env, "RFP_SUPABASE_URL") || envBindingString(env, "SUPABASE_URL"),
+    supabaseServiceKey:
+      envBindingString(env, "RFP_SUPABASE_SERVICE_ROLE_KEY") || envBindingString(env, "SUPABASE_SERVICE_ROLE_KEY"),
+  };
+}
+
+/** Fails closed: no session acquisition or mutation gates without explicit authority configuration. */
+export function createDeniedWriterAuthorityStore(reason = "Writer authority not configured"): WriterAuthorityStore {
+  return {
+    implementationLabel: () => "denied-unconfigured",
+    async tryAcquire() {
+      return { ok: false, reason, fence: null };
+    },
+    async verify() {
+      return false;
+    },
+    async beginCanonicalMutation() {
+      return { ok: false, reason, disposition: "rejected" };
+    },
+    async endCanonicalMutation() {
+      return { ok: false, reason };
+    },
+    async reconcileUncertainMutation() {
+      return { ok: false, reason };
+    },
+    async release() {
+      return { ok: false, reason };
+    },
+    async effectiveAppWriterMode(envWriterMode) {
+      return envWriterMode === "manual" || envWriterMode === "intelligence" ? "paused" : envWriterMode || "paused";
+    },
   };
 }
 
 export function createWriterAuthorityStore(env: unknown): WriterAuthorityStore {
+  const mode = parseWriterAuthorityMode(env);
   const config = writerAuthorityConfigFromEnv(env);
-  if (config.mode === "supabase") return createSupabaseWriterAuthorityStore(config);
-  return createMemoryWriterAuthorityStore();
+  if (mode === "supabase") return createSupabaseWriterAuthorityStore(config);
+  if (mode === "memory") return createMemoryWriterAuthorityStore();
+  return createDeniedWriterAuthorityStore();
 }
 
 let productionReadyProbe: { at: number; value: boolean } | null = null;

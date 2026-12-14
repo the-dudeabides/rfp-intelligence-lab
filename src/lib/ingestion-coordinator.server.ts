@@ -10,11 +10,8 @@ import {
 } from "./digest-plan-sheets.server";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
 import { releasedLease, verifyLeaseOwnership } from "./writer-lease.server";
-import {
-  createWriterAuthorityStore,
-  writerAuthorityProductionReady,
-  type WriterSession,
-} from "./writer-authority.server";
+import type { WriterSession } from "./writer-authority.server";
+import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
 import {
   applyAppends,
   applyReplacement,
@@ -134,28 +131,54 @@ async function syncDigestPlansForRuns(
   }
 }
 
+export type IngestionCoordinatorOptions = {
+  allowIsolatedMemoryAuthority?: boolean;
+};
+
 export async function runIngestionCoordinator(
   config: RegistryConfig,
   clock = () => Date.now(),
   env: unknown = process.env,
+  coordinatorOptions: IngestionCoordinatorOptions = {},
 ): Promise<CoordinatorOutcome> {
   const notes: string[] = [];
-  const authority = createWriterAuthorityStore(env);
-  const authorityReady = await writerAuthorityProductionReady(env);
-  const blockedOutcome = (extra: string[]): CoordinatorOutcome => ({
+  const preflight = await runWriterSafetyPreflight(env, config, {
+    requireOperationalSupabase: true,
+    requireWriteback: true,
+    allowIsolatedMemoryAuthority: coordinatorOptions.allowIsolatedMemoryAuthority === true,
+  });
+  const blockedOutcome = (extra: string[], authorityLabel = "denied-unconfigured"): CoordinatorOutcome => ({
     processed: 0,
     committed: 0,
     noop: 0,
     rejected: 0,
     blocked: true,
     leaseFence: null,
-    writerAuthority: authority.implementationLabel(),
-    writerAuthorityProductionReady: authorityReady,
+    writerAuthority: authorityLabel,
+    writerAuthorityProductionReady: preflight.ok ? preflight.writerAuthorityProductionReady : false,
     notes: extra,
   });
 
+  if (!preflight.ok) {
+    return blockedOutcome(preflight.reasons);
+  }
+  const authority = preflight.authority;
+  const authorityReady = preflight.writerAuthorityProductionReady;
+  if (!authorityReady && coordinatorOptions.allowIsolatedMemoryAuthority !== true) {
+    return blockedOutcome(
+      ["Writer authority not production-ready; coordinator blocked before side effects"],
+      authority.implementationLabel(),
+    );
+  }
+  if (config.writerMode !== "intelligence") {
+    return blockedOutcome(
+      ["Ingestion coordinator requires RFP_WRITER_MODE=intelligence"],
+      authority.implementationLabel(),
+    );
+  }
+
   const token = await machineAccessToken(config);
-  if (!token) return blockedOutcome(["Machine registry credentials unavailable"]);
+  if (!token) return blockedOutcome(["Machine registry credentials unavailable"], authority.implementationLabel());
 
   const snapshot = await readRegistrySnapshot(config, token);
   if (!snapshot || registryIntegrity(snapshot).length) {
@@ -178,9 +201,6 @@ export async function runIngestionCoordinator(
     return blockedOutcome([`Writer authority unavailable: ${authorityAcquire.reason}`]);
   }
   const session: WriterSession = authorityAcquire.session;
-  if (!authorityReady) {
-    notes.push("Writer authority degraded (memory simulation); hosted multi-instance exclusion not guaranteed");
-  }
 
   const lease = {
     mode: "intelligence",

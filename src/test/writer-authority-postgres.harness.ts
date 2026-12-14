@@ -30,6 +30,7 @@ export async function resetWriterAuthorityState(client: pg.Client): Promise<void
         inflight_request_id = '', uncertain_request_id = '', uncertain_since_ms = 0,
         administrative_pause = false;
     truncate rfp_authority.mutation_audit restart identity;
+    truncate rfp_authority.digest_delivery_attempt;
   `);
 }
 

@@ -26,10 +26,11 @@ After discovery completes:
    - Cross-check `Mutation receipts` for `(principal=coordinator, Request ID)`.
 
 4. **Digest delivery** (hosted primary):
-   - Josh-configured cron calls `POST /api/digest/deliver` (see `INTEGRATION-ORCHESTRATION.md`).
-   - Automation may read `Digest delivery plan` + `Digest ledger` for verification.
-   - Send HTML digest only when manifest complete, `Intake complete=TRUE`, **and** `Suppress delivery=FALSE`.
-   - Preserve approved HTML design when sending manually; hosted dry-run records ledger without Gmail until enabled.
+   - Josh-configured cron calls `POST /api/digest/deliver` (see `INTEGRATION-ORCHESTRATION.md`). Leave disabled until production activation.
+   - Automation may read `Digest delivery plan` + `Digest ledger` for verification only.
+   - Hosted Gmail delivery uses machine identity `rupert.janesko@gmail.com` with explicit recipients `josh.hirsch@gmail.com` and `darian@helpingpeoplehelp.com` (`RFP_DIGEST_RECIPIENT_EMAILS` override optional).
+   - Do **not** send from ChatGPT once hosted delivery is enabled; HTML is rendered by the app transport.
+   - `RFP_DIGEST_DELIVERY_ENABLED=false` performs zero sends and zero ledger writes. Dry-run (`RFP_DIGEST_DELIVERY_DRY_RUN=true`) is non-mutating.
 
 5. Record each successful send in `Digest ledger` with `(digest_run_id, canonical_opportunity_id, recipient_email)` when not using hosted delivery coordinator.
 

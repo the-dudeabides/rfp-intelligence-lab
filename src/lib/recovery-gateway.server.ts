@@ -3,7 +3,6 @@ import {
   guardMachineBearer,
   guardOrigin,
   jsonResponse,
-  machineRuntimeEnvPresence,
   registryConfig,
 } from "./registry-config.server";
 import {
@@ -19,6 +18,9 @@ import {
 import { runDigestDeliveryCoordinator } from "./digest-delivery-coordinator.server";
 import { initializeAuxiliaryWorksheets } from "./worksheet-init.server";
 import { writerAuthorityProductionReady } from "./writer-authority.server";
+import { buildMaintenanceDiagnostic, diagnosticContainsNoSecrets } from "./runtime-maintenance-diagnostic.server";
+import { SYNTHETIC_DIGEST_OPPORTUNITIES } from "./digest-email-html.server";
+import { createDigestDeliveryTransport, previewDigestEmail } from "./digest-delivery-transport.server";
 import { classifyIngestionForDigest, planDigestDelivery } from "./digest-eligibility";
 import { parseRegistry } from "./registry-model";
 import {
@@ -38,6 +40,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     "/api/digest/plan",
     "/api/digest/deliver",
     "/api/coordinator/runtime-auth-diagnostic",
+    "/api/digest/deliver-test/preview",
+    "/api/digest/deliver-test",
   ];
   if (!routes.includes(path)) return null;
 
@@ -47,27 +51,14 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
 
   try {
     if (path === "/api/coordinator/runtime-auth-diagnostic" && req.method === "GET") {
-      const coordinatorOk = config.coordinatorSecret
-        ? bearerAuthorized(req, config.coordinatorSecret)
-        : false;
-      const intakeOk = config.intakeSecret ? bearerAuthorized(req, config.intakeSecret) : false;
-      if (!coordinatorOk && !intakeOk) {
-        if (!config.coordinatorSecret && !config.intakeSecret) {
-          return jsonResponse(
-            {
-              error: "Machine authentication not configured",
-              credentials: ["RFP_COORDINATOR_SECRET", "RFP_DISCOVERY_INTAKE_SECRET"],
-            },
-            503,
-          );
-        }
-        return jsonResponse({ error: "Unauthorized" }, 401);
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      const diagnostic = await buildMaintenanceDiagnostic(env, config, "coordinator");
+      const secrets = [config.coordinatorSecret, config.machineRefreshToken, config.intakeSecret].filter(Boolean);
+      if (!diagnosticContainsNoSecrets(diagnostic, secrets)) {
+        return jsonResponse({ error: "Diagnostic serialization guard failed" }, 500);
       }
-      return jsonResponse({
-        ok: true,
-        machineRuntimeEnv: machineRuntimeEnvPresence(env),
-        authorizedWith: coordinatorOk ? "coordinator" : "intake",
-      });
+      return jsonResponse(diagnostic);
     }
 
     if (path === "/api/discovery/intake" && req.method === "POST") {
@@ -131,8 +122,55 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if (path === "/api/digest/deliver" && req.method === "POST") {
       const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
       if (!coordinatorAuth.ok) return coordinatorAuth.response;
-      const outcome = await runDigestDeliveryCoordinator(config);
+      const outcome = await runDigestDeliveryCoordinator(config, undefined, { env });
       return jsonResponse({ ok: !outcome.blocked, ...outcome });
+    }
+
+    if (path === "/api/digest/deliver-test/preview" && req.method === "GET") {
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      if (!config.digestTestRecipient) {
+        return jsonResponse({ error: "RFP_DIGEST_TEST_RECIPIENT not configured" }, 503);
+      }
+      const preview = await previewDigestEmail(config, {
+        registry: {
+          retrievedAt: new Date().toISOString(),
+          opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
+          qualification: [],
+          runs: [],
+          sources: [],
+          writable: false,
+          integrityIssues: [],
+          writerMode: config.writerMode,
+          evidence: [],
+          activity: [],
+        },
+        opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
+        digestRunId: "SYNTHETIC-CERT",
+        discoveryRunId: "SYNTHETIC-CERT",
+        recipientEmail: config.digestTestRecipient,
+      });
+      return jsonResponse({
+        ok: true,
+        synthetic: true,
+        recipientEmail: config.digestTestRecipient,
+        transport: createDigestDeliveryTransport(config, env).label(),
+        ...preview,
+      });
+    }
+
+    if (path === "/api/digest/deliver-test" && req.method === "POST") {
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      if (!config.digestTestSendAuthorized) {
+        return jsonResponse({ error: "Test send not authorized (RFP_DIGEST_TEST_SEND_AUTHORIZED)" }, 403);
+      }
+      const outcome = await runDigestDeliveryCoordinator(config, undefined, {
+        env: { ...(env as object), RFP_DIGEST_TRANSPORT: "simulated" },
+        syntheticTest: true,
+        allowIsolatedMemoryAuthority: true,
+      });
+      return jsonResponse({ ok: !outcome.blocked, synthetic: true, ...outcome });
     }
 
     if (path === "/api/mutation/receipt" && req.method === "GET") {
@@ -194,7 +232,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
         now: new Date(),
         opportunities: registry.opportunities,
         digestRunId,
-        recipients: config.allowed,
+        recipients: config.digestRecipients,
         ledger,
         ingestionState: normalizedState,
       });
