@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { registryGateway } from "@/lib/registry-gateway.server";
-const origin="https://rfp-intelligence-lab.lovable.app";
-const env={GOOGLE_CLIENT_ID:"test",GOOGLE_CLIENT_SECRET:"fixture",GOOGLE_SPREADSHEET_ID:"fixture",GOOGLE_REDIRECT_URI:origin+"/api/auth/google/callback",GOOGLE_ALLOWED_EMAILS:"test@example.com",GOOGLE_ADDITIONAL_ALLOWED_EMAILS:""};
+import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
+const origin=TEST_APPLICATION_ORIGIN;
+const env=hostingTestEnv();
 describe("registry gateway",()=>{
  it("fails closed without allowlist",async()=>{const r=await registryGateway(new Request(origin+"/api/registry"),{...env,GOOGLE_ALLOWED_EMAILS:""});expect(r?.status).toBe(503);});
  it("denies unauthenticated reads",async()=>{const r=await registryGateway(new Request(origin+"/api/registry"),env);expect(r?.status).toBe(401);expect(r?.headers.get("cache-control")).toBe("no-store");});
@@ -15,7 +16,7 @@ describe("decision endpoint guards",()=>{it("rejects unauthenticated writes",asy
 // Test-only session fixture; no production credentials or network requests.
 async function sessionCookie(writable:boolean, email="test@example.com", exp=Date.now()+60000){
  const enc=new TextEncoder(),iv=crypto.getRandomValues(new Uint8Array(12));
- const k=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("rfp-session-v1:"+env.GOOGLE_CLIENT_SECRET)),{name:"AES-GCM"},false,["encrypt"]);
+ const k=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("rfp-session-v1:"+env["GOOGLE_CLIENT_SECRET"])),{name:"AES-GCM"},false,["encrypt"]);
  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc.encode(JSON.stringify({token:"test-token",email,exp,writable})));
  const b=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  return "__Host-rfp-session="+b(iv)+"."+b(new Uint8Array(cipher));

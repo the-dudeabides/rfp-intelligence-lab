@@ -8,10 +8,13 @@ import { digestRecipientEmails } from "@/lib/registry-config.server";
 import type { RegistryConfig } from "@/lib/registry-config.server";
 import { registryHeaders } from "@/lib/registry-integrity";
 
-const origin = "https://rfp-intelligence-lab.lovable.app";
+import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
+
+const origin = TEST_APPLICATION_ORIGIN;
 const coordinatorSecret = "coord-secret-1234567890123456";
 
 const baseConfig = {
+  origin,
   clientId: "test",
   secret: "secret",
   sheet: "fixture",
@@ -43,14 +46,11 @@ afterEach(() => {
 });
 
 function baseEnvLike(): Record<string, string> {
-  return {
-    GOOGLE_CLIENT_ID: "test",
+  return hostingTestEnv({
     GOOGLE_CLIENT_SECRET: "secret",
-    GOOGLE_SPREADSHEET_ID: "fixture",
-    GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
     GOOGLE_ALLOWED_EMAILS: "josh.hirsch@gmail.com",
     RFP_COORDINATOR_SECRET: coordinatorSecret,
-  };
+  });
 }
 
 describe("RFP production certification regressions", () => {
@@ -189,17 +189,15 @@ describe("RFP production certification regressions", () => {
         return Response.json({});
       }),
     );
-    const env = {
+    const env = hostingTestEnv({
+      GOOGLE_CLIENT_ID: "x",
+      GOOGLE_CLIENT_SECRET: "y",
       RFP_COORDINATOR_SECRET: coordinatorSecret,
       RFP_WRITER_AUTHORITY_MODE: "supabase",
       RFP_SUPABASE_URL: "https://example.supabase.co",
       RFP_SUPABASE_SERVICE_ROLE_KEY: "hidden-service-key",
-      GOOGLE_CLIENT_ID: "x",
-      GOOGLE_CLIENT_SECRET: "y",
-      GOOGLE_SPREADSHEET_ID: "fixture",
-      GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
       GOOGLE_ALLOWED_EMAILS: "josh.hirsch@gmail.com",
-    };
+    });
     const res = await recoveryGateway(
       new Request(origin + "/api/coordinator/runtime-auth-diagnostic", {
         headers: { authorization: "Bearer " + coordinatorSecret },

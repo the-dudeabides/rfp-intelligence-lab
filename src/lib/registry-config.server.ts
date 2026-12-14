@@ -1,6 +1,7 @@
 import { digestReturnTo } from "./email-deep-link";
 
 export type RegistryConfig = {
+  origin: string;
   clientId: string;
   secret: string;
   sheet: string;
@@ -50,6 +51,7 @@ export const MACHINE_RUNTIME_ENV_KEYS = [
 ] as const;
 
 export const INFRASTRUCTURE_DIAGNOSTIC_ENV_KEYS = [
+  "RFP_APPLICATION_ORIGIN",
   ...MACHINE_RUNTIME_ENV_KEYS,
   "RFP_SUPABASE_URL",
   "RFP_SUPABASE_SERVICE_ROLE_KEY",
@@ -124,16 +126,47 @@ export function allowedEmails(env: unknown): string[] {
     .filter(Boolean);
 }
 
+/** Explicit HTTPS application origin (no path, no trailing slash). Preview and production must each set their own value. */
+export function configuredApplicationOrigin(env: unknown): string | null {
+  const raw = binding(env, "RFP_APPLICATION_ORIGIN");
+  if (!raw || raw.endsWith("/")) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
+    if (parsed.origin !== raw) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function expectedOAuthRedirectUri(env: unknown): string | null {
+  const origin = configuredApplicationOrigin(env);
+  return origin ? `${origin}/api/auth/google/callback` : null;
+}
+
 export function registryConfig(env: unknown): RegistryConfig | null {
   const clientId = binding(env, "GOOGLE_CLIENT_ID");
   const secret = binding(env, "GOOGLE_CLIENT_SECRET");
   const sheet = binding(env, "GOOGLE_SPREADSHEET_ID");
   const redirect = binding(env, "GOOGLE_REDIRECT_URI");
+  const origin = configuredApplicationOrigin(env);
+  const expectedRedirect = expectedOAuthRedirectUri(env);
   const allowed = allowedEmails(env);
-  if (!clientId || !secret || !/^[\w-]+$/.test(sheet) || redirect !== "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback" || !allowed.length) {
+  if (
+    !clientId ||
+    !secret ||
+    !/^[\w-]+$/.test(sheet) ||
+    !origin ||
+    !expectedRedirect ||
+    redirect !== expectedRedirect ||
+    !allowed.length
+  ) {
     return null;
   }
   return {
+    origin,
     clientId,
     secret,
     sheet,
@@ -153,7 +186,7 @@ export function registryConfig(env: unknown): RegistryConfig | null {
 }
 
 export function applicationOrigin(config: RegistryConfig): string {
-  return new URL(config.redirect).origin;
+  return config.origin;
 }
 
 export function guardOrigin(request: Request, config: RegistryConfig): boolean {

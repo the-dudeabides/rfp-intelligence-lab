@@ -9,10 +9,13 @@ import { recoveryGateway } from "@/lib/recovery-gateway.server";
 import type { RegistryConfig } from "@/lib/registry-config.server";
 import { registryHeaders } from "@/lib/registry-integrity";
 
-const origin = "https://rfp-intelligence-lab.lovable.app";
+import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
+
+const origin = TEST_APPLICATION_ORIGIN;
 const coordinatorSecret = "coord-secret-1234567890123456";
 
 const baseConfig = {
+  origin,
   clientId: "test",
   secret: "secret",
   sheet: "fixture",
@@ -139,13 +142,10 @@ describe("RFP-DIGEST certification (local)", () => {
         method: "POST",
         headers: { authorization: "Bearer " + coordinatorSecret },
       }),
-      {
-        RFP_COORDINATOR_SECRET: coordinatorSecret,
-        GOOGLE_CLIENT_ID: "test",
+      hostingTestEnv({
         GOOGLE_CLIENT_SECRET: "secret",
-        GOOGLE_SPREADSHEET_ID: "fixture",
-        GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
         GOOGLE_ALLOWED_EMAILS: "josh.hirsch@gmail.com",
+        RFP_COORDINATOR_SECRET: coordinatorSecret,
         RFP_DIGEST_TEST_RECIPIENT: "josh.hirsch@gmail.com",
         RFP_DIGEST_TEST_SEND_AUTHORIZED: "true",
         RFP_DIGEST_TRANSPORT: "simulated",
@@ -153,7 +153,7 @@ describe("RFP-DIGEST certification (local)", () => {
         RFP_WRITER_AUTHORITY_MODE: "memory",
         RFP_WRITER_AUTHORITY_ALLOW_MEMORY: "true",
         RFP_WRITER_MODE: "intelligence",
-      },
+      }),
     );
     expect(res?.status).toBe(200);
     const body = (await res?.json()) as { synthetic?: boolean; sent?: number };
