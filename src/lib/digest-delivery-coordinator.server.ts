@@ -587,7 +587,7 @@ export async function runSyntheticDigestDeliveryGmailTest(
   } as Record<string, string>;
 
   const preflight = await runWriterSafetyPreflight(env, config, {
-    requireOperationalSupabase: true,
+    requireOperationalSupabase: options.allowIsolatedMemoryAuthority !== true,
     requireWriteback: false,
     allowIsolatedMemoryAuthority: options.allowIsolatedMemoryAuthority === true,
     requireKnownAdministrativePause: false,
@@ -707,6 +707,22 @@ export async function runSyntheticDigestDeliveryGmailTest(
         },
       };
     }
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: false,
+      transport: transport.label(),
+      notes: ["Synthetic Gmail delivery already in flight for attempt"],
+      syntheticGmail: {
+        certificationRunId,
+        idempotencyKey,
+        attemptId,
+        providerMessageId: "",
+        replayed: true,
+      },
+    };
   }
 
   const toSending = await authority.transition({

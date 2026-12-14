@@ -9,6 +9,7 @@ import { guardCoordinatorOrIntakeBearer, type RegistryConfig } from "@/lib/regis
 import { base64UrlUtf8, rfc822Message } from "@/lib/digest-delivery-transport.server";
 import { runSyntheticDigestDeliveryGmailTest } from "@/lib/digest-delivery-coordinator.server";
 import { intakeHeaders } from "@/lib/coordination-contract";
+import { intakePayloadDigest } from "@/lib/discovery-intake";
 
 import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
 
@@ -42,6 +43,7 @@ const baseConfig = {
   digestTestRecipient: "josh@example.com",
   digestTestSendAuthorized: false,
   digestTestGmailAuthorized: false,
+  discoveryStagingSheet: "",
 } satisfies RegistryConfig;
 
 const insertPayload = {
@@ -139,8 +141,20 @@ describe("RFP-ACTIVATION-01A guarded acceptance", () => {
         const u = String(url);
         if (u.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "t" });
         if (u.includes("Discovery%20intake") && u.includes("values") && !u.includes(":append")) {
+          const digest = intakePayloadDigest(insertPayload);
           return Response.json({
-            values: [intakeHeader, [intakeId, insertPayload.discoveryRunId, insertPayload.requestId, "", "", "", "PENDING"]],
+            values: [
+              intakeHeader,
+              [
+                intakeId,
+                insertPayload.discoveryRunId,
+                insertPayload.requestId,
+                insertPayload.submittedAt,
+                insertPayload.kind,
+                JSON.stringify({ digest, command: {} }),
+                "PENDING",
+              ],
+            ],
           });
         }
         if (u.includes(":append")) throw new Error("append should not run for duplicate intake");

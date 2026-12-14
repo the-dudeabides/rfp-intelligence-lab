@@ -5,6 +5,7 @@ import {
   digestDeliveryQueueHeaders,
   digestLedgerHeaders,
   discoveryRunManifestHeaders,
+  discoveryStagingQueueHeaders,
   intakeHeaders,
   mutationReceiptHeaders,
   writerCoordinationHeaders,
@@ -70,9 +71,13 @@ export async function readRegistrySnapshot(config: RegistryConfig, token: string
   };
 }
 
-export async function readRange(config: RegistryConfig, token: string, range: string): Promise<unknown[][]> {
+export async function readRangeForSpreadsheet(
+  spreadsheetId: string,
+  token: string,
+  range: string,
+): Promise<unknown[][]> {
   const result = await fetch(
-    `${root(config.sheet)}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE`,
+    `${root(spreadsheetId)}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE`,
     { headers: { Authorization: `Bearer ${token}` } },
   );
   if (!result.ok) return [];
@@ -80,10 +85,44 @@ export async function readRange(config: RegistryConfig, token: string, range: st
   return data.values || [];
 }
 
+export async function updateRangeForSpreadsheet(
+  spreadsheetId: string,
+  token: string,
+  range: string,
+  values: unknown[][],
+): Promise<boolean> {
+  const result = await fetch(`${root(spreadsheetId)}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ values }),
+  });
+  return result.ok;
+}
+
+export async function readRange(config: RegistryConfig, token: string, range: string): Promise<unknown[][]> {
+  return readRangeForSpreadsheet(config.sheet, token, range);
+}
+
 export async function readIntakeQueue(config: RegistryConfig, token: string): Promise<unknown[][]> {
   const rows = await readRange(config, token, "Discovery intake!A:K");
   if (!rows.length) return [[...intakeHeaders]];
   if (rows[0]?.length !== intakeHeaders.length || !intakeHeaders.every((h, i) => rows[0]?.[i] === h)) return [[...intakeHeaders]];
+  return rows;
+}
+
+export async function readDiscoveryStagingQueue(
+  config: RegistryConfig,
+  token: string,
+): Promise<unknown[][]> {
+  if (!config.discoveryStagingSheet) return [[...discoveryStagingQueueHeaders]];
+  const rows = await readRangeForSpreadsheet(config.discoveryStagingSheet, token, "Discovery staging!A:N");
+  if (!rows.length) return [[...discoveryStagingQueueHeaders]];
+  if (
+    rows[0]?.length !== discoveryStagingQueueHeaders.length ||
+    !discoveryStagingQueueHeaders.every((h, i) => rows[0]?.[i] === h)
+  ) {
+    return [[...discoveryStagingQueueHeaders]];
+  }
   return rows;
 }
 

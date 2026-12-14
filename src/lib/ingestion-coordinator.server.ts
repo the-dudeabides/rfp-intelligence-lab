@@ -445,6 +445,8 @@ export type QueueDiscoveryIntakeResult =
   | { status: "duplicate"; queueStatus: string }
   | { status: "unavailable"; reason?: string }
   | { status: "conflict"; reason: string }
+  | { status: "blocked"; reason: string }
+  | { status: "uncertain"; intakeId: string; reason: string }
   | { status: "quarantined"; intakeId: string };
 
 export type QueueDiscoveryIntakeOptions = {

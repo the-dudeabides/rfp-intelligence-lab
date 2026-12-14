@@ -51,6 +51,7 @@ const baseConfig = {
   digestTestRecipient: "josh@example.com",
   digestTestSendAuthorized: false,
   digestTestGmailAuthorized: true,
+  discoveryStagingSheet: "acceptance-staging-workbook",
 } satisfies RegistryConfig;
 
 const insertPayload = {

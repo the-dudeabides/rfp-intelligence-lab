@@ -18,6 +18,8 @@ export type RegistryConfig = {
   digestTestRecipient: string;
   digestTestSendAuthorized: boolean;
   digestTestGmailAuthorized: boolean;
+  /** Isolated ChatGPT staging workbook (never the canonical registry). */
+  discoveryStagingSheet: string;
 };
 
 export type EnvBindingSource = "binding" | "process" | "none";
@@ -211,6 +213,7 @@ export function registryConfig(env: unknown): RegistryConfig | null {
     digestTestRecipient: binding(env, "RFP_DIGEST_TEST_RECIPIENT").toLowerCase(),
     digestTestSendAuthorized: binding(env, "RFP_DIGEST_TEST_SEND_AUTHORIZED") === "true",
     digestTestGmailAuthorized: binding(env, "RFP_DIGEST_TEST_GMAIL_AUTHORIZED") === "true",
+    discoveryStagingSheet: binding(env, "GOOGLE_DISCOVERY_STAGING_SPREADSHEET_ID"),
   };
 }
 

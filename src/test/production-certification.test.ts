@@ -31,6 +31,7 @@ const baseConfig = {
   digestTestRecipient: "josh.hirsch@gmail.com",
   digestTestSendAuthorized: false,
   digestTestGmailAuthorized: false,
+  discoveryStagingSheet: "",
 } satisfies RegistryConfig;
 
 const baseSnapshot = {

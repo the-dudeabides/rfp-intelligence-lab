@@ -52,6 +52,7 @@ const config = {
   digestTestRecipient: "",
   digestTestSendAuthorized: false,
   digestTestGmailAuthorized: false,
+  discoveryStagingSheet: "",
 } satisfies RegistryConfig;
 
 afterEach(() => vi.unstubAllGlobals());

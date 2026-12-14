@@ -28,6 +28,10 @@ import { createDigestDeliveryTransport, previewDigestEmail } from "./digest-deli
 import { classifyIngestionForDigest, planDigestDelivery } from "./digest-eligibility";
 import { parseRegistry } from "./registry-model";
 import {
+  drainDiscoveryStagingQueue,
+  runDiscoveryStagingPreflight,
+} from "./discovery-staging-queue.server";
+import {
   machineAccessToken,
   readDigestLedger,
   readRegistrySnapshot,
@@ -59,6 +63,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     "/api/digest/deliver-test",
     "/api/digest/deliver-test/gmail",
     "/api/discovery/runtime-auth-diagnostic",
+    "/api/discovery/staging/preflight",
+    "/api/discovery/staging/drain",
   ];
   if (!routes.includes(path)) return null;
 
@@ -136,6 +142,19 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       );
       if (queued.status === "conflict") {
         return jsonResponse({ error: "Intake identity conflict", reason: queued.reason, intakeId }, 409);
+      }
+      if (queued.status === "blocked") {
+        return jsonResponse({ error: "Discovery intake execution blocked", reason: queued.reason, intakeId }, 409);
+      }
+      if (queued.status === "uncertain") {
+        return jsonResponse(
+          {
+            error: "Discovery intake uncertain; fenced recovery required before retry",
+            reason: queued.reason,
+            intakeId: queued.intakeId,
+          },
+          503,
+        );
       }
       if (queued.status === "quarantined") {
         return jsonResponse(
@@ -282,6 +301,35 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       const receipt = await lookupMutationReceipt(config, principal, requestId);
       if (!receipt) return jsonResponse({ error: "Receipt not found" }, 404);
       return jsonResponse({ principal, requestId, ...receipt });
+    }
+
+    if (path === "/api/discovery/staging/preflight" && req.method === "GET") {
+      const intakeAuth = guardCoordinatorOrIntakeBearer(req, config);
+      if (!intakeAuth.ok) return intakeAuth.response;
+      const preflight = await runDiscoveryStagingPreflight(config, env);
+      return jsonResponse({
+        readOnly: true,
+        ...preflight,
+        reconciliation:
+          "Ack statuses on Discovery staging!L:N reconcile drained rows; commit drain requires RFP_DISCOVERY_STAGING_DRAIN_ENABLED=true",
+      });
+    }
+
+    if (path === "/api/discovery/staging/drain" && req.method === "POST") {
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      if (acceptanceBlocked) return jsonResponse({ error: acceptanceBlocked }, 403);
+      let body: { mode?: string } = {};
+      if (req.headers.get("content-type")?.includes("application/json")) {
+        try {
+          body = (await req.json()) as { mode?: string };
+        } catch {
+          return jsonResponse({ error: "Invalid JSON" }, 400);
+        }
+      }
+      const mode = body.mode === "commit" ? "commit" : "simulate";
+      const drained = await drainDiscoveryStagingQueue(config, env, mode);
+      return jsonResponse(drained, drained.ok ? 200 : 503);
     }
 
     if (path === "/api/digest/plan" && req.method === "GET") {

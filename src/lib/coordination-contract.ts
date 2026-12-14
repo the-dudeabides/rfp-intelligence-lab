@@ -82,6 +82,24 @@ export const digestDeliveryQueueHeaders = [
 export const intakeStatuses = ["PENDING", "PROCESSING", "COMMITTED", "NOOP", "REJECTED", "FAILED"] as const;
 export type IntakeStatus = (typeof intakeStatuses)[number];
 
+/** Untrusted handoff queue in an isolated workbook (not the canonical registry). */
+export const discoveryStagingQueueHeaders = [
+  "Schema version",
+  "Staging row ID",
+  "Discovery run ID",
+  "Request ID",
+  "Payload digest",
+  "Submitted at",
+  "Kind",
+  "Payload JSON",
+  "Source evidence",
+  "Run manifest JSON",
+  "Staged at",
+  "Ack status",
+  "Acknowledged at",
+  "Quarantine reason",
+] as const;
+
 export const intakeKinds = ["insert", "zero_run", "revision"] as const;
 export type IntakeKind = (typeof intakeKinds)[number];
 

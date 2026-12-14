@@ -21,6 +21,20 @@
 
 Kinds: `insert`, `zero_run`, `revision` (revision bundle per `ingestion-planner.ts`).
 
+## Isolated staging queue (ChatGPT scheduler fallback)
+
+When scheduled automation cannot attach HTTP Authorization headers, append rows to **`Discovery staging`** in workbook `GOOGLE_DISCOVERY_STAGING_SPREADSHEET_ID` (never the canonical registry). Headers:
+
+`Schema version`, `Staging row ID`, `Discovery run ID`, `Request ID`, `Payload digest`, `Submitted at`, `Kind`, `Payload JSON`, `Source evidence`, `Run manifest JSON`, `Staged at`, `Ack status`, `Acknowledged at`, `Quarantine reason`
+
+- `Schema version`: `1`
+- `Staging row ID`: stable idempotency key unique within the workbook
+- `Payload digest`: `intakePayloadDigest()` for the JSON payload
+- `Payload JSON`: full discovery intake schema (same as HTTP body)
+- Leave `Ack status` blank on submit; coordinator drain sets `ACKED` / `DUPLICATE` / `QUARANTINED`
+
+Coordinator drain: `POST /api/discovery/staging/drain` with coordinator secret (`simulate` default; `commit` requires `RFP_DISCOVERY_STAGING_DRAIN_ENABLED=true`).
+
 ## Sheets fallback (recommended for ChatGPT automation)
 
 Worksheet: **Discovery intake**  

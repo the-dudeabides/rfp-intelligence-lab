@@ -35,7 +35,7 @@ No coordinator routes, no registry browser OAuth, no Gmail test routes.
 If **no** scheduler-attached connector can attach Authorization headers:
 
 1. Scheduler writes evidence to an **isolated** queue (e.g. dedicated Sheets tab, S3-equivalent, or email dropbox) **without** touching the canonical registry.
-2. Vercel cron (`POST /api/coordinator/run` with coordinator secret) or a small worker drains the queue and calls `transactionalQueueDiscoveryIntake` internally.
+2. Vercel cron or operator job calls `POST /api/discovery/staging/drain` (coordinator secret) which validates staged rows and routes through transactional intake. **Default:** simulate mode; commit requires `RFP_DISCOVERY_STAGING_DRAIN_ENABLED=true` (disabled in INFRA-01C release).
 
 Properties:
 

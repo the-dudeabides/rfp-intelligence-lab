@@ -95,7 +95,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
       const allowMemory=String((env as Record<string,unknown>)?.["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??process.env["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??"")==="true";
-      const registryCfg=fullRegistryConfig(env)??{origin:new URL(c.redirect).origin,...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false,digestTestGmailAuthorized:false};
+      const registryCfg=fullRegistryConfig(env)??{origin:new URL(c.redirect).origin,...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false,digestTestGmailAuthorized:false,discoveryStagingSheet:""};
       const decisionPreflight=await runWriterSafetyPreflight(env,registryCfg,{requireOperationalSupabase:true,requireWriteback:true,allowIsolatedMemoryAuthority:allowMemory});
       if(!decisionPreflight.ok)return json({error:decisionPreflight.reasons.join("; ")||"Writer safety preflight failed"},423);
       const auth={Authorization:"Bearer "+s.token};
