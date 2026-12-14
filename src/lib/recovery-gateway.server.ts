@@ -1,7 +1,9 @@
 import {
   bearerAuthorized,
+  guardMachineBearer,
   guardOrigin,
   jsonResponse,
+  machineRuntimeEnvPresence,
   registryConfig,
 } from "./registry-config.server";
 import {
@@ -35,6 +37,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     "/api/mutation/receipt",
     "/api/digest/plan",
     "/api/digest/deliver",
+    "/api/coordinator/runtime-auth-diagnostic",
   ];
   if (!routes.includes(path)) return null;
 
@@ -43,8 +46,33 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
   if (!guardOrigin(req, config)) return jsonResponse({ error: "Use the configured application origin" }, 403);
 
   try {
+    if (path === "/api/coordinator/runtime-auth-diagnostic" && req.method === "GET") {
+      const coordinatorOk = config.coordinatorSecret
+        ? bearerAuthorized(req, config.coordinatorSecret)
+        : false;
+      const intakeOk = config.intakeSecret ? bearerAuthorized(req, config.intakeSecret) : false;
+      if (!coordinatorOk && !intakeOk) {
+        if (!config.coordinatorSecret && !config.intakeSecret) {
+          return jsonResponse(
+            {
+              error: "Machine authentication not configured",
+              credentials: ["RFP_COORDINATOR_SECRET", "RFP_DISCOVERY_INTAKE_SECRET"],
+            },
+            503,
+          );
+        }
+        return jsonResponse({ error: "Unauthorized" }, 401);
+      }
+      return jsonResponse({
+        ok: true,
+        machineRuntimeEnv: machineRuntimeEnvPresence(env),
+        authorizedWith: coordinatorOk ? "coordinator" : "intake",
+      });
+    }
+
     if (path === "/api/discovery/intake" && req.method === "POST") {
-      if (!bearerAuthorized(req, config.intakeSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const intakeAuth = guardMachineBearer(req, config.intakeSecret, "RFP_DISCOVERY_INTAKE_SECRET");
+      if (!intakeAuth.ok) return intakeAuth.response;
       if (!req.headers.get("content-type")?.startsWith("application/json")) return jsonResponse({ error: "JSON required" }, 415);
       let body: unknown;
       try {
@@ -79,7 +107,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     }
 
     if (path === "/api/coordinator/run" && req.method === "POST") {
-      if (!bearerAuthorized(req, config.coordinatorSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
       const outcome = await runIngestionCoordinator(config, undefined, env);
       return jsonResponse({
         ok: !outcome.blocked,
@@ -89,7 +118,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     }
 
     if (path === "/api/coordinator/init-worksheets" && req.method === "POST") {
-      if (!bearerAuthorized(req, config.coordinatorSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
       const results = await initializeAuxiliaryWorksheets(config);
       return jsonResponse({
         ok: results.every((r) => r.ok || r.action === "verified"),
@@ -99,7 +129,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     }
 
     if (path === "/api/digest/deliver" && req.method === "POST") {
-      if (!bearerAuthorized(req, config.coordinatorSecret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
       const outcome = await runDigestDeliveryCoordinator(config);
       return jsonResponse({ ok: !outcome.blocked, ...outcome });
     }
@@ -109,7 +140,11 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       const requestId = url.searchParams.get("requestId") || "";
       if (!/^[-a-zA-Z0-9_]{8,128}$/.test(requestId)) return jsonResponse({ error: "Invalid request ID" }, 400);
       const secret = config.coordinatorSecret || config.intakeSecret;
-      if (!bearerAuthorized(req, secret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const credentialName = config.coordinatorSecret
+        ? "RFP_COORDINATOR_SECRET"
+        : "RFP_DISCOVERY_INTAKE_SECRET";
+      const receiptAuth = guardMachineBearer(req, secret, credentialName);
+      if (!receiptAuth.ok) return receiptAuth.response;
       const receipt = await lookupMutationReceipt(config, principal, requestId);
       if (!receipt) return jsonResponse({ error: "Receipt not found" }, 404);
       return jsonResponse({ principal, requestId, ...receipt });
@@ -119,7 +154,11 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       const digestRunId = url.searchParams.get("digestRunId") || "";
       if (!/^[-a-zA-Z0-9_]{8,128}$/.test(digestRunId)) return jsonResponse({ error: "Invalid digest run ID" }, 400);
       const secret = config.coordinatorSecret || config.intakeSecret;
-      if (!bearerAuthorized(req, secret)) return jsonResponse({ error: "Unauthorized" }, 401);
+      const credentialName = config.coordinatorSecret
+        ? "RFP_COORDINATOR_SECRET"
+        : "RFP_DISCOVERY_INTAKE_SECRET";
+      const planAuth = guardMachineBearer(req, secret, credentialName);
+      if (!planAuth.ok) return planAuth.response;
       const ingestionState = (url.searchParams.get("ingestionState") || "success") as
         | "success"
         | "zero_eligible"
