@@ -98,7 +98,7 @@ export function buildDigestPlanSheetRow(input: {
     now: input.now,
     opportunities: registry.opportunities,
     digestRunId: input.digestRunId,
-    recipients: input.config.allowed,
+    recipients: input.config.digestRecipients,
     ledger: input.ledger,
     ingestionState: intakeComplete ? ingestionState : "partial_discovery",
   });
@@ -108,7 +108,8 @@ export function buildDigestPlanSheetRow(input: {
     : !intakeComplete
       ? "Digest suppressed: intake processing incomplete"
       : plan.suppressionReason;
-  const recipientDelivery = input.config.allowed.map((email) => {
+  const digestRecipients = input.config.digestRecipients ?? input.config.allowed;
+  const recipientDelivery = digestRecipients.map((email) => {
     const scope = recipientRetryScope(input.digestRunId, email, input.ledger);
     return {
       email,

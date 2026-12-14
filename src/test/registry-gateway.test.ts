@@ -20,7 +20,7 @@ async function sessionCookie(writable:boolean, email="test@example.com", exp=Dat
  const b=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  return "__Host-rfp-session="+b(iv)+"."+b(new Uint8Array(cipher));
 }
-const writeEnv={...env,RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_MODE:"manual"};
+const writeEnv={...env,RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_MODE:"manual",RFP_WRITER_AUTHORITY_MODE:"memory",RFP_WRITER_AUTHORITY_ALLOW_MEMORY:"true"};
 const requestId="12345678-1234-1234-1234-123456789abc";
 const opHeader=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
 const opRow=["RFP-X","Example","AI","RFP","2027-01-01","","unknown","Research","","",1];
@@ -110,7 +110,7 @@ describe("merged Google allowlists", () => {
     expect(result?.status).toBe(200);
     expect(await result?.json()).toMatchObject({ writerMode: "paused", writable: false });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect((await decision(true, { ...mergedEnv, RFP_ENABLE_WRITEBACK: "true", RFP_WRITER_MODE: "paused" }, undefined, "additional@example.com"))?.status).toBe(423);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect((await decision(true, { ...mergedEnv, RFP_ENABLE_WRITEBACK: "true", RFP_WRITER_MODE: "paused", RFP_WRITER_AUTHORITY_MODE: "memory", RFP_WRITER_AUTHORITY_ALLOW_MEMORY: "true" }, undefined, "additional@example.com"))?.status).toBe(423);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

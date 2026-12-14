@@ -2,6 +2,8 @@ import { registryIntegrity } from "./registry-integrity";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
 import { createWriterAuthorityStore } from "./writer-authority.server";
+import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
+import { registryConfig as fullRegistryConfig } from "./registry-config.server";
 import { effectiveWriterMode, parseWriterCoordinationRows } from "./sheets-registry.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
@@ -86,6 +88,10 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
+      const allowMemory=String((env as Record<string,unknown>)?.["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??process.env["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??"")==="true";
+      const registryCfg=fullRegistryConfig(env)??{...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false};
+      const decisionPreflight=await runWriterSafetyPreflight(env,registryCfg,{requireOperationalSupabase:true,requireWriteback:true,allowIsolatedMemoryAuthority:allowMemory});
+      if(!decisionPreflight.ok)return json({error:decisionPreflight.reasons.join("; ")||"Writer safety preflight failed"},423);
       const auth={Authorization:"Bearer "+s.token};
       const writerMode=await coordinationMode(c,auth,Date.now(),env);
       if(writerMode!=="manual")return json({error:"Registry writes paused for coordination"},423);
@@ -112,7 +118,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
       if(matches[0]?.[10]!==body.expectedVersion)return json({error:"Opportunity changed; refresh before retrying"},409);
       const run="APP-"+new Date().toISOString()+suffix;
-      const authority=createWriterAuthorityStore(env);
+      const authority=decisionPreflight.authority;
       const acquired=await authority.tryAcquire({owner:s.email,windowId:body.requestId,mode:"manual",ttlMs:120000,now:Date.now()});
       if(!acquired.ok)return json({error:"Registry writes paused for coordination"},423);
       const opportunityVersion=matches[0]?.[10];

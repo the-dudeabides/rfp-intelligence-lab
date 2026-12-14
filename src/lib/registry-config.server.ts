@@ -6,6 +6,7 @@ export type RegistryConfig = {
   sheet: string;
   redirect: string;
   allowed: string[];
+  digestRecipients: string[];
   writeEnabled: boolean;
   writerMode: string;
   intakeSecret: string;
@@ -13,6 +14,8 @@ export type RegistryConfig = {
   machineRefreshToken: string;
   digestDeliveryEnabled: boolean;
   digestFromEmail: string;
+  digestTestRecipient: string;
+  digestTestSendAuthorized: boolean;
 };
 
 export type EnvBindingSource = "binding" | "process" | "none";
@@ -45,6 +48,39 @@ export const MACHINE_RUNTIME_ENV_KEYS = [
   "RFP_DISCOVERY_INTAKE_SECRET",
   "RFP_REGISTRY_REFRESH_TOKEN",
 ] as const;
+
+export const INFRASTRUCTURE_DIAGNOSTIC_ENV_KEYS = [
+  ...MACHINE_RUNTIME_ENV_KEYS,
+  "RFP_SUPABASE_URL",
+  "RFP_SUPABASE_SERVICE_ROLE_KEY",
+  "RFP_WRITER_AUTHORITY_MODE",
+  "RFP_WRITER_MODE",
+  "RFP_ENABLE_WRITEBACK",
+  "RFP_DIGEST_DELIVERY_ENABLED",
+  "RFP_DIGEST_FROM_EMAIL",
+  "RFP_DIGEST_RECIPIENT_EMAILS",
+] as const;
+
+export function infrastructureEnvPresence(env: unknown): Record<
+  (typeof INFRASTRUCTURE_DIAGNOSTIC_ENV_KEYS)[number],
+  { present: boolean; source: EnvBindingSource }
+> {
+  return Object.fromEntries(INFRASTRUCTURE_DIAGNOSTIC_ENV_KEYS.map((key) => [key, envVarPresence(env, key)])) as Record<
+    (typeof INFRASTRUCTURE_DIAGNOSTIC_ENV_KEYS)[number],
+    { present: boolean; source: EnvBindingSource }
+  >;
+}
+
+const PRODUCTION_DIGEST_RECIPIENTS = ["josh.hirsch@gmail.com", "darian@helpingpeoplehelp.com"] as const;
+
+export function digestRecipientEmails(env: unknown): string[] {
+  const configured = binding(env, "RFP_DIGEST_RECIPIENT_EMAILS")
+    .split(",")
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  if (configured.length) return [...new Set(configured)];
+  return [...PRODUCTION_DIGEST_RECIPIENTS];
+}
 
 export function machineRuntimeEnvPresence(env: unknown): Record<
   (typeof MACHINE_RUNTIME_ENV_KEYS)[number],
@@ -103,6 +139,7 @@ export function registryConfig(env: unknown): RegistryConfig | null {
     sheet,
     redirect,
     allowed,
+    digestRecipients: digestRecipientEmails(env),
     writeEnabled: binding(env, "RFP_ENABLE_WRITEBACK") === "true",
     writerMode: binding(env, "RFP_WRITER_MODE") || "paused",
     intakeSecret: binding(env, "RFP_DISCOVERY_INTAKE_SECRET"),
@@ -110,6 +147,8 @@ export function registryConfig(env: unknown): RegistryConfig | null {
     machineRefreshToken: binding(env, "RFP_REGISTRY_REFRESH_TOKEN"),
     digestDeliveryEnabled: binding(env, "RFP_DIGEST_DELIVERY_ENABLED") === "true",
     digestFromEmail: binding(env, "RFP_DIGEST_FROM_EMAIL"),
+    digestTestRecipient: binding(env, "RFP_DIGEST_TEST_RECIPIENT").toLowerCase(),
+    digestTestSendAuthorized: binding(env, "RFP_DIGEST_TEST_SEND_AUTHORIZED") === "true",
   };
 }
 

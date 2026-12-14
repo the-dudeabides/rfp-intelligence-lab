@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import { recoveryGateway } from "@/lib/recovery-gateway.server";
 import {
   bearerAuthorized,
   envVarPresence,
   guardMachineBearer,
-  machineRuntimeEnvPresence,
+  infrastructureEnvPresence,
 } from "@/lib/registry-config.server";
 
 const origin = "https://rfp-intelligence-lab.lovable.app";
@@ -27,6 +27,8 @@ function auth(secret: string) {
   return { authorization: "Bearer " + secret };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("runtime machine authentication", () => {
   it("trims bearer tokens and bound secrets before comparison", () => {
     const req = new Request(origin + "/api/coordinator/run", {
@@ -40,10 +42,9 @@ describe("runtime machine authentication", () => {
       present: true,
       source: "binding",
     });
-    expect(machineRuntimeEnvPresence({})).toEqual({
+    expect(infrastructureEnvPresence({})).toMatchObject({
       RFP_COORDINATOR_SECRET: { present: false, source: "none" },
-      RFP_DISCOVERY_INTAKE_SECRET: { present: false, source: "none" },
-      RFP_REGISTRY_REFRESH_TOKEN: { present: false, source: "none" },
+      RFP_SUPABASE_URL: { present: false, source: "none" },
     });
   });
 
@@ -58,23 +59,39 @@ describe("runtime machine authentication", () => {
     expect(missing.response.status).toBe(503);
   });
 
-  it("returns runtime-auth diagnostic when intake bearer is valid", async () => {
+  it("rejects intake bearer on expanded maintenance diagnostic", async () => {
     const res = await recoveryGateway(
       new Request(origin + "/api/coordinator/runtime-auth-diagnostic", {
         headers: auth(intakeSecret),
       }),
       baseEnv,
     );
+    expect(res?.status).toBe(401);
+  });
+
+  it("returns coordinator maintenance diagnostic without secret leakage", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ok: true, administrative_pause: true })),
+    );
+    const res = await recoveryGateway(
+      new Request(origin + "/api/coordinator/runtime-auth-diagnostic", {
+        headers: auth(coordinatorSecret),
+      }),
+      {
+        ...baseEnv,
+        RFP_WRITER_AUTHORITY_MODE: "supabase",
+        RFP_SUPABASE_URL: "https://example.supabase.co",
+        RFP_SUPABASE_SERVICE_ROLE_KEY: "hidden-service-role",
+      },
+    );
     expect(res?.status).toBe(200);
-    const body = (await res?.json()) as {
-      ok: boolean;
-      authorizedWith: string;
-      machineRuntimeEnv: ReturnType<typeof machineRuntimeEnvPresence>;
-    };
-    expect(body.ok).toBe(true);
-    expect(body.authorizedWith).toBe("intake");
-    expect(body.machineRuntimeEnv.RFP_COORDINATOR_SECRET.present).toBe(true);
-    expect(body.machineRuntimeEnv.RFP_COORDINATOR_SECRET.source).toBe("binding");
+    const text = await res?.text();
+    expect(text).not.toContain(coordinatorSecret);
+    expect(text).not.toContain("hidden-service-role");
+    const body = JSON.parse(text || "{}") as { authorizedWith?: string; safety?: { administrativePause?: boolean } };
+    expect(body.authorizedWith).toBe("coordinator");
+    expect(body.safety?.administrativePause).toBe(true);
   });
 
   it("init-worksheets returns 503 when coordinator secret is not configured", async () => {
