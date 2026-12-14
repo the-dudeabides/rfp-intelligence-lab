@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createDiscoveryIntakeAuthorityStore,
   createMemoryDiscoveryIntakeAuthorityStore,
   resetMemoryDiscoveryIntakeAuthorityForTests,
 } from "@/lib/discovery-intake-authority.server";
@@ -67,7 +68,7 @@ describe("RFP-ACTIVATION-01D simulation safety and staging integrity", () => {
     let appendCalls = 0;
     let stagingPutCalls = 0;
     let intakeClaimRpcCalls = 0;
-    const authorityBefore = createMemoryDiscoveryIntakeAuthorityStore();
+    resetMemoryDiscoveryIntakeAuthorityForTests();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -123,7 +124,8 @@ describe("RFP-ACTIVATION-01D simulation safety and staging integrity", () => {
     expect(stagingPutCalls).toBe(0);
     expect(intakeClaimRpcCalls).toBe(0);
 
-    const grantProbe = await authorityBefore.claim({
+    const sharedAuthority = createDiscoveryIntakeAuthorityStore(operationalAuthorityEnv, "memory");
+    const grantProbe = await sharedAuthority.claim({
       discoveryRunId: insertPayload.discoveryRunId,
       requestId: "req-stage-01d",
       payloadDigest: intakePayloadDigest({ ...insertPayload, requestId: "req-stage-01d" }),
