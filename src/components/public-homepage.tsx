@@ -9,9 +9,9 @@ export function PublicHomepage() {
         <p className="text-xs tracking-widest text-teal-300">RFP INTELLIGENCE LAB</p>
         <h2 className="mt-2 text-2xl font-semibold">Decision support for consulting opportunities</h2>
         <p className="mt-3 text-sm text-slate-300">
-          RFP Intelligence Lab helps an authorized team discover public procurements, qualify opportunities against
-          documented criteria, verify issuer sources, and prioritize pursuit decisions using a canonical registry—not
-          cached marketing data on this page.
+          RFP Intelligence Lab, operated by Helping People Help, helps an authorized team discover public procurements,
+          qualify opportunities against documented criteria, verify issuer sources, and prioritize pursuit decisions using
+          a canonical registry—not cached marketing data on this page.
         </p>
         <ul className="mt-4 grid gap-3 text-sm text-slate-300 sm:grid-cols-2">
           <li className="flex gap-2">

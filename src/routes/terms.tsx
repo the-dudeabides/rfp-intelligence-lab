@@ -14,12 +14,15 @@ export const Route = createFileRoute("/terms")({
 function TermsPage() {
   return (
     <LegalPageShell title="Terms of Use">
-      <p>Last updated: December 14, 2025.</p>
+      <p>Last updated: December 14, 2026.</p>
+
+      <h2>Application operator</h2>
+      <p>Helping People Help operates RFP Intelligence Lab.</p>
 
       <h2>Authorized use</h2>
       <p>
-        RFP Intelligence Lab is provided for internal decision support by explicitly authorized users. Access requires a
-        Google account on the configured allowlist. Do not attempt to bypass authentication, origin checks, or writer safety
+        The application is provided for internal decision support by explicitly authorized users. Access requires a Google
+        account on the configured allowlist. Do not attempt to bypass authentication, origin checks, or writer safety
         controls.
       </p>
 
@@ -54,10 +57,6 @@ function TermsPage() {
       <p>
         The application is provided as-is for internal operations. No warranty is made regarding completeness of opportunity
         data, delivery of email digests, or fitness for a particular procurement outcome.
-      </p>
-      <p className="rounded-lg border border-amber-800/60 bg-amber-950/30 p-3 text-amber-100">
-        <strong>Unresolved — requires operator approval:</strong> governing law, liability limitations, and whether these
-        terms should name a specific legal entity as service provider.
       </p>
     </LegalPageShell>
   );

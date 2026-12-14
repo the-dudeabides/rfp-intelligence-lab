@@ -14,7 +14,16 @@ export const Route = createFileRoute("/privacy")({
 function PrivacyPage() {
   return (
     <LegalPageShell title="Privacy Policy">
-      <p>Last updated: December 14, 2025. This policy describes how the RFP Intelligence Lab application (&quot;the application&quot;) operates today.</p>
+      <p>
+        Last updated: December 14, 2026. This policy describes how RFP Intelligence Lab (&quot;the application&quot;),
+        operated by Helping People Help, handles information when you use the service.
+      </p>
+
+      <h2>Application operator</h2>
+      <p>
+        Helping People Help operates the application and is responsible for the processing practices described in this
+        policy.
+      </p>
 
       <h2>What the application is</h2>
       <p>
@@ -74,16 +83,28 @@ function PrivacyPage() {
         explicitly configured application origin (<code>RFP_APPLICATION_ORIGIN</code>).
       </p>
 
-      <h2>Data retention and deletion</h2>
+      <h2>Data retention</h2>
       <p>
-        Opportunity records, activity history, and auxiliary coordination rows live in the Google Spreadsheet until removed
-        through normal registry processes. Writer authority and digest delivery tables in Supabase retain coordination
-        metadata according to that database&apos;s configuration.
+        Opportunity records, activity history, and related registry content remain in the Google Spreadsheet until removed
+        through normal registry workflows or administrative spreadsheet changes. Writer authority and digest delivery tables
+        in Supabase, when enabled, store coordination and delivery metadata for as long as those rows support active
+        processing; they are not purged on a fixed calendar schedule unless administrators remove or reset that data.
       </p>
-      <p className="rounded-lg border border-amber-800/60 bg-amber-950/30 p-3 text-amber-100">
-        <strong>Unresolved — requires operator approval:</strong> formal organizational data retention periods, data
-        processing agreements, and a documented end-user data deletion procedure beyond spreadsheet and Supabase administrative
-        access.
+      <p>
+        Encrypted session cookies end when sessions expire or cookies are cleared. Hosting and database providers may retain
+        backups or operational logs according to their own settings; application logs are intended for error diagnostics and
+        are not designed to store OAuth tokens or full registry exports.
+      </p>
+
+      <h2>Data access and deletion requests</h2>
+      <p>
+        Signed-in authorized users can review registry content available through the workspace during an active session. To
+        request access to personal information the operator holds about you outside routine in-app views, or to request
+        deletion of operator-held data associated with your use of the application, email{" "}
+        <a href="mailto:josh.hirsch@gmail.com">josh.hirsch@gmail.com</a> from the Google account in question (or otherwise
+        identify that account) and describe your request. The operator will respond using reasonable efforts. Some information
+        may remain where deletion would break shared registry integrity, interfere with security or abuse investigation, or
+        where a copy already exists in spreadsheet history, provider backups, or logs the operator does not fully control.
       </p>
 
       <h2>Revoking Google access</h2>
@@ -107,12 +128,8 @@ function PrivacyPage() {
 
       <h2>Contact</h2>
       <p>
-        For access questions, security concerns, or privacy requests, contact the application operator through your
-        existing Helping People Help internal channel.
-      </p>
-      <p className="rounded-lg border border-amber-800/60 bg-amber-950/30 p-3 text-amber-100">
-        <strong>Unresolved — requires operator approval:</strong> publish a dedicated privacy contact email address for
-        Google OAuth verification and public policy pages.
+        For access questions, security concerns, or privacy requests, contact Helping People Help at{" "}
+        <a href="mailto:josh.hirsch@gmail.com">josh.hirsch@gmail.com</a>.
       </p>
     </LegalPageShell>
   );
