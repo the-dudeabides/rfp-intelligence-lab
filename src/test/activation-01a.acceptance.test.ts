@@ -20,6 +20,8 @@ const baseEnv = hostingTestEnv({
   RFP_DISCOVERY_INTAKE_SECRET: intakeSecret,
   RFP_COORDINATOR_SECRET: coordinatorSecret,
   RFP_REGISTRY_REFRESH_TOKEN: "refresh-token",
+  RFP_WRITER_AUTHORITY_MODE: "memory",
+  RFP_WRITER_AUTHORITY_ALLOW_MEMORY: "true",
 });
 
 const baseConfig = {
@@ -198,6 +200,7 @@ describe("RFP-ACTIVATION-01A guarded acceptance", () => {
     const coordinatorBlocked = await runSyntheticDigestDeliveryGmailTest(
       { ...baseConfig, digestTestGmailAuthorized: true, digestDeliveryEnabled: true },
       () => Date.now(),
+      { syntheticGmailIdempotencyKey: "idem-act01a-07" },
     );
     expect(coordinatorBlocked.blocked).toBe(true);
   });

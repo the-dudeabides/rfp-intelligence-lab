@@ -443,35 +443,26 @@ export async function runIngestionCoordinator(
 export type QueueDiscoveryIntakeResult =
   | { status: "queued" }
   | { status: "duplicate"; queueStatus: string }
-  | { status: "unavailable" };
+  | { status: "unavailable"; reason?: string }
+  | { status: "conflict"; reason: string }
+  | { status: "quarantined"; intakeId: string };
+
+export type QueueDiscoveryIntakeOptions = {
+  env?: unknown;
+  allowIsolatedMemoryAuthority?: boolean;
+};
 
 export async function queueDiscoveryIntake(
   config: RegistryConfig,
   intakeId: string,
   payloadJson: string,
   meta: { discoveryRunId: string; requestId: string; submittedAt: string; kind: string },
+  digest: string,
+  options: QueueDiscoveryIntakeOptions = {},
 ): Promise<QueueDiscoveryIntakeResult> {
-  const token = await machineAccessToken(config);
-  if (!token) return { status: "unavailable" };
-  const rows = await readIntakeQueue(config, token);
-  const existing = rows.slice(1).find((r) => String(r[0] ?? "") === intakeId);
-  if (existing) {
-    return { status: "duplicate", queueStatus: String(existing[6] ?? "") };
-  }
-  const appended = await appendRows(config, token, "Discovery intake!A:K", [
-    [
-      intakeId,
-      meta.discoveryRunId,
-      meta.requestId,
-      meta.submittedAt,
-      meta.kind,
-      payloadJson,
-      "PENDING",
-      "",
-      "discovery",
-      "",
-      "",
-    ],
-  ]);
-  return appended ? { status: "queued" } : { status: "unavailable" };
+  const { transactionalQueueDiscoveryIntake } = await import("./discovery-intake-transaction.server");
+  const env = options.env ?? process.env;
+  return transactionalQueueDiscoveryIntake(config, env, intakeId, payloadJson, digest, meta, {
+    allowIsolatedMemoryAuthority: options.allowIsolatedMemoryAuthority === true,
+  });
 }

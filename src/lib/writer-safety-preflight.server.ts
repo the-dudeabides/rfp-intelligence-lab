@@ -19,6 +19,8 @@ export type WriterSafetyPreflightOptions = {
   allowIsolatedMemoryAuthority?: boolean;
   /** Production sends require readiness RPC with known administrative_pause (no legacy probe fallback). */
   requireKnownAdministrativePause?: boolean;
+  /** Intake and synthetic certification paths do not require active (non-paused) writer mode. */
+  relaxedWriterMode?: boolean;
 };
 
 export type WriterSafetyPreflightSuccess = {
@@ -157,8 +159,13 @@ export async function runWriterSafetyPreflight(
   }
 
   const writer = configuredWriterMode(env, config);
-  if (!writer.valid) reasons.push("RFP_WRITER_MODE missing or invalid");
-  if (writer.mode === "paused") reasons.push("Writer mode paused");
+  const relaxedWriter = options.relaxedWriterMode === true;
+  if (!relaxedWriter) {
+    if (!writer.valid) reasons.push("RFP_WRITER_MODE missing or invalid");
+    if (writer.mode === "paused") reasons.push("Writer mode paused");
+  } else if (writer.mode && !writer.valid) {
+    reasons.push("RFP_WRITER_MODE invalid");
+  }
 
   const writebackFlag = envString(env, "RFP_ENABLE_WRITEBACK");
   if (requireWriteback) {

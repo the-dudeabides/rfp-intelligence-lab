@@ -22,6 +22,14 @@ import {
   updateDigestLedgerStatus,
 } from "./sheets-registry.server";
 
+export type SyntheticGmailDeliveryReceipt = {
+  certificationRunId: string;
+  idempotencyKey: string;
+  attemptId: string;
+  providerMessageId: string;
+  replayed?: boolean;
+};
+
 export type DigestDeliveryOutcome = {
   attempted: number;
   sent: number;
@@ -30,12 +38,15 @@ export type DigestDeliveryOutcome = {
   blocked: boolean;
   transport: string;
   notes: string[];
+  syntheticGmail?: SyntheticGmailDeliveryReceipt;
 };
 
 export type DigestDeliveryOptions = {
   env?: unknown;
   allowIsolatedMemoryAuthority?: boolean;
   syntheticTest?: boolean;
+  syntheticGmailCertificationRunId?: string;
+  syntheticGmailIdempotencyKey?: string;
 };
 
 function intakeOutcomes(rows: unknown[][]): IntakeOutcomeRow[] {
@@ -487,9 +498,21 @@ export async function runSyntheticDigestDeliveryTest(
   };
 }
 
+function syntheticGmailDigestRunId(certificationRunId: string): string {
+  return `SYNTH-GMAIL:${certificationRunId}`;
+}
+
+function envStringDigest(env: unknown, key: string): string {
+  const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
+  if (typeof bindings[key] === "string") return String(bindings[key]).trim();
+  if (typeof process !== "undefined") return (process.env[key] || "").trim();
+  return "";
+}
+
 /**
  * Narrow Gmail synthetic send — fixed test recipient and fixtures only.
- * Independent of production digest activation (`RFP_DIGEST_DELIVERY_ENABLED` must be false).
+ * Uses digest delivery authority (no production ledger). Engineering runs use simulated transport unless
+ * `RFP_DIGEST_TEST_GMAIL_LIVE=true`.
  */
 export async function runSyntheticDigestDeliveryGmailTest(
   config: RegistryConfig,
@@ -529,13 +552,117 @@ export async function runSyntheticDigestDeliveryGmailTest(
       notes: ["RFP_DIGEST_TEST_RECIPIENT not configured"],
     };
   }
+
+  const certificationRunId = options.syntheticGmailCertificationRunId || "SYNTHETIC-GMAIL-CERT";
+  const idempotencyKey = options.syntheticGmailIdempotencyKey || "";
+  if (!/^[-a-zA-Z0-9_]{8,128}$/.test(idempotencyKey)) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: ["syntheticGmailIdempotencyKey required (8-128 chars)"],
+    };
+  }
+  if (!/^[-a-zA-Z0-9_]{4,128}$/.test(certificationRunId)) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: ["Invalid syntheticGmailCertificationRunId"],
+    };
+  }
+
+  const baseEnv = (options.env ?? process.env) as Record<string, string>;
+  const liveGmail = envStringDigest(baseEnv, "RFP_DIGEST_TEST_GMAIL_LIVE") === "true";
   const env = {
-    ...(options.env ?? process.env),
-    RFP_DIGEST_TRANSPORT: "gmail",
+    ...baseEnv,
     RFP_DIGEST_TEST_GMAIL_AUTHORIZED: "true",
+    RFP_DIGEST_TRANSPORT: liveGmail ? "gmail" : "simulated",
   } as Record<string, string>;
+
+  const preflight = await runWriterSafetyPreflight(env, config, {
+    requireOperationalSupabase: true,
+    requireWriteback: false,
+    allowIsolatedMemoryAuthority: options.allowIsolatedMemoryAuthority === true,
+    requireKnownAdministrativePause: false,
+    relaxedWriterMode: true,
+  });
+  if (!preflight.ok) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: preflight.reasons,
+    };
+  }
+  if (preflight.administrativePause === true) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: ["Administrative pause blocks synthetic Gmail certification"],
+    };
+  }
+
+  const authority = createDigestDeliveryAuthorityStore(env, preflight.authorityMode);
+  const digestRunId = syntheticGmailDigestRunId(certificationRunId);
+  const attemptId = idempotencyKey;
+  const recipientEmail = config.digestTestRecipient;
+
+  const claim = await authority.claim({
+    attemptId,
+    digestRunId,
+    discoveryRunId: certificationRunId,
+    recipientEmail,
+    opportunityIds: SYNTHETIC_DIGEST_OPPORTUNITIES.map((o) => o.id),
+    workerOwner: "synthetic-gmail-cert",
+    now: clock(),
+  });
+
+  if (!claim.ok) {
+    if (claim.alreadyDelivered && claim.authoritativeAttemptId) {
+      return {
+        attempted: 0,
+        sent: 1,
+        suppressed: 0,
+        ledgerUncertain: 0,
+        blocked: false,
+        transport: liveGmail ? "gmail-test" : "simulated",
+        notes: ["Synthetic Gmail delivery replay (authoritative SENT)"],
+        syntheticGmail: {
+          certificationRunId,
+          idempotencyKey,
+          attemptId: claim.authoritativeAttemptId,
+          providerMessageId: claim.providerMessageId || "",
+          replayed: true,
+        },
+      };
+    }
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: false,
+      transport: "gmail-test",
+      notes: [claim.reason],
+    };
+  }
+
   const transport = createDigestDeliveryTransport(config, env);
-  if (transport.mode() !== "gmail") {
+  if (transport.mode() === "disabled") {
     return {
       attempted: 0,
       sent: 0,
@@ -543,9 +670,10 @@ export async function runSyntheticDigestDeliveryGmailTest(
       ledgerUncertain: 0,
       blocked: true,
       transport: transport.label(),
-      notes: ["Gmail test transport not active"],
+      notes: ["Synthetic Gmail transport disabled"],
     };
   }
+
   const registry: Registry = {
     retrievedAt: new Date(clock()).toISOString(),
     opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
@@ -558,34 +686,126 @@ export async function runSyntheticDigestDeliveryGmailTest(
     evidence: [],
     activity: [],
   };
-  const attemptId = newAttemptId();
+
+  if (claim.replayed) {
+    const rowStatus = claim.status;
+    if (rowStatus === "SENT") {
+      return {
+        attempted: 0,
+        sent: 1,
+        suppressed: 0,
+        ledgerUncertain: 0,
+        blocked: false,
+        transport: transport.label(),
+        notes: ["Synthetic Gmail delivery replay"],
+        syntheticGmail: {
+          certificationRunId,
+          idempotencyKey,
+          attemptId,
+          providerMessageId: "",
+          replayed: true,
+        },
+      };
+    }
+  }
+
+  const toSending = await authority.transition({
+    attemptId,
+    fence: claim.fence,
+    fromStatus: "CLAIMED",
+    toStatus: "SENDING",
+    now: clock(),
+  });
+  if (!toSending.ok) {
+    return {
+      attempted: 1,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: false,
+      transport: transport.label(),
+      notes: [`Could not enter SENDING (${toSending.reason})`],
+    };
+  }
+
+  if (!(await authority.verify(attemptId, claim.fence, clock()))) {
+    return {
+      attempted: 1,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 1,
+      blocked: false,
+      transport: transport.label(),
+      notes: ["Synthetic Gmail ownership lost before provider send"],
+    };
+  }
+
   const send = await transport.send({
-    digestRunId: "SYNTHETIC-GMAIL-CERT",
-    discoveryRunId: "SYNTHETIC-GMAIL-CERT",
-    recipientEmail: config.digestTestRecipient,
+    digestRunId,
+    discoveryRunId: certificationRunId,
+    recipientEmail,
     opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
     attemptId,
     registry,
   });
+
   if (!send.ok) {
+    const target: DigestDeliveryLifecycleStatus = send.quarantine ? "QUARANTINED" : "FAILED_RETRYABLE";
+    await authority.transition({
+      attemptId,
+      fence: claim.fence,
+      fromStatus: "SENDING",
+      toStatus: target,
+      failureClass: send.failureClass || "",
+      detail: send.error,
+      now: clock(),
+    });
     return {
       attempted: 1,
       sent: 0,
       suppressed: 0,
       ledgerUncertain: send.quarantine ? 1 : 0,
       blocked: false,
-      transport: "gmail-test",
+      transport: transport.label(),
       notes: [send.error],
     };
   }
+
+  const providerId = send.providerMessageId || `unknown-${attemptId}`;
+  const sentRecorded = await authority.transition({
+    attemptId,
+    fence: claim.fence,
+    fromStatus: "SENDING",
+    toStatus: "SENT",
+    providerMessageId: providerId,
+    now: clock(),
+  });
+  if (!sentRecorded.ok) {
+    return {
+      attempted: 1,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 1,
+      blocked: false,
+      transport: transport.label(),
+      notes: ["Provider accepted send but authoritative SENT transition failed — quarantine before retry"],
+    };
+  }
+
   return {
     attempted: 1,
     sent: 1,
     suppressed: 0,
     ledgerUncertain: 0,
     blocked: false,
-    transport: "gmail-test",
-    notes: [`Synthetic Gmail test send (${send.providerMessageId || "gmail"})`],
+    transport: transport.label(),
+    notes: [`Synthetic Gmail certification send (${providerId})`],
+    syntheticGmail: {
+      certificationRunId,
+      idempotencyKey,
+      attemptId,
+      providerMessageId: providerId,
+    },
   };
 }
 

@@ -31,6 +31,7 @@ export async function resetWriterAuthorityState(client: pg.Client): Promise<void
         administrative_pause = false;
     truncate rfp_authority.mutation_audit restart identity;
     truncate rfp_authority.digest_delivery_attempt;
+    truncate rfp_authority.discovery_intake_claim;
   `);
 }
 

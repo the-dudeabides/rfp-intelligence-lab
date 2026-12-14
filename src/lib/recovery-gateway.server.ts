@@ -33,6 +33,17 @@ import {
   readRegistrySnapshot,
 } from "./sheets-registry.server";
 
+function envFlag(env: unknown, key: string): boolean {
+  const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
+  const raw =
+    typeof bindings[key] === "string"
+      ? String(bindings[key]).trim()
+      : typeof process !== "undefined"
+        ? (process.env[key] || "").trim()
+        : "";
+  return raw === "true";
+}
+
 export async function recoveryGateway(req: Request, env: unknown): Promise<Response | null> {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -70,7 +81,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
         ...diagnostic,
         discoveryRunner: {
           intakeHttpPost: "POST /api/discovery/intake",
-          intakeDuplicatePolicy: "Same discoveryRunId+requestId returns DUPLICATE without second append",
+          intakeDuplicatePolicy:
+            "Transactional claim on discoveryRunId+requestId; identical digest replays without Sheets append; digest mismatch returns 409",
           coordinatorPrivilegeRequired: false,
         },
       });
@@ -101,17 +113,39 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       const parsed = parseDiscoveryIntake(body);
       if (!parsed.ok) return jsonResponse({ error: parsed.reason }, 400);
       const intakeId = newIntakeId(parsed.payload.discoveryRunId, parsed.payload.requestId);
+      const digest = intakePayloadDigest(parsed.payload);
       const payloadJson = JSON.stringify({
         command: parsed.command,
-        digest: intakePayloadDigest(parsed.payload),
+        digest,
       });
-      const queued = await queueDiscoveryIntake(config, intakeId, payloadJson, {
-        discoveryRunId: parsed.payload.discoveryRunId,
-        requestId: parsed.payload.requestId,
-        submittedAt: parsed.payload.submittedAt,
-        kind: parsed.payload.kind,
-      });
-      if (queued.status === "unavailable") return jsonResponse({ error: "Intake persistence unavailable" }, 503);
+      const queued = await queueDiscoveryIntake(
+        config,
+        intakeId,
+        payloadJson,
+        {
+          discoveryRunId: parsed.payload.discoveryRunId,
+          requestId: parsed.payload.requestId,
+          submittedAt: parsed.payload.submittedAt,
+          kind: parsed.payload.kind,
+        },
+        digest,
+        {
+          env,
+          allowIsolatedMemoryAuthority: envFlag(env, "RFP_WRITER_AUTHORITY_ALLOW_MEMORY"),
+        },
+      );
+      if (queued.status === "conflict") {
+        return jsonResponse({ error: "Intake identity conflict", reason: queued.reason, intakeId }, 409);
+      }
+      if (queued.status === "quarantined") {
+        return jsonResponse(
+          { error: "Intake queued with ambiguous Sheets projection; reconcile before retry", intakeId: queued.intakeId },
+          503,
+        );
+      }
+      if (queued.status === "unavailable") {
+        return jsonResponse({ error: "Intake transactional authority unavailable", detail: queued.reason }, 503);
+      }
       const queueStatus = queued.status === "duplicate" ? "DUPLICATE" : "QUEUED";
       return jsonResponse({
         ok: true,
@@ -213,8 +247,30 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       if (config.digestDeliveryEnabled) {
         return jsonResponse({ error: "Production digest delivery must stay disabled for Gmail test path" }, 403);
       }
-      const outcome = await runSyntheticDigestDeliveryGmailTest(config, undefined, { env });
-      return jsonResponse({ ok: !outcome.blocked, synthetic: true, ...outcome });
+      let certificationRunId = req.headers.get("x-rfp-certification-run-id")?.trim() || "SYNTHETIC-GMAIL-CERT";
+      let idempotencyKey = req.headers.get("x-rfp-idempotency-key")?.trim() || "";
+      if (req.headers.get("content-type")?.includes("application/json")) {
+        try {
+          const body = (await req.json()) as {
+            certificationRunId?: string;
+            idempotencyKey?: string;
+          };
+          if (body.certificationRunId?.trim()) certificationRunId = body.certificationRunId.trim();
+          if (body.idempotencyKey?.trim()) idempotencyKey = body.idempotencyKey.trim();
+        } catch {
+          return jsonResponse({ error: "Invalid JSON" }, 400);
+        }
+      }
+      if (!/^[-a-zA-Z0-9_]{8,128}$/.test(idempotencyKey)) {
+        return jsonResponse({ error: "idempotencyKey required (8-128 chars) in body or X-RFP-Idempotency-Key" }, 400);
+      }
+      const outcome = await runSyntheticDigestDeliveryGmailTest(config, undefined, {
+        env,
+        allowIsolatedMemoryAuthority: envFlag(env, "RFP_WRITER_AUTHORITY_ALLOW_MEMORY"),
+        syntheticGmailCertificationRunId: certificationRunId,
+        syntheticGmailIdempotencyKey: idempotencyKey,
+      });
+      return jsonResponse({ ok: !outcome.blocked, synthetic: true, certificationRunId, idempotencyKey, ...outcome });
     }
 
     if (path === "/api/mutation/receipt" && req.method === "GET") {
