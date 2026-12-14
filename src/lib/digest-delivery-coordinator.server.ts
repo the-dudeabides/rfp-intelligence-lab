@@ -1,6 +1,12 @@
 import { buildDigestPlanSheetRow, type IntakeOutcomeRow } from "./digest-plan-sheets.server";
+import {
+  createDigestDeliveryAuthorityStore,
+  type DigestDeliveryAuthorityStore,
+  type DigestDeliveryLifecycleStatus,
+} from "./digest-delivery-authority.server";
 import { createDigestDeliveryTransport, type DigestTransportMode } from "./digest-delivery-transport.server";
-import { parseRegistry } from "./registry-model";
+import { SYNTHETIC_DIGEST_OPPORTUNITIES } from "./digest-email-html.server";
+import { parseRegistry, type Registry } from "./registry-model";
 import type { RegistryConfig } from "./registry-config.server";
 import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
 import {
@@ -9,7 +15,6 @@ import {
   discoveryRunManifestMap,
   machineAccessToken,
   readDigestDeliveryPlan,
-  readDigestDeliveryQueue,
   readDigestLedger,
   readDiscoveryRunManifest,
   readIntakeQueue,
@@ -60,7 +65,7 @@ export function activeSendingConflict(
   );
 }
 
-async function queueLeaseAcquire(
+async function projectQueueLease(
   config: RegistryConfig,
   token: string,
   input: {
@@ -69,28 +74,19 @@ async function queueLeaseAcquire(
     discoveryRunId: string;
     recipientEmail: string;
     opportunityIds: string[];
+    queueStatus: string;
   },
   clock: () => number,
-): Promise<boolean> {
-  const rows = await readDigestDeliveryQueue(config, token);
-  const conflict = rows.slice(1).some((r) => {
-    const status = String(r[5] ?? "").toUpperCase();
-    return (
-      String(r[1] ?? "") === input.digestRunId &&
-      String(r[3] ?? "").toLowerCase() === input.recipientEmail.toLowerCase() &&
-      (status === "LEASED" || status === "SENDING")
-    );
-  });
-  if (conflict) return false;
+): Promise<void> {
   const nowIso = new Date(clock()).toISOString();
-  return appendDigestDeliveryQueueRows(config, token, [
+  await appendDigestDeliveryQueueRows(config, token, [
     [
       input.attemptId,
       input.digestRunId,
       input.discoveryRunId,
       input.recipientEmail,
       JSON.stringify(input.opportunityIds),
-      "LEASED",
+      input.queueStatus,
       "delivery-coordinator",
       nowIso,
       nowIso,
@@ -99,7 +95,205 @@ async function queueLeaseAcquire(
   ]);
 }
 
-export async function runDigestDeliveryCoordinator(
+function sheetsLedgerStatus(authoritative: DigestDeliveryLifecycleStatus): string {
+  if (authoritative === "FAILED_RETRYABLE") return "FAILED";
+  return authoritative;
+}
+
+async function deliverOneRecipient(input: {
+  config: RegistryConfig;
+  token: string;
+  transport: ReturnType<typeof createDigestDeliveryTransport>;
+  authority: DigestDeliveryAuthorityStore;
+  digestRunId: string;
+  discoveryRunId: string;
+  email: string;
+  pendingIds: string[];
+  oppSubset: Parameters<ReturnType<typeof createDigestDeliveryTransport>["send"]>[0]["opportunities"];
+  registry: Parameters<ReturnType<typeof createDigestDeliveryTransport>["send"]>[0]["registry"];
+  ledger: { digestRunId: string; opportunityId: string; recipientEmail: string; status: string }[];
+  clock: () => number;
+  notes: string[];
+  counters: { attempted: number; sent: number; ledgerUncertain: number };
+}): Promise<void> {
+  const {
+    config,
+    token,
+    transport,
+    authority,
+    digestRunId,
+    discoveryRunId,
+    email,
+    pendingIds,
+    oppSubset,
+    registry,
+    ledger,
+    clock,
+    notes,
+    counters,
+  } = input;
+
+  if (activeSendingConflict(ledger, digestRunId, email)) {
+    counters.ledgerUncertain++;
+    notes.push(`${digestRunId}/${email}: concurrent or quarantined ledger row; excluded from this attempt`);
+    return;
+  }
+
+  const attemptId = newAttemptId();
+  counters.attempted++;
+
+  const claim = await authority.claim({
+    attemptId,
+    digestRunId,
+    discoveryRunId,
+    recipientEmail: email,
+    opportunityIds: pendingIds,
+    workerOwner: "delivery-coordinator",
+    now: clock(),
+  });
+  if (!claim.ok) {
+    notes.push(`${digestRunId}/${email}: ${claim.reason}`);
+    return;
+  }
+
+  await projectQueueLease(
+    config,
+    token,
+    { attemptId, digestRunId, discoveryRunId, recipientEmail: email, opportunityIds: pendingIds, queueStatus: "LEASED" },
+    clock,
+  );
+
+  const toSending = await authority.transition({
+    attemptId,
+    fence: claim.fence,
+    fromStatus: "CLAIMED",
+    toStatus: "SENDING",
+    now: clock(),
+  });
+  if (!toSending.ok) {
+    notes.push(`${digestRunId}/${email}: could not enter SENDING (${toSending.reason})`);
+    return;
+  }
+
+  const ledgerStaged: (string | number)[][] = pendingIds.map((id) => [
+    digestRunId,
+    id,
+    email,
+    "SENDING",
+    "",
+    attemptId,
+  ]);
+  if (!(await appendDigestLedgerRows(config, token, ledgerStaged))) {
+    await authority.transition({
+      attemptId,
+      fence: claim.fence,
+      fromStatus: "SENDING",
+      toStatus: "QUARANTINED",
+      failureClass: "projection_failure",
+      detail: "ledger_staging_failed",
+      now: clock(),
+    });
+    counters.ledgerUncertain++;
+    notes.push(`${digestRunId}/${email}: ledger staging failed; attempt quarantined`);
+    return;
+  }
+  for (const staged of ledgerStaged) {
+    ledger.push({
+      digestRunId: String(staged[0]),
+      opportunityId: String(staged[1]),
+      recipientEmail: String(staged[2]),
+      status: String(staged[3]),
+    });
+  }
+
+  if (!(await authority.verify(attemptId, claim.fence, clock()))) {
+    counters.ledgerUncertain++;
+    notes.push(`${digestRunId}/${email}: delivery ownership lost before provider send`);
+    return;
+  }
+
+  const send = await transport.send({
+    digestRunId,
+    discoveryRunId,
+    recipientEmail: email,
+    opportunities: oppSubset,
+    attemptId,
+    registry,
+  });
+
+  if (!send.ok) {
+    const target: DigestDeliveryLifecycleStatus = send.quarantine ? "QUARANTINED" : "FAILED_RETRYABLE";
+    await authority.transition({
+      attemptId,
+      fence: claim.fence,
+      fromStatus: "SENDING",
+      toStatus: target,
+      failureClass: send.failureClass || "",
+      detail: send.error,
+      now: clock(),
+    });
+    const sheetStatus = sheetsLedgerStatus(target);
+    for (const id of pendingIds) {
+      await updateDigestLedgerStatus(config, token, digestRunId, id, email, attemptId, sheetStatus, new Date(clock()).toISOString());
+    }
+    notes.push(`${digestRunId}/${email}: ${send.error}`);
+    return;
+  }
+
+  const providerId = send.providerMessageId || `unknown-${attemptId}`;
+  const sentRecorded = await authority.transition({
+    attemptId,
+    fence: claim.fence,
+    fromStatus: "SENDING",
+    toStatus: "SENT",
+    providerMessageId: providerId,
+    now: clock(),
+  });
+  if (!sentRecorded.ok) {
+    counters.ledgerUncertain++;
+    notes.push(
+      `${digestRunId}/${email}: provider accepted (${providerId}) but authoritative SENT transition failed — reconcile before retry`,
+    );
+    return;
+  }
+
+  let ledgerConfirmed = true;
+  for (const id of pendingIds) {
+    const ok = await updateDigestLedgerStatus(
+      config,
+      token,
+      digestRunId,
+      id,
+      email,
+      attemptId,
+      "SENT",
+      new Date(clock()).toISOString(),
+    );
+    if (!ok) ledgerConfirmed = false;
+  }
+
+  await projectQueueLease(
+    config,
+    token,
+    { attemptId, digestRunId, discoveryRunId, recipientEmail: email, opportunityIds: pendingIds, queueStatus: "SENT" },
+    clock,
+  );
+
+  if (!ledgerConfirmed) {
+    counters.ledgerUncertain++;
+    notes.push(
+      `${digestRunId}/${email}: provider message ${providerId} recorded authoritatively; Sheets ledger incomplete — reconcile projection only`,
+    );
+  } else {
+    counters.sent++;
+    notes.push(`${digestRunId}/${email}: sent (${providerId})`);
+  }
+}
+
+/**
+ * Isolated simulated acceptance — synthetic fixtures only; no production Sheets or email.
+ */
+export async function runSyntheticDigestDeliveryTest(
   config: RegistryConfig,
   clock = () => Date.now(),
   options: DigestDeliveryOptions = {},
@@ -107,9 +301,105 @@ export async function runDigestDeliveryCoordinator(
   const env = options.env ?? process.env;
   const notes: string[] = [];
   const transport = createDigestDeliveryTransport(config, env);
+  if (transport.mode() !== "simulated") {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: transport.label(),
+      notes: ["Synthetic digest test requires simulated transport"],
+    };
+  }
+  if (!config.digestTestRecipient) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: transport.label(),
+      notes: ["RFP_DIGEST_TEST_RECIPIENT not configured"],
+    };
+  }
+
+  const preflight = await runWriterSafetyPreflight(env, config, {
+    requireOperationalSupabase: false,
+    requireWriteback: false,
+    allowIsolatedMemoryAuthority: options.allowIsolatedMemoryAuthority === true,
+  });
+  if (!preflight.ok) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: transport.label(),
+      notes: preflight.reasons,
+    };
+  }
+
+  const registry: Registry = {
+    retrievedAt: new Date(clock()).toISOString(),
+    opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
+    qualification: [],
+    runs: [],
+    sources: [],
+    integrityIssues: [],
+    writable: false,
+    writerMode: config.writerMode,
+    evidence: [],
+    activity: [],
+  };
+
+  const attemptId = newAttemptId();
+  const send = await transport.send({
+    digestRunId: "SYNTHETIC-CERT",
+    discoveryRunId: "SYNTHETIC-CERT",
+    recipientEmail: config.digestTestRecipient,
+    opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
+    attemptId,
+    registry,
+  });
+  if (!send.ok) {
+    return {
+      attempted: 1,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: false,
+      transport: transport.label(),
+      notes: [send.error],
+    };
+  }
+  return {
+    attempted: 1,
+    sent: 1,
+    suppressed: 0,
+    ledgerUncertain: 0,
+    blocked: false,
+    transport: transport.label(),
+    notes: [`Synthetic simulated send (${send.providerMessageId || "sim"})`],
+  };
+}
+
+export async function runDigestDeliveryCoordinator(
+  config: RegistryConfig,
+  clock = () => Date.now(),
+  options: DigestDeliveryOptions = {},
+): Promise<DigestDeliveryOutcome> {
+  if (options.syntheticTest) {
+    return runSyntheticDigestDeliveryTest(config, clock, options);
+  }
+
+  const env = options.env ?? process.env;
+  const notes: string[] = [];
+  const transport = createDigestDeliveryTransport(config, env);
   const mode: DigestTransportMode = transport.mode();
 
-  if (mode === "disabled" && !options.syntheticTest) {
+  if (mode === "disabled") {
     return {
       attempted: 0,
       sent: 0,
@@ -125,6 +415,7 @@ export async function runDigestDeliveryCoordinator(
     requireOperationalSupabase: mode === "gmail",
     requireWriteback: false,
     allowIsolatedMemoryAuthority: options.allowIsolatedMemoryAuthority === true,
+    requireKnownAdministrativePause: mode === "gmail",
   });
   if (!preflight.ok) {
     return {
@@ -196,11 +487,7 @@ export async function runDigestDeliveryCoordinator(
     writerMode: config.writerMode,
   });
 
-  const recipients = options.syntheticTest
-    ? config.digestTestRecipient
-      ? [config.digestTestRecipient]
-      : []
-    : config.digestRecipients;
+  const recipients = config.digestRecipients;
   if (!recipients.length) {
     return {
       attempted: 0,
@@ -213,10 +500,10 @@ export async function runDigestDeliveryCoordinator(
     };
   }
 
-  let attempted = 0;
-  let sent = 0;
+  const authority = createDigestDeliveryAuthorityStore(env, preflight.authorityMode);
+
+  const counters = { attempted: 0, sent: 0, ledgerUncertain: 0 };
   let suppressed = 0;
-  let ledgerUncertain = 0;
 
   for (const row of planRows.slice(1)) {
     const discoveryRunId = String(row[0] ?? "");
@@ -253,23 +540,16 @@ export async function runDigestDeliveryCoordinator(
         : eligible.map((o) => o.id).filter((id) => !(scope?.sentOpportunityIds ?? []).includes(id));
       if (!pendingIds.length) continue;
 
-      if (activeSendingConflict(ledger, digestRunId, email)) {
-        ledgerUncertain++;
-        notes.push(`${digestRunId}/${email}: concurrent or quarantined delivery; excluded from this attempt`);
-        continue;
-      }
-
-      const attemptId = newAttemptId();
       const oppSubset = eligible.filter((o) => pendingIds.includes(o.id));
-      attempted++;
 
       if (mode === "dry-run" || !transport.mutatesLedger()) {
+        counters.attempted++;
         const preview = await transport.send({
           digestRunId,
           discoveryRunId,
           recipientEmail: email,
           opportunities: oppSubset,
-          attemptId,
+          attemptId: newAttemptId(),
           registry,
         });
         if (!preview.ok) {
@@ -280,82 +560,32 @@ export async function runDigestDeliveryCoordinator(
         continue;
       }
 
-      const leased = await queueLeaseAcquire(
+      await deliverOneRecipient({
         config,
         token,
-        { attemptId, digestRunId, discoveryRunId, recipientEmail: email, opportunityIds: pendingIds },
-        clock,
-      );
-      if (!leased) {
-        notes.push(`${digestRunId}/${email}: delivery queue lease held by another worker`);
-        continue;
-      }
-
-      const ledgerStaged: (string | number)[][] = pendingIds.map((id) => [
-        digestRunId,
-        id,
-        email,
-        "SENDING",
-        "",
-        attemptId,
-      ]);
-      if (!(await appendDigestLedgerRows(config, token, ledgerStaged))) {
-        ledgerUncertain++;
-        notes.push(`${digestRunId}/${email}: ledger staging failed; aborting send`);
-        continue;
-      }
-      for (const staged of ledgerStaged) {
-        ledger.push({
-          digestRunId: String(staged[0]),
-          opportunityId: String(staged[1]),
-          recipientEmail: String(staged[2]),
-          status: String(staged[3]),
-        });
-      }
-
-      const send = await transport.send({
+        transport,
+        authority,
         digestRunId,
         discoveryRunId,
-        recipientEmail: email,
-        opportunities: oppSubset,
-        attemptId,
+        email,
+        pendingIds,
+        oppSubset,
         registry,
+        ledger,
+        clock,
+        notes,
+        counters,
       });
-
-      if (!send.ok) {
-        for (const id of pendingIds) {
-          const status = send.quarantine ? "QUARANTINED" : "FAILED";
-          await updateDigestLedgerStatus(config, token, digestRunId, id, email, attemptId, status, new Date(clock()).toISOString());
-        }
-        notes.push(`${digestRunId}/${email}: ${send.error}`);
-        continue;
-      }
-
-      let ledgerConfirmed = true;
-      for (const id of pendingIds) {
-        const ok = await updateDigestLedgerStatus(
-          config,
-          token,
-          digestRunId,
-          id,
-          email,
-          attemptId,
-          "SENT",
-          new Date(clock()).toISOString(),
-        );
-        if (!ok) ledgerConfirmed = false;
-      }
-      if (!ledgerConfirmed) {
-        ledgerUncertain++;
-        notes.push(
-          `${digestRunId}/${email}: provider message ${send.providerMessageId || "unknown"} but ledger confirmation incomplete — manual reconcile before retry`,
-        );
-      } else {
-        sent++;
-        notes.push(`${digestRunId}/${email}: sent (${send.providerMessageId || "no provider id"})`);
-      }
     }
   }
 
-  return { attempted, sent, suppressed, ledgerUncertain, blocked: false, transport: transport.label(), notes };
+  return {
+    attempted: counters.attempted,
+    sent: counters.sent,
+    suppressed,
+    ledgerUncertain: counters.ledgerUncertain,
+    blocked: false,
+    transport: transport.label(),
+    notes,
+  };
 }

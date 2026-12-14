@@ -65,7 +65,7 @@ async function probeSupabase(env: unknown): Promise<{
     },
     body: JSON.stringify({}),
   });
-  if (!legacy.ok) return { probe: "failure", administrativePause: null, reason: `HTTP ${legacy.status}` };
+  if (!legacy.ok) return { probe: "failure", administrativePause: null, reason: `writer_probe_rpc_http_${legacy.status}` };
   const data = (await legacy.json()) as { ok?: boolean; reason?: string };
   return {
     probe: data?.ok ? "success" : "failure",

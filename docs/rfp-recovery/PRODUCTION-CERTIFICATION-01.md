@@ -39,16 +39,44 @@ curl -sS -H "Authorization: Bearer $RFP_COORDINATOR_SECRET" \
   "https://rfp-intelligence-lab.lovable.app/api/digest/deliver-test/preview"
 ```
 
-3. Simulated transport (requires `RFP_DIGEST_TEST_SEND_AUTHORIZED=true` for POST):
+3. Simulated transport (requires `RFP_DIGEST_TEST_SEND_AUTHORIZED=true` for POST; uses synthetic fixtures only — no production plan, queue, or ledger mutations):
 
 ```bash
 curl -sS -X POST -H "Authorization: Bearer $RFP_COORDINATOR_SECRET" \
   "https://rfp-intelligence-lab.lovable.app/api/digest/deliver-test"
 ```
 
+## Local acceptance
+
+```powershell
+npm run test
+npm run test:digest-delivery:postgres   # requires RFP_WRITER_AUTHORITY_DATABASE_URL or DATABASE_URL
+```
+
+CI: `.github/workflows/ci.yml` (canonical). Record the run URL on the PR after push.
+
+## Digest delivery ownership (RFP-DIGEST-01)
+
+Authoritative per-recipient delivery attempts live in Supabase (`rfp_authority.digest_delivery_attempt`), not the Sheets queue lease row.
+
+- Apply migration `supabase/migrations/20251213210000_rfp_digest_delivery_authority.sql` on the approved project **before** enabling Gmail transport.
+- Sheets `Digest delivery queue` and `Digest ledger` remain audit projections only.
+- Concurrent workers receive at most one active `CLAIMED` / `SENDING` / `QUARANTINED` row per `(digest_run_id, recipient_email)`.
+- Provider Gmail message IDs are persisted in the authoritative attempt row before Sheets ledger confirmation when possible.
+
+### Ambiguous Gmail outcome reconciliation (RFP-DIGEST-03)
+
+With **gmail.send** scope only, the coordinator cannot read the Gmail mailbox to prove delivery after an ambiguous HTTP outcome. When an attempt enters `QUARANTINED`:
+
+1. Query authoritative state: `select * from rfp_authority.digest_delivery_attempt where status = 'QUARANTINED' order by updated_at_ms desc;`
+2. If Josh confirms the message exists in the sender mailbox (manual UI check), call `rfp_digest_delivery_reconcile(attempt_id, fence, 'sent_external', '<gmail_message_id>', <now_ms>)` via service role.
+3. If Josh confirms no message was accepted, reconcile with `'failed_external'` (no provider ID).
+4. Update Sheets ledger rows for that `attempt_id` to match the reconciled status; do **not** retry send until reconcile completes.
+5. Never assume exactly-once Gmail delivery; treat `SENT` as best-effort acceptance recorded at send time.
+
 ## Production activation sequence
 
-1. Apply new migration `20251213120000_rfp_authority_readiness_diagnostic.sql` to production Supabase.
+1. Apply migrations `20251213120000_rfp_authority_readiness_diagnostic.sql` and `20251213210000_rfp_digest_delivery_authority.sql` to production Supabase.
 2. Confirm diagnostic: `supabaseRpcProbe=success`, `administrativePause` as intended.
 3. Set `RFP_WRITER_AUTHORITY_MODE=supabase`, verify `productionWriterAuthority: true` on diagnostic only (do not run coordinator until Josh authorizes).
 4. Enable `RFP_WRITER_MODE=intelligence` + `RFP_ENABLE_WRITEBACK=true` only during coordinated activation.

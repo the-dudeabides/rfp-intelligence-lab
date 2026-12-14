@@ -12,9 +12,17 @@ export type DigestDeliveryPayload = {
   registry: DigestEmailRenderInput["registry"];
 };
 
+export type DigestFailureClass =
+  | "oauth_exchange_failed"
+  | "provider_rejected"
+  | "provider_ambiguous"
+  | "network_timeout"
+  | "connection_interrupted"
+  | "configuration";
+
 export type DigestSendResult =
   | { ok: true; providerMessageId?: string; simulated?: boolean }
-  | { ok: false; error: string; quarantine?: boolean };
+  | { ok: false; error: string; quarantine?: boolean; failureClass?: DigestFailureClass };
 
 export type DigestTransportMode = "disabled" | "dry-run" | "simulated" | "gmail";
 
@@ -123,12 +131,17 @@ export function createDigestDeliveryTransport(config: RegistryConfig, env: unkno
       }
       const scoped = await exchangeMachineTokenScopes(config);
       if (!scoped.token) {
-        return { ok: false, error: "Machine OAuth token exchange failed" };
+        return {
+          ok: false,
+          error: "Machine OAuth token exchange failed",
+          failureClass: "oauth_exchange_failed",
+        };
       }
       if (!scoped.scopes.includes(GMAIL_SEND_SCOPE)) {
         return {
           ok: false,
           error: "Machine refresh token missing required Gmail send scope (gmail.send)",
+          failureClass: "configuration",
         };
       }
       const raw = rfc822Message({
@@ -138,17 +151,35 @@ export function createDigestDeliveryTransport(config: RegistryConfig, env: unkno
         html: rendered.html,
         text: rendered.text,
       });
-      const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${scoped.token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ raw: base64UrlUtf8(raw) }),
-      });
+      let response: Response;
+      try {
+        response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${scoped.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ raw: base64UrlUtf8(raw) }),
+        });
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "network_error";
+        const timeout = /abort|timeout/i.test(message);
+        return {
+          ok: false,
+          error: timeout ? "Gmail send network timeout" : "Gmail send connection interrupted",
+          quarantine: true,
+          failureClass: timeout ? "network_timeout" : "connection_interrupted",
+        };
+      }
       if (!response.ok) {
-        const detail = await response.text().catch(() => "");
-        return { ok: false, error: `Gmail send failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}` };
+        const status = response.status;
+        const clientRejection = status >= 400 && status < 500 && status !== 429;
+        return {
+          ok: false,
+          error: clientRejection ? `Gmail send rejected (${status})` : `Gmail send ambiguous (${status})`,
+          quarantine: !clientRejection,
+          failureClass: clientRejection ? "provider_rejected" : "provider_ambiguous",
+        };
       }
       const body = (await response.json()) as { id?: string };
       return body.id ? { ok: true, providerMessageId: body.id } : { ok: true };

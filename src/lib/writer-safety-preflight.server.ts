@@ -1,4 +1,4 @@
-import type { RegistryConfig } from "./registry-config.server";
+import { envVarPresence, type RegistryConfig } from "./registry-config.server";
 import {
   createSupabaseWriterAuthorityStore,
   createMemoryWriterAuthorityStore,
@@ -17,6 +17,8 @@ export type WriterSafetyPreflightOptions = {
   requireWriteback?: boolean;
   /** Permits explicit memory authority for isolated local acceptance only. */
   allowIsolatedMemoryAuthority?: boolean;
+  /** Production sends require readiness RPC with known administrative_pause (no legacy probe fallback). */
+  requireKnownAdministrativePause?: boolean;
 };
 
 export type WriterSafetyPreflightSuccess = {
@@ -51,13 +53,20 @@ export function configuredWriterMode(env: unknown, config: RegistryConfig): { mo
 
 async function supabaseProbe(
   config: WriterAuthorityConfig,
+  options: { allowLegacyProbe: boolean },
 ): Promise<{
   ok: boolean;
   reason: string | null;
   administrativePause: boolean | null;
+  readinessRpc: boolean;
 }> {
   if (!config.supabaseUrl || !config.supabaseServiceKey) {
-    return { ok: false, reason: "Supabase writer authority credentials unavailable", administrativePause: null };
+    return {
+      ok: false,
+      reason: "supabase_credentials_unavailable",
+      administrativePause: null,
+      readinessRpc: false,
+    };
   }
   const url = config.supabaseUrl.replace(/\/$/, "") + "/rest/v1/rpc/rfp_writer_authority_readiness";
   const readiness = await fetch(url, {
@@ -77,8 +86,17 @@ async function supabaseProbe(
     };
     return {
       ok: data?.ok === true,
-      reason: data?.reason || (data?.ok ? null : "Writer authority readiness probe failed"),
+      reason: data?.reason || (data?.ok ? null : "writer_readiness_failed"),
       administrativePause: typeof data?.administrative_pause === "boolean" ? data.administrative_pause : null,
+      readinessRpc: true,
+    };
+  }
+  if (!options.allowLegacyProbe) {
+    return {
+      ok: false,
+      reason: `writer_readiness_rpc_http_${readiness.status}`,
+      administrativePause: null,
+      readinessRpc: false,
     };
   }
   const legacyUrl = config.supabaseUrl.replace(/\/$/, "") + "/rest/v1/rpc/rfp_writer_authority_probe";
@@ -92,18 +110,19 @@ async function supabaseProbe(
     body: JSON.stringify({}),
   });
   if (!legacy.ok) {
-    const detail = await legacy.text().catch(() => "");
     return {
       ok: false,
-      reason: `Writer authority RPC probe failed (${legacy.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      reason: `writer_probe_rpc_http_${legacy.status}`,
       administrativePause: null,
+      readinessRpc: false,
     };
   }
   const data = (await legacy.json()) as { ok?: boolean; reason?: string };
   return {
     ok: data?.ok === true,
-    reason: data?.reason || (data?.ok ? null : "Writer authority probe failed"),
+    reason: data?.reason || (data?.ok ? null : "writer_probe_failed"),
     administrativePause: null,
+    readinessRpc: false,
   };
 }
 
@@ -148,22 +167,38 @@ export async function runWriterSafetyPreflight(
     reasons.push("RFP_ENABLE_WRITEBACK invalid");
   }
 
+  const requireKnownPause = options.requireKnownAdministrativePause === true;
+  const allowLegacyProbe = !(requireOperational || requireKnownPause);
+
   let probeOk = false;
   let probeReason: string | null = null;
   let administrativePause: boolean | null = null;
   if (authorityMode === "supabase" && authorityConfig.supabaseUrl && authorityConfig.supabaseServiceKey) {
-    const probe = await supabaseProbe(authorityConfig);
+    const probe = await supabaseProbe(authorityConfig, { allowLegacyProbe });
     probeOk = probe.ok;
     probeReason = probe.reason;
     administrativePause = probe.administrativePause;
-    if (!probe.ok) reasons.push(probe.reason || "Supabase writer authority probe failed");
+    if (!probe.ok) reasons.push(probe.reason || "writer_authority_probe_failed");
     if (probe.administrativePause === true) reasons.push("Administrative pause active");
+    if (requireKnownPause && !probe.readinessRpc) {
+      reasons.push("Writer authority readiness RPC required for production delivery");
+    }
+    if (requireKnownPause && probe.readinessRpc && probe.administrativePause === null) {
+      reasons.push("Administrative pause status unknown; readiness RPC required");
+    }
   } else if (requireOperational && authorityMode !== "memory") {
     reasons.push("Operational Supabase writer authority required");
   }
 
   if (requireOperational && authorityMode === "memory" && !options.allowIsolatedMemoryAuthority) {
     reasons.push("Hosted memory writer authority denied");
+  }
+  if (
+    authorityMode === "memory" &&
+    !options.allowIsolatedMemoryAuthority &&
+    envVarPresence(env, "RFP_WRITER_AUTHORITY_MODE").source === "binding"
+  ) {
+    reasons.push("Memory writer authority cannot be selected from hosted execution bindings");
   }
   if (requireOperational && !authorityMode) {
     reasons.push("Operational writer authority unavailable");
