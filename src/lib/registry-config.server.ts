@@ -15,10 +15,70 @@ export type RegistryConfig = {
   digestFromEmail: string;
 };
 
-function binding(env: unknown, key: string): string {
+export type EnvBindingSource = "binding" | "process" | "none";
+
+function readEnvString(env: unknown, key: string): { value: string; source: EnvBindingSource } {
   const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
-  if (typeof bindings[key] === "string") return String(bindings[key]);
-  return typeof process !== "undefined" ? process.env[key] || "" : "";
+  if (typeof bindings[key] === "string") {
+    return { value: String(bindings[key]).trim(), source: "binding" };
+  }
+  if (typeof process !== "undefined") {
+    const fromProcess = process.env[key];
+    if (typeof fromProcess === "string") {
+      return { value: fromProcess.trim(), source: "process" };
+    }
+  }
+  return { value: "", source: "none" };
+}
+
+function binding(env: unknown, key: string): string {
+  return readEnvString(env, key).value;
+}
+
+export function envVarPresence(env: unknown, key: string): { present: boolean; source: EnvBindingSource } {
+  const { value, source } = readEnvString(env, key);
+  return { present: value.length > 0, source: value.length > 0 ? source : "none" };
+}
+
+export const MACHINE_RUNTIME_ENV_KEYS = [
+  "RFP_COORDINATOR_SECRET",
+  "RFP_DISCOVERY_INTAKE_SECRET",
+  "RFP_REGISTRY_REFRESH_TOKEN",
+] as const;
+
+export function machineRuntimeEnvPresence(env: unknown): Record<
+  (typeof MACHINE_RUNTIME_ENV_KEYS)[number],
+  { present: boolean; source: EnvBindingSource }
+> {
+  return Object.fromEntries(MACHINE_RUNTIME_ENV_KEYS.map((key) => [key, envVarPresence(env, key)])) as Record<
+    (typeof MACHINE_RUNTIME_ENV_KEYS)[number],
+    { present: boolean; source: EnvBindingSource }
+  >;
+}
+
+type MachineBearerGuardResult = { ok: true } | { ok: false; response: Response };
+
+export function guardMachineBearer(
+  request: Request,
+  secret: string,
+  credentialName: (typeof MACHINE_RUNTIME_ENV_KEYS)[number],
+): MachineBearerGuardResult {
+  if (!secret) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error: "Machine authentication not configured",
+          credential: credentialName,
+        },
+        503,
+      ),
+    };
+  }
+  if (!bearerAuthorized(request, secret)) {
+    return { ok: false, response: jsonResponse({ error: "Unauthorized" }, 401) };
+  }
+  return { ok: true };
 }
 
 export function allowedEmails(env: unknown): string[] {
@@ -72,14 +132,15 @@ export function jsonResponse(value: unknown, status = 200): Response {
 }
 
 export function bearerAuthorized(request: Request, secret: string): boolean {
-  if (!secret) return false;
+  const expected = secret.trim();
+  if (!expected) return false;
   const header = request.headers.get("authorization") || "";
   const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match?.[1]) return false;
-  const token = match[1];
-  if (token.length !== secret.length) return false;
+  const token = match[1].trim();
+  if (token.length !== expected.length) return false;
   let ok = 0;
-  for (let i = 0; i < token.length; i++) ok |= token.charCodeAt(i) ^ secret.charCodeAt(i);
+  for (let i = 0; i < token.length; i++) ok |= token.charCodeAt(i) ^ expected.charCodeAt(i);
   return ok === 0;
 }
 
