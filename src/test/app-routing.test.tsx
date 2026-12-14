@@ -14,4 +14,10 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("exposes public legal routes", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/privacy").some((m) => m.routeId === "/privacy")).toBe(true);
+    expect(router.matchRoutes("/terms").some((m) => m.routeId === "/terms")).toBe(true);
+  });
 });

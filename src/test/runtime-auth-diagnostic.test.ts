@@ -7,21 +7,18 @@ import {
   infrastructureEnvPresence,
 } from "@/lib/registry-config.server";
 
-const origin = "https://rfp-intelligence-lab.lovable.app";
+import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
+
+const origin = TEST_APPLICATION_ORIGIN;
 const coordinatorSecret = "coord-secret-123456789012";
 const intakeSecret = "intake-secret-1234567890";
 
-const baseEnv: Record<string, string> = {
-  GOOGLE_CLIENT_ID: "test",
-  GOOGLE_CLIENT_SECRET: "fixture",
-  GOOGLE_SPREADSHEET_ID: "fixture",
-  GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
+const baseEnv: Record<string, string> = hostingTestEnv({
   GOOGLE_ALLOWED_EMAILS: "josh@example.com",
-  GOOGLE_ADDITIONAL_ALLOWED_EMAILS: "",
   RFP_DISCOVERY_INTAKE_SECRET: intakeSecret,
   RFP_COORDINATOR_SECRET: coordinatorSecret,
   RFP_REGISTRY_REFRESH_TOKEN: "refresh-token",
-};
+});
 
 function auth(secret: string) {
   return { authorization: "Bearer " + secret };

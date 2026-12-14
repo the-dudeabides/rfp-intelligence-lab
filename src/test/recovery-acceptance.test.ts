@@ -7,20 +7,17 @@ import { planDigestDelivery, classifyIngestionForDigest, recipientRetryScope } f
 import { ingest, type AtomicStore, type State } from "@/lib/guarded-ingestion";
 import type { Opportunity } from "@/lib/registry-model";
 
-const origin = "https://rfp-intelligence-lab.lovable.app";
+import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
+
+const origin = TEST_APPLICATION_ORIGIN;
 const intakeSecret = "intake-secret-1234567890";
 const coordinatorSecret = "coord-secret-123456789012";
-const baseEnv: Record<string, string> = {
-  GOOGLE_CLIENT_ID: "test",
-  GOOGLE_CLIENT_SECRET: "fixture",
-  GOOGLE_SPREADSHEET_ID: "fixture",
-  GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
+const baseEnv: Record<string, string> = hostingTestEnv({
   GOOGLE_ALLOWED_EMAILS: "josh@example.com,darian@example.com",
-  GOOGLE_ADDITIONAL_ALLOWED_EMAILS: "",
   RFP_DISCOVERY_INTAKE_SECRET: intakeSecret,
   RFP_COORDINATOR_SECRET: coordinatorSecret,
   RFP_REGISTRY_REFRESH_TOKEN: "refresh-token",
-};
+});
 
 afterEach(() => vi.unstubAllGlobals());
 

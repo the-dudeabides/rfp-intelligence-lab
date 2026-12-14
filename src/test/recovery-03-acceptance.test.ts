@@ -10,6 +10,7 @@ import { registryHeaders } from "@/lib/registry-integrity";
 import type { RegistryConfig } from "@/lib/registry-config.server";
 import { auxiliaryWorksheetSpecs } from "@/lib/worksheet-init.server";
 import { runDigestDeliveryCoordinator } from "@/lib/digest-delivery-coordinator.server";
+import { TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
 
 const now = 1_700_000_000_000;
 
@@ -34,10 +35,11 @@ const baseSnapshot = {
 };
 
 const config = {
+  origin: TEST_APPLICATION_ORIGIN,
   clientId: "test",
   secret: "secret",
   sheet: "fixture",
-  redirect: "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback",
+  redirect: `${TEST_APPLICATION_ORIGIN}/api/auth/google/callback`,
   allowed: ["josh@example.com"],
   digestRecipients: ["josh@example.com"],
   writeEnabled: false,

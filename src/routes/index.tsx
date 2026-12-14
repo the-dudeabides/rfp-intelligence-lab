@@ -6,8 +6,8 @@ export const Route = createFileRoute("/")({
   validateSearch: emailLinkSearchSchema,
   head: () => ({
     meta: [
-      { title: "RFP Intelligence Lab | Command center" },
-      { name: "description", content: "Independent procurement intelligence workspace" },
+      { title: "RFP Intelligence Lab | Procurement intelligence" },
+      { name: "description", content: "Authorized decision support for RFP discovery, qualification, and pursuit prioritization." },
       { property: "og:title", content: "RFP Intelligence Lab | Command center" },
       { property: "og:description", content: "Independent procurement intelligence workspace" },
       { property: "og:type", content: "website" },

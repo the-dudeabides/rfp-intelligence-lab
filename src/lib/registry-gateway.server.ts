@@ -14,11 +14,17 @@ const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,"-"
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0));
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 function config(env: unknown): Config | null {
-  const bindings = (env && typeof env === "object" ? env : {}) as Record<string, unknown>;
-  const get = (k:string) => typeof bindings[k] === "string" ? String(bindings[k]) : (typeof process !== "undefined" ? process.env[k] || "" : "");
-  const clientId=get("GOOGLE_CLIENT_ID"), secret=get("GOOGLE_CLIENT_SECRET"), sheet=get("GOOGLE_SPREADSHEET_ID"), redirect=get("GOOGLE_REDIRECT_URI"), allowed=[get("GOOGLE_ALLOWED_EMAILS"),get("GOOGLE_ADDITIONAL_ALLOWED_EMAILS")].flatMap(value=>value.split(",")).map(x=>x.trim().toLowerCase()).filter(Boolean);
-  if(!clientId || !secret || !/^[\w-]+$/.test(sheet) || redirect !== "https://rfp-intelligence-lab.lovable.app/api/auth/google/callback" || !allowed.length) return null;
-  return {clientId,secret,sheet,redirect,allowed,writeEnabled:get("RFP_ENABLE_WRITEBACK")==="true",writerMode:get("RFP_WRITER_MODE")||"paused"};
+  const full = fullRegistryConfig(env);
+  if (!full) return null;
+  return {
+    clientId: full.clientId,
+    secret: full.secret,
+    sheet: full.sheet,
+    redirect: full.redirect,
+    allowed: full.allowed,
+    writeEnabled: full.writeEnabled,
+    writerMode: full.writerMode,
+  };
 }
 async function key(c:Config) {
   return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("rfp-session-v1:"+c.secret)),{name:"AES-GCM"},false,["encrypt","decrypt"]);
@@ -89,7 +95,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
       const allowMemory=String((env as Record<string,unknown>)?.["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??process.env["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??"")==="true";
-      const registryCfg=fullRegistryConfig(env)??{...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false};
+      const registryCfg=fullRegistryConfig(env)??{origin:new URL(c.redirect).origin,...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false};
       const decisionPreflight=await runWriterSafetyPreflight(env,registryCfg,{requireOperationalSupabase:true,requireWriteback:true,allowIsolatedMemoryAuthority:allowMemory});
       if(!decisionPreflight.ok)return json({error:decisionPreflight.reasons.join("; ")||"Writer safety preflight failed"},423);
       const auth={Authorization:"Bearer "+s.token};

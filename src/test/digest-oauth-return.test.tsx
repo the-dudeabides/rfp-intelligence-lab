@@ -4,17 +4,13 @@ import { digestReturnTo, digestSignInHref } from "@/lib/email-deep-link";
 import { registryGateway } from "@/lib/registry-gateway.server";
 import { RfpWorkspace } from "@/components/rfp-workspace";
 
-const origin = "https://rfp-intelligence-lab.lovable.app";
-const env = {
-  GOOGLE_CLIENT_ID: "test",
-  GOOGLE_CLIENT_SECRET: "fixture",
-  GOOGLE_SPREADSHEET_ID: "fixture",
-  GOOGLE_REDIRECT_URI: origin + "/api/auth/google/callback",
-  GOOGLE_ALLOWED_EMAILS: "test@example.com",
-  GOOGLE_ADDITIONAL_ALLOWED_EMAILS: "",
+import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
+
+const origin = TEST_APPLICATION_ORIGIN;
+const env = hostingTestEnv({
   RFP_ENABLE_WRITEBACK: "false",
   RFP_WRITER_MODE: "paused",
-};
+});
 const target = "/?opportunityId=RFP-DIGEST-01&emailAction=shortlist";
 afterEach(() => {
   cleanup();
