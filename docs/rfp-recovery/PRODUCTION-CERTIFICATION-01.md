@@ -46,6 +46,13 @@ curl -sS -X POST -H "Authorization: Bearer $RFP_COORDINATOR_SECRET" \
   "https://rfp-intelligence-lab.lovable.app/api/digest/deliver-test"
 ```
 
+4. Optional Gmail synthetic (requires **`RFP_DIGEST_TEST_GMAIL_AUTHORIZED=true`**, production digest **disabled**, Josh authorization — sends only to `RFP_DIGEST_TEST_RECIPIENT`):
+
+```bash
+curl -sS -X POST -H "Authorization: Bearer $RFP_COORDINATOR_SECRET" \
+  "https://<preview-origin>/api/digest/deliver-test/gmail"
+```
+
 ## Local acceptance
 
 ```powershell

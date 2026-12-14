@@ -487,6 +487,108 @@ export async function runSyntheticDigestDeliveryTest(
   };
 }
 
+/**
+ * Narrow Gmail synthetic send — fixed test recipient and fixtures only.
+ * Independent of production digest activation (`RFP_DIGEST_DELIVERY_ENABLED` must be false).
+ */
+export async function runSyntheticDigestDeliveryGmailTest(
+  config: RegistryConfig,
+  clock = () => Date.now(),
+  options: DigestDeliveryOptions = {},
+): Promise<DigestDeliveryOutcome> {
+  if (config.digestDeliveryEnabled) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: ["Production digest delivery enabled — Gmail test path blocked"],
+    };
+  }
+  if (!config.digestTestGmailAuthorized) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: ["RFP_DIGEST_TEST_GMAIL_AUTHORIZED not true"],
+    };
+  }
+  if (!config.digestTestRecipient) {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: "gmail-test",
+      notes: ["RFP_DIGEST_TEST_RECIPIENT not configured"],
+    };
+  }
+  const env = {
+    ...(options.env ?? process.env),
+    RFP_DIGEST_TRANSPORT: "gmail",
+    RFP_DIGEST_TEST_GMAIL_AUTHORIZED: "true",
+  } as Record<string, string>;
+  const transport = createDigestDeliveryTransport(config, env);
+  if (transport.mode() !== "gmail") {
+    return {
+      attempted: 0,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: 0,
+      blocked: true,
+      transport: transport.label(),
+      notes: ["Gmail test transport not active"],
+    };
+  }
+  const registry: Registry = {
+    retrievedAt: new Date(clock()).toISOString(),
+    opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
+    qualification: [],
+    runs: [],
+    sources: [],
+    integrityIssues: [],
+    writable: false,
+    writerMode: config.writerMode,
+    evidence: [],
+    activity: [],
+  };
+  const attemptId = newAttemptId();
+  const send = await transport.send({
+    digestRunId: "SYNTHETIC-GMAIL-CERT",
+    discoveryRunId: "SYNTHETIC-GMAIL-CERT",
+    recipientEmail: config.digestTestRecipient,
+    opportunities: SYNTHETIC_DIGEST_OPPORTUNITIES,
+    attemptId,
+    registry,
+  });
+  if (!send.ok) {
+    return {
+      attempted: 1,
+      sent: 0,
+      suppressed: 0,
+      ledgerUncertain: send.quarantine ? 1 : 0,
+      blocked: false,
+      transport: "gmail-test",
+      notes: [send.error],
+    };
+  }
+  return {
+    attempted: 1,
+    sent: 1,
+    suppressed: 0,
+    ledgerUncertain: 0,
+    blocked: false,
+    transport: "gmail-test",
+    notes: [`Synthetic Gmail test send (${send.providerMessageId || "gmail"})`],
+  };
+}
+
 export async function runDigestDeliveryCoordinator(
   config: RegistryConfig,
   clock = () => Date.now(),

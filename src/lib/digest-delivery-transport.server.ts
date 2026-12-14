@@ -33,14 +33,14 @@ export interface DigestDeliveryTransport {
   mutatesLedger(): boolean;
 }
 
-function base64UrlUtf8(value: string): string {
+export function base64UrlUtf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function rfc822Message(input: { from: string; to: string; subject: string; html: string; text: string }): string {
+export function rfc822Message(input: { from: string; to: string; subject: string; html: string; text: string }): string {
   const boundary = "rfp-digest-" + Math.random().toString(36).slice(2);
   return [
     `From: ${input.from}`,
@@ -97,6 +97,9 @@ export function resolveDigestTransportMode(config: RegistryConfig, env: unknown)
     typeof bindings[k] === "string" ? String(bindings[k]) : typeof process !== "undefined" ? process.env[k] || "" : "";
   if (get("RFP_DIGEST_TRANSPORT") === "simulated") return "simulated";
   if (get("RFP_DIGEST_DELIVERY_DRY_RUN") === "true") return "dry-run";
+  if (get("RFP_DIGEST_TRANSPORT") === "gmail" && get("RFP_DIGEST_TEST_GMAIL_AUTHORIZED") === "true") {
+    return "gmail";
+  }
   if (!config.digestDeliveryEnabled) return "disabled";
   return "gmail";
 }

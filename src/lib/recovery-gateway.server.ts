@@ -1,5 +1,6 @@
+import { acceptanceIsolationViolation } from "./acceptance-infrastructure.server";
 import {
-  bearerAuthorized,
+  guardCoordinatorOrIntakeBearer,
   guardMachineBearer,
   guardOrigin,
   jsonResponse,
@@ -15,7 +16,10 @@ import {
   queueDiscoveryIntake,
   runIngestionCoordinator,
 } from "./ingestion-coordinator.server";
-import { runDigestDeliveryCoordinator } from "./digest-delivery-coordinator.server";
+import {
+  runDigestDeliveryCoordinator,
+  runSyntheticDigestDeliveryGmailTest,
+} from "./digest-delivery-coordinator.server";
 import { initializeAuxiliaryWorksheets } from "./worksheet-init.server";
 import { writerAuthorityProductionReady } from "./writer-authority.server";
 import { buildMaintenanceDiagnostic, diagnosticContainsNoSecrets } from "./runtime-maintenance-diagnostic.server";
@@ -42,6 +46,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     "/api/coordinator/runtime-auth-diagnostic",
     "/api/digest/deliver-test/preview",
     "/api/digest/deliver-test",
+    "/api/digest/deliver-test/gmail",
+    "/api/discovery/runtime-auth-diagnostic",
   ];
   if (!routes.includes(path)) return null;
 
@@ -49,7 +55,27 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
   if (!config) return jsonResponse({ error: "Registry configuration incomplete" }, 503);
   if (!guardOrigin(req, config)) return jsonResponse({ error: "Use the configured application origin" }, 403);
 
+  const acceptanceBlocked = acceptanceIsolationViolation(env, config);
+
   try {
+    if (path === "/api/discovery/runtime-auth-diagnostic" && req.method === "GET") {
+      const intakeAuth = guardMachineBearer(req, config.intakeSecret, "RFP_DISCOVERY_INTAKE_SECRET");
+      if (!intakeAuth.ok) return intakeAuth.response;
+      const diagnostic = await buildMaintenanceDiagnostic(env, config, "intake");
+      const secrets = [config.coordinatorSecret, config.machineRefreshToken, config.intakeSecret].filter(Boolean);
+      if (!diagnosticContainsNoSecrets(diagnostic, secrets)) {
+        return jsonResponse({ error: "Diagnostic serialization guard failed" }, 500);
+      }
+      return jsonResponse({
+        ...diagnostic,
+        discoveryRunner: {
+          intakeHttpPost: "POST /api/discovery/intake",
+          intakeDuplicatePolicy: "Same discoveryRunId+requestId returns DUPLICATE without second append",
+          coordinatorPrivilegeRequired: false,
+        },
+      });
+    }
+
     if (path === "/api/coordinator/runtime-auth-diagnostic" && req.method === "GET") {
       const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
       if (!coordinatorAuth.ok) return coordinatorAuth.response;
@@ -64,6 +90,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if (path === "/api/discovery/intake" && req.method === "POST") {
       const intakeAuth = guardMachineBearer(req, config.intakeSecret, "RFP_DISCOVERY_INTAKE_SECRET");
       if (!intakeAuth.ok) return intakeAuth.response;
+      if (acceptanceBlocked) return jsonResponse({ error: acceptanceBlocked }, 403);
       if (!req.headers.get("content-type")?.startsWith("application/json")) return jsonResponse({ error: "JSON required" }, 415);
       let body: unknown;
       try {
@@ -84,13 +111,15 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
         submittedAt: parsed.payload.submittedAt,
         kind: parsed.payload.kind,
       });
-      if (!queued) return jsonResponse({ error: "Intake persistence unavailable" }, 503);
+      if (queued.status === "unavailable") return jsonResponse({ error: "Intake persistence unavailable" }, 503);
+      const queueStatus = queued.status === "duplicate" ? "DUPLICATE" : "QUEUED";
       return jsonResponse({
         ok: true,
         intakeId,
         discoveryRunId: parsed.payload.discoveryRunId,
         requestId: parsed.payload.requestId,
-        status: "QUEUED",
+        status: queueStatus,
+        existingQueueStatus: queued.status === "duplicate" ? queued.queueStatus : undefined,
         sheetsOutcomeColumns: "Discovery intake → Status, Outcome, Processed at",
         sheetsDigestPlan: "Digest delivery plan → Suppress delivery, Recipient delivery JSON",
         receiptLookup: `/api/mutation/receipt?principal=coordinator&requestId=${encodeURIComponent(parsed.payload.requestId)}`,
@@ -100,6 +129,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if (path === "/api/coordinator/run" && req.method === "POST") {
       const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
       if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      if (acceptanceBlocked) return jsonResponse({ error: acceptanceBlocked }, 403);
       const outcome = await runIngestionCoordinator(config, undefined, env);
       return jsonResponse({
         ok: !outcome.blocked,
@@ -122,6 +152,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if (path === "/api/digest/deliver" && req.method === "POST") {
       const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
       if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      if (acceptanceBlocked) return jsonResponse({ error: acceptanceBlocked }, 403);
       const outcome = await runDigestDeliveryCoordinator(config, undefined, { env });
       return jsonResponse({ ok: !outcome.blocked, ...outcome });
     }
@@ -173,15 +204,24 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       return jsonResponse({ ok: !outcome.blocked, synthetic: true, ...outcome });
     }
 
+    if (path === "/api/digest/deliver-test/gmail" && req.method === "POST") {
+      const coordinatorAuth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!coordinatorAuth.ok) return coordinatorAuth.response;
+      if (!config.digestTestGmailAuthorized) {
+        return jsonResponse({ error: "Gmail test send not authorized (RFP_DIGEST_TEST_GMAIL_AUTHORIZED)" }, 403);
+      }
+      if (config.digestDeliveryEnabled) {
+        return jsonResponse({ error: "Production digest delivery must stay disabled for Gmail test path" }, 403);
+      }
+      const outcome = await runSyntheticDigestDeliveryGmailTest(config, undefined, { env });
+      return jsonResponse({ ok: !outcome.blocked, synthetic: true, transport: "gmail-test", ...outcome });
+    }
+
     if (path === "/api/mutation/receipt" && req.method === "GET") {
       const principal = url.searchParams.get("principal") || "coordinator";
       const requestId = url.searchParams.get("requestId") || "";
       if (!/^[-a-zA-Z0-9_]{8,128}$/.test(requestId)) return jsonResponse({ error: "Invalid request ID" }, 400);
-      const secret = config.coordinatorSecret || config.intakeSecret;
-      const credentialName = config.coordinatorSecret
-        ? "RFP_COORDINATOR_SECRET"
-        : "RFP_DISCOVERY_INTAKE_SECRET";
-      const receiptAuth = guardMachineBearer(req, secret, credentialName);
+      const receiptAuth = guardCoordinatorOrIntakeBearer(req, config);
       if (!receiptAuth.ok) return receiptAuth.response;
       const receipt = await lookupMutationReceipt(config, principal, requestId);
       if (!receipt) return jsonResponse({ error: "Receipt not found" }, 404);
@@ -191,11 +231,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if (path === "/api/digest/plan" && req.method === "GET") {
       const digestRunId = url.searchParams.get("digestRunId") || "";
       if (!/^[-a-zA-Z0-9_]{8,128}$/.test(digestRunId)) return jsonResponse({ error: "Invalid digest run ID" }, 400);
-      const secret = config.coordinatorSecret || config.intakeSecret;
-      const credentialName = config.coordinatorSecret
-        ? "RFP_COORDINATOR_SECRET"
-        : "RFP_DISCOVERY_INTAKE_SECRET";
-      const planAuth = guardMachineBearer(req, secret, credentialName);
+      const planAuth = guardCoordinatorOrIntakeBearer(req, config);
       if (!planAuth.ok) return planAuth.response;
       const ingestionState = (url.searchParams.get("ingestionState") || "success") as
         | "success"

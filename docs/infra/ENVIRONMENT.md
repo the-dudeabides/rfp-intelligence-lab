@@ -25,6 +25,8 @@ All variables are read server-side unless noted. Validation summarizes runtime b
 | `RFP_DIGEST_RECIPIENT_EMAILS` | No | No | Test inboxes | Production distro | Override default digest recipients | Comma-separated emails |
 | `RFP_DIGEST_TEST_RECIPIENT` | No | No | Operator test inbox | Authorized test inbox | Target for deliver-test routes | Lowercased email |
 | `RFP_DIGEST_TEST_SEND_AUTHORIZED` | No | No | `false` | `false` | Permits deliver-test send | Exact string `true` required to send |
+| `RFP_DIGEST_TEST_GMAIL_AUTHORIZED` | No | No | `false` | `false` | Permits `POST /api/digest/deliver-test/gmail` (synthetic fixtures, test recipient only) | Requires `RFP_DIGEST_DELIVERY_ENABLED=false` |
+| `RFP_ACCEPTANCE_MODE` | No | No | `true` on preview acceptance | `false` | Blocks canonical registry ID and production write/digest flags | Exact string `true` |
 | `RFP_DIGEST_TRANSPORT` | No | No | `simulated` | `gmail` when authorized | Digest transport selection | `simulated` skips live Gmail |
 | `RFP_DIGEST_DELIVERY_DRY_RUN` | No | No | `true` | Per operator | Dry-run delivery path | `true` selects dry-run mode |
 | `NITRO_PRESET` | No | No | `vercel` | `vercel` | Nitro deploy target (non-Lovable builds) | Default `vercel` in `vite.config.ts` |

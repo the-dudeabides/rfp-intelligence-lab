@@ -30,6 +30,7 @@ const baseConfig = {
   digestFromEmail: "rupert.janesko@gmail.com",
   digestTestRecipient: "josh.hirsch@gmail.com",
   digestTestSendAuthorized: false,
+  digestTestGmailAuthorized: false,
 } satisfies RegistryConfig;
 
 const baseSnapshot = {

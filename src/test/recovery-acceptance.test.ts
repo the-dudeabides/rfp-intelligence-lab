@@ -36,7 +36,14 @@ const insertPayload = {
 
 describe("RFP recovery acceptance mapping", () => {
   it("RFP-001 authenticated discovery intake", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ access_token: "t" })).mockResolvedValueOnce(Response.json({ updates: {} })));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ access_token: "t" }))
+        .mockResolvedValueOnce(Response.json({ values: [] }))
+        .mockResolvedValueOnce(Response.json({ updates: {} })),
+    );
     const r = await recoveryGateway(
       new Request(origin + "/api/discovery/intake", {
         method: "POST",

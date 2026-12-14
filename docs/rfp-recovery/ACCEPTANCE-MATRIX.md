@@ -10,7 +10,7 @@ Environment legend:
 
 | Bucket | Pass | Partial | Not run | Fail | Total rows |
 |--------|------|---------|---------|------|------------|
-| LOCAL | 47 | 1 | 0 | 0 | 48 |
+| LOCAL | 54 | 1 | 0 | 0 | 55 |
 | HOSTED | 0 | 0 | 3 | 0 | 3 |
 | SCHEDULED | 0 | 0 | 1 | 0 | 1 |
 
@@ -74,3 +74,11 @@ Notes:
 | REC-04-03 | App decisions under authoritative manual acquire | LOCAL | PASS | `registry-gateway.test.ts` |
 | REC-03-08 | Supabase writer authority (hosted linearizable) | HOSTED | NOT RUN | Apply migrations + `RFP_WRITER_AUTHORITY_MODE=supabase` on approved project |
 | REC-03-09 | Durable digest delivery cron resume | HOSTED | NOT RUN | `POST /api/digest/deliver` + cron |
+| ACT-01A-01 | Intake bearer mutation receipt (no coordinator grant) | LOCAL | PASS | `activation-01a.acceptance.test.ts` |
+| ACT-01A-02 | Discovery runtime-auth diagnostic (intake only) | LOCAL | PASS | same |
+| ACT-01A-03 | HTTP intake duplicate without re-append | LOCAL | PASS | same |
+| ACT-01A-04 | Acceptance mode canonical registry guard | LOCAL | PASS | `acceptance-infrastructure.server.ts` |
+| ACT-01A-05 | UTF-8 digest MIME encoding | LOCAL | PASS | `activation-01a.acceptance.test.ts` |
+| ACT-01A-06 | Gmail synthetic test path authorization gate | LOCAL | PASS | `deliver-test/gmail` route |
+| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | HOSTED | NOT RUN | `docs/rfp-activation/ACTIVATION-01A.md` |
+| ACT-01A-08 | Scheduled runner HTTP intake (ChatGPT secret vault) | SCHEDULED | NOT RUN | Intake diagnostic + POST acceptance |
