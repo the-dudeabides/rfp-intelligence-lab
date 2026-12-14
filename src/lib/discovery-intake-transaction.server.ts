@@ -120,15 +120,68 @@ type SheetsReconcileResult =
   | { kind: "digest_mismatch"; reason: string }
   | { kind: "duplicate_rows"; reason: string };
 
-function payloadDigestFromRow(payloadJson: string, expectedDigest: string): boolean {
-  if (!payloadJson.trim()) return false;
+/** Exported for regression tests — exact structural digest match only (no substring fallback). */
+export function payloadDigestFromRow(payloadJson: string, expectedDigest: string): boolean {
+  if (!payloadJson.trim() || !expectedDigest.trim()) return false;
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(payloadJson) as { digest?: unknown };
-    if (typeof parsed.digest === "string" && parsed.digest === expectedDigest) return true;
+    parsed = JSON.parse(payloadJson);
   } catch {
     return false;
   }
-  return payloadJson.includes(expectedDigest);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  const record = parsed as { digest?: unknown; command?: unknown };
+  if (typeof record.digest !== "string" || record.digest !== expectedDigest) return false;
+  return typeof record.command === "object" && record.command !== null && !Array.isArray(record.command);
+}
+
+export function newDiscoveryIntakeWorkerOwner(channel = "discovery-http-intake"): string {
+  const nonce =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  return `${channel}:${nonce}`;
+}
+
+export type SimulatedDiscoveryIntakeClassification =
+  | { outcome: "WOULD_QUEUE" }
+  | { outcome: "WOULD_DUPLICATE"; queueStatus: string }
+  | { outcome: "WOULD_QUARANTINE"; reason: string }
+  | { outcome: "BLOCKED"; reason: string };
+
+/**
+ * Read-only intake classification for staging simulate drain — no claims, append, or Gmail.
+ */
+export async function classifyDiscoveryIntakeForStagingSimulation(
+  config: RegistryConfig,
+  env: unknown,
+  intakeId: string,
+  digest: string,
+  meta: { discoveryRunId: string; requestId: string },
+  options: DiscoveryIntakePreflightOptions = {},
+): Promise<SimulatedDiscoveryIntakeClassification> {
+  const preflight = await runDiscoveryIntakePreflight(env, options);
+  if (!preflight.ok) {
+    return { outcome: "BLOCKED", reason: preflight.reasons.join("; ") };
+  }
+  if (preflight.administrativePause) {
+    return { outcome: "BLOCKED", reason: "Administrative pause active" };
+  }
+
+  const token = await machineAccessToken(config);
+  if (!token) {
+    return { outcome: "BLOCKED", reason: "machine_token_unavailable" };
+  }
+
+  const rows = await readIntakeQueue(config, token);
+  const reconcile = sheetsReconcileStatus(rows, intakeId, meta, digest);
+  if (reconcile.kind === "match") {
+    return { outcome: "WOULD_DUPLICATE", queueStatus: reconcile.queueStatus };
+  }
+  if (reconcile.kind === "absent") {
+    return { outcome: "WOULD_QUEUE" };
+  }
+  return { outcome: "WOULD_QUARANTINE", reason: reconcile.reason };
 }
 
 function sheetsReconcileStatus(
@@ -207,11 +260,12 @@ export async function transactionalQueueDiscoveryIntake(
   }
 
   const now = Date.now();
+  const workerOwner = newDiscoveryIntakeWorkerOwner();
   const claim = await preflight.authority.claim({
     discoveryRunId: meta.discoveryRunId,
     requestId: meta.requestId,
     payloadDigest: digest,
-    workerOwner: "discovery-http-intake",
+    workerOwner,
     now,
   });
 
@@ -224,10 +278,7 @@ export async function transactionalQueueDiscoveryIntake(
       return { status: "uncertain", intakeId: claim.intakeId, reason: claim.reason };
     }
     if (claim.inFlight) {
-      if (claim.reason === "sheets_projection_in_progress") {
-        return { status: "duplicate", queueStatus: claim.queueStatus || "PENDING" };
-      }
-      return { status: "blocked", reason: claim.reason };
+      return { status: "blocked", reason: claim.reason || "in_flight_execution_holder" };
     }
     return { status: "unavailable", reason: claim.reason };
   }

@@ -273,6 +273,8 @@ describe("RFP-ACTIVATION-01C exclusive execution and staging", () => {
     const drained = await drainDiscoveryStagingQueue(baseConfig, memoryAuthorityEnv, "simulate");
     expect(drained.ok).toBe(true);
     expect(drained.processed).toBe(1);
+    expect(drained.notes).toContain("stage-row-001:WOULD_QUEUE");
+    expect(drained.blocked).toBe(0);
   });
 
   it("ACT-01C-06 synthetic Gmail certification via HTTP endpoint with concurrent idempotency", async () => {

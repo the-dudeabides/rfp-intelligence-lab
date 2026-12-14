@@ -7,7 +7,11 @@ import {
   type DiscoveryIntakePayload,
   type ParsedIntakeCommand,
 } from "./discovery-intake";
-import { transactionalQueueDiscoveryIntake } from "./discovery-intake-transaction.server";
+import {
+  classifyDiscoveryIntakeForStagingSimulation,
+  transactionalQueueDiscoveryIntake,
+  type SimulatedDiscoveryIntakeClassification,
+} from "./discovery-intake-transaction.server";
 import type { RegistryConfig } from "./registry-config.server";
 import {
   machineAccessToken,
@@ -35,6 +39,7 @@ export type DiscoveryStagingDrainResult = {
   duplicate: number;
   quarantined: number;
   rejected: number;
+  blocked: number;
   notes: string[];
 };
 
@@ -55,6 +60,16 @@ function envFlag(env: unknown, key: string): boolean {
 
 function rowAckStatus(row: unknown[]): string {
   return String(row[STAGING_COL_ACK - 1] ?? "").trim().toUpperCase();
+}
+
+function stagingRowFingerprint(row: unknown[]): string {
+  return [
+    String(row[1] ?? ""),
+    String(row[2] ?? ""),
+    String(row[3] ?? ""),
+    String(row[4] ?? ""),
+    String(row[7] ?? ""),
+  ].join("|");
 }
 
 function parseStagingPayload(
@@ -133,17 +148,37 @@ export async function runDiscoveryStagingPreflight(
 async function acknowledgeStagingRow(
   config: RegistryConfig,
   token: string,
+  rows: unknown[][],
   rowIndex1Based: number,
+  expectedFingerprint: string,
   ackStatus: string,
   quarantineReason: string,
   nowIso: string,
-  mode: DiscoveryStagingDrainMode,
-): Promise<void> {
-  if (mode === "simulate") return;
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const live = rows[rowIndex1Based - 1];
+  if (!live) return { ok: false, reason: "staging_row_missing_before_ack" };
+  if (stagingRowFingerprint(live) !== expectedFingerprint) {
+    return { ok: false, reason: "staging_row_moved_before_ack" };
+  }
   const range = `Discovery staging!L${rowIndex1Based}:N${rowIndex1Based}`;
-  await updateRangeForSpreadsheet(config.discoveryStagingSheet, token, range, [
+  const updated = await updateRangeForSpreadsheet(config.discoveryStagingSheet, token, range, [
     [ackStatus, nowIso, quarantineReason],
   ]);
+  if (!updated) return { ok: false, reason: "staging_ack_persist_failed" };
+  return { ok: true };
+}
+
+function recordSimulation(
+  classification: SimulatedDiscoveryIntakeClassification,
+  counters: Pick<DiscoveryStagingDrainResult, "queued" | "duplicate" | "quarantined" | "blocked">,
+  stagingRowId: string,
+  notes: string[],
+): void {
+  notes.push(`${stagingRowId}:${classification.outcome}`);
+  if (classification.outcome === "WOULD_QUEUE") counters.queued++;
+  else if (classification.outcome === "WOULD_DUPLICATE") counters.duplicate++;
+  else if (classification.outcome === "WOULD_QUARANTINE") counters.quarantined++;
+  else counters.blocked++;
 }
 
 export async function drainDiscoveryStagingQueue(
@@ -162,6 +197,7 @@ export async function drainDiscoveryStagingQueue(
       duplicate: 0,
       quarantined: 0,
       rejected: 0,
+      blocked: 0,
       notes: preflight.reasons,
     };
   }
@@ -175,6 +211,7 @@ export async function drainDiscoveryStagingQueue(
       duplicate: 0,
       quarantined: 0,
       rejected: 0,
+      blocked: 0,
       notes: ["RFP_DISCOVERY_STAGING_DRAIN_ENABLED must be true for commit drain"],
     };
   }
@@ -189,6 +226,7 @@ export async function drainDiscoveryStagingQueue(
       duplicate: 0,
       quarantined: 0,
       rejected: 0,
+      blocked: 0,
       notes: ["machine_token_unavailable"],
     };
   }
@@ -200,7 +238,10 @@ export async function drainDiscoveryStagingQueue(
   let duplicate = 0;
   let quarantined = 0;
   let rejected = 0;
+  let blocked = 0;
   const nowIso = new Date().toISOString();
+  const simulationCounters = { queued, duplicate, quarantined, blocked };
+  const allowMemory = envFlag(env, "RFP_WRITER_AUTHORITY_ALLOW_MEMORY");
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i]!;
@@ -208,14 +249,52 @@ export async function drainDiscoveryStagingQueue(
     if (ack && ack !== "PENDING") continue;
 
     const stagingRowId = String(row[1] ?? "");
+    const rowFingerprint = stagingRowFingerprint(row);
+
     if (!stagingRowId) {
       rejected++;
-      await acknowledgeStagingRow(config, token, i + 1, "QUARANTINED", "missing_staging_row_id", nowIso, mode);
+      if (mode === "commit") {
+        const ackResult = await acknowledgeStagingRow(
+          config,
+          token,
+          rows,
+          i + 1,
+          rowFingerprint,
+          "QUARANTINED",
+          "missing_staging_row_id",
+          nowIso,
+        );
+        if (!ackResult.ok) {
+          blocked++;
+          notes.push(`${i + 1}:ack_failed:${ackResult.reason}`);
+        }
+      } else {
+        notes.push(`row-${i + 1}:WOULD_QUARANTINE:missing_staging_row_id`);
+        simulationCounters.quarantined++;
+      }
       continue;
     }
     if (seenStagingIds.has(stagingRowId)) {
       rejected++;
-      await acknowledgeStagingRow(config, token, i + 1, "QUARANTINED", "duplicate_staging_row_id", nowIso, mode);
+      if (mode === "commit") {
+        const ackResult = await acknowledgeStagingRow(
+          config,
+          token,
+          rows,
+          i + 1,
+          rowFingerprint,
+          "QUARANTINED",
+          "duplicate_staging_row_id",
+          nowIso,
+        );
+        if (!ackResult.ok) {
+          blocked++;
+          notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
+        }
+      } else {
+        notes.push(`${stagingRowId}:WOULD_QUARANTINE:duplicate_staging_row_id`);
+        simulationCounters.quarantined++;
+      }
       continue;
     }
     seenStagingIds.add(stagingRowId);
@@ -223,7 +302,25 @@ export async function drainDiscoveryStagingQueue(
     const parsed = parseStagingPayload(row);
     if (!parsed.ok) {
       rejected++;
-      await acknowledgeStagingRow(config, token, i + 1, "QUARANTINED", parsed.reason, nowIso, mode);
+      if (mode === "commit") {
+        const ackResult = await acknowledgeStagingRow(
+          config,
+          token,
+          rows,
+          i + 1,
+          rowFingerprint,
+          "QUARANTINED",
+          parsed.reason,
+          nowIso,
+        );
+        if (!ackResult.ok) {
+          blocked++;
+          notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
+        }
+      } else {
+        notes.push(`${stagingRowId}:WOULD_QUARANTINE:${parsed.reason}`);
+        simulationCounters.quarantined++;
+      }
       continue;
     }
 
@@ -231,6 +328,26 @@ export async function drainDiscoveryStagingQueue(
     const payload = parsed.payload;
     const intakeId = newIntakeId(payload.discoveryRunId, payload.requestId);
     const digest = intakePayloadDigest(payload);
+    const meta = {
+      discoveryRunId: payload.discoveryRunId,
+      requestId: payload.requestId,
+      submittedAt: payload.submittedAt,
+      kind: payload.kind,
+    };
+
+    if (mode === "simulate") {
+      const classification = await classifyDiscoveryIntakeForStagingSimulation(
+        config,
+        env,
+        intakeId,
+        digest,
+        { discoveryRunId: meta.discoveryRunId, requestId: meta.requestId },
+        { allowIsolatedMemoryAuthority: allowMemory },
+      );
+      recordSimulation(classification, simulationCounters, stagingRowId, notes);
+      continue;
+    }
+
     const canonicalPayloadJson = JSON.stringify({
       command: parsed.command,
       digest,
@@ -242,38 +359,113 @@ export async function drainDiscoveryStagingQueue(
       intakeId,
       canonicalPayloadJson,
       digest,
-      {
-        discoveryRunId: payload.discoveryRunId,
-        requestId: payload.requestId,
-        submittedAt: payload.submittedAt,
-        kind: payload.kind,
-      },
-      { allowIsolatedMemoryAuthority: envFlag(env, "RFP_WRITER_AUTHORITY_ALLOW_MEMORY") },
+      meta,
+      { allowIsolatedMemoryAuthority: allowMemory },
     );
 
     if (outcome.status === "queued") {
       queued++;
-      await acknowledgeStagingRow(config, token, i + 1, "ACKED", "", nowIso, mode);
+      const ackResult = await acknowledgeStagingRow(
+        config,
+        token,
+        rows,
+        i + 1,
+        rowFingerprint,
+        "ACKED",
+        "",
+        nowIso,
+      );
+      if (!ackResult.ok) {
+        blocked++;
+        notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
+      }
       continue;
     }
     if (outcome.status === "duplicate") {
       duplicate++;
-      await acknowledgeStagingRow(config, token, i + 1, "DUPLICATE", "", nowIso, mode);
+      const ackResult = await acknowledgeStagingRow(
+        config,
+        token,
+        rows,
+        i + 1,
+        rowFingerprint,
+        "DUPLICATE",
+        "",
+        nowIso,
+      );
+      if (!ackResult.ok) {
+        blocked++;
+        notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
+      }
       continue;
     }
     if (outcome.status === "quarantined" || outcome.status === "uncertain") {
       quarantined++;
-      const reason = "status" in outcome && outcome.status === "uncertain" ? outcome.reason : "quarantined";
-      await acknowledgeStagingRow(config, token, i + 1, "QUARANTINED", reason, nowIso, mode);
+      const reason = outcome.status === "uncertain" ? outcome.reason : "quarantined";
+      const ackResult = await acknowledgeStagingRow(
+        config,
+        token,
+        rows,
+        i + 1,
+        rowFingerprint,
+        "QUARANTINED",
+        reason,
+        nowIso,
+      );
+      if (!ackResult.ok) {
+        blocked++;
+        notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
+      }
+      continue;
+    }
+    if (outcome.status === "blocked" || outcome.status === "unavailable") {
+      blocked++;
+      const rejectReason = outcome.reason || outcome.status;
+      notes.push(`${stagingRowId}:BLOCKED:${rejectReason}`);
+      continue;
+    }
+    if (outcome.status === "conflict") {
+      rejected++;
+      quarantined++;
+      const ackResult = await acknowledgeStagingRow(
+        config,
+        token,
+        rows,
+        i + 1,
+        rowFingerprint,
+        "QUARANTINED",
+        outcome.reason || "conflict",
+        nowIso,
+      );
+      if (!ackResult.ok) {
+        blocked++;
+        notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
+      }
       continue;
     }
     rejected++;
-    let rejectReason = "rejected";
-    if (outcome.status === "blocked" || outcome.status === "unavailable" || outcome.status === "conflict") {
-      rejectReason = outcome.reason || outcome.status;
+    const ackResult = await acknowledgeStagingRow(
+      config,
+      token,
+      rows,
+      i + 1,
+      rowFingerprint,
+      "REJECTED",
+      "rejected",
+      nowIso,
+    );
+    if (!ackResult.ok) {
+      blocked++;
+      notes.push(`${stagingRowId}:ack_failed:${ackResult.reason}`);
     }
-    await acknowledgeStagingRow(config, token, i + 1, "REJECTED", rejectReason, nowIso, mode);
-    notes.push(`${stagingRowId}:${rejectReason}`);
+    notes.push(`${stagingRowId}:rejected`);
+  }
+
+  if (mode === "simulate") {
+    queued = simulationCounters.queued;
+    duplicate = simulationCounters.duplicate;
+    quarantined = simulationCounters.quarantined;
+    blocked = simulationCounters.blocked;
   }
 
   return {
@@ -284,6 +476,7 @@ export async function drainDiscoveryStagingQueue(
     duplicate,
     quarantined,
     rejected,
+    blocked,
     notes,
   };
 }
