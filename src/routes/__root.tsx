@@ -95,7 +95,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "stylesheet", href: "/brand/hph-tokens.css" },
+      { rel: "stylesheet", href: "/brand/hph-shell.css" },
+      { rel: "stylesheet", href: "/brand/rfp-adapter.css" },
+      { rel: "icon", href: "/brand/hph-logo-header.png", type: "image/png" },
     ],
   }),
   shellComponent: RootShell,
@@ -124,7 +127,13 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <main className="min-h-screen w-full bg-slate-950"><Outlet /></main>
+      <div className="hph-rfp">
+        <header className="hph-masthead"><div className="hph-header-inner"><div className="hph-lockup">
+          <img className="hph-logo" src="/brand/hph-logo-header.png" width="180" height="139" alt="Helping People Help" />
+          <div className="hph-brand-label"><strong>HELPING PEOPLE HELP</strong><small>RFP Intelligence Lab</small></div>
+        </div></div></header>
+        <main className="min-h-screen w-full bg-slate-950"><Outlet /></main>
+      </div>
     </QueryClientProvider>
   );
 }

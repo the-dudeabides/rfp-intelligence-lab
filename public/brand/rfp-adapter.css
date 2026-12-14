@@ -1,0 +1,21 @@
+/* Scoped RFP presentation adapter. Shared HPH v1 assets are immutable. */
+.hph-rfp{font-family:var(--hph-body-font);color:var(--hph-ink);background:var(--hph-canvas)}
+.hph-rfp main{background:var(--hph-canvas)}
+.hph-rfp main .bg-slate-950{background:var(--hph-canvas)}
+.hph-rfp main .bg-slate-900,.hph-rfp main [class~="bg-slate-900/70"]{background:var(--hph-surface)}
+.hph-rfp main .bg-slate-800,.hph-rfp main [class~="hover:bg-slate-800"]:hover{background:#e7edf4}
+.hph-rfp main [class~="bg-slate-950/40"],.hph-rfp main [class~="bg-slate-950/50"],.hph-rfp main [class~="bg-slate-950/60"],.hph-rfp main [class~="bg-slate-950/70"]{background:var(--hph-canvas)}
+.hph-rfp main .text-slate-100,.hph-rfp main .text-slate-200{color:var(--hph-heading)}
+.hph-rfp main .text-slate-300{color:var(--hph-ink)}
+.hph-rfp main .text-slate-400,.hph-rfp main .text-slate-500{color:var(--hph-muted)}
+.hph-rfp main .text-teal-200,.hph-rfp main .text-teal-300{color:var(--hph-blue)}
+.hph-rfp main .bg-teal-950{background:var(--hph-gold-soft);color:var(--hph-navy)}
+.hph-rfp main .bg-teal-400{background:var(--hph-blue);color:#fff}
+.hph-rfp main .border-slate-600,.hph-rfp main .border-slate-700,.hph-rfp main .border-slate-800{border-color:var(--hph-line)}
+.hph-rfp main .border-teal-800,.hph-rfp main .border-teal-900{border-color:var(--hph-blue)}
+.hph-rfp main .text-amber-200{color:#795500}
+.hph-rfp main h1,.hph-rfp main h2{font-family:var(--hph-display-font);color:var(--hph-heading)}
+.hph-rfp main .prose-invert{--tw-prose-body:var(--hph-ink);--tw-prose-headings:var(--hph-heading);--tw-prose-links:var(--hph-blue)}
+.hph-rfp main :focus-visible{outline:var(--hph-focus);outline-offset:3px}
+/* Nested email action uses the light palette too; do not change action logic. */
+.hph-rfp main .dark{--background:var(--hph-canvas);--foreground:var(--hph-ink);--border:var(--hph-line);--input:var(--hph-line);--muted:var(--hph-canvas);--muted-foreground:var(--hph-muted);--primary:var(--hph-blue);--primary-foreground:#fff}
