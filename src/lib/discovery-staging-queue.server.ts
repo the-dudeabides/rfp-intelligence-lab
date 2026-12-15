@@ -66,7 +66,7 @@ function stagingRowFingerprint(row: unknown[]): string {
   return JSON.stringify(row);
 }
 
-function parseStagingPayload(
+export function parseStagingPayload(
   row: unknown[],
 ): { ok: true; payload: DiscoveryIntakePayload; command: ParsedIntakeCommand } | { ok: false; reason: string } {
   const schemaVersion = Number(row[0]);

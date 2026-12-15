@@ -1,0 +1,117 @@
+import { z } from "zod";
+import { CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID } from "./acceptance-infrastructure.server";
+import { bookRead, decodeIntake, project, receiptValid, requireProof, same, seal, validateBook, type Book } from "./coordinator-book.server";
+import { acknowledgeStagingRow, parseStagingPayload } from "./discovery-staging-queue.server";
+import { discoveryStagingQueueHeaders } from "./coordination-contract";
+import { newIntakeId } from "./discovery-intake";
+import { queueDiscoveryIntake, runIngestionCoordinator } from "./ingestion-coordinator.server";
+import type { RegistryConfig } from "./registry-config.server";
+import { machineAccessToken, readDiscoveryStagingQueue } from "./sheets-registry.server";
+import { writerAuthorityConfigFromEnv } from "./writer-authority.server";
+import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
+
+const id=z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
+const preview=z.object({mode:z.literal("preview"),requestId:id}).strict();
+const commit=z.object({mode:z.literal("commit"),requestId:id,expires:z.number().int(),proof:z.string().regex(/^v1\.[a-f0-9]{64}$/)}).strict();
+const input=z.union([preview,commit]);
+const manifest=z.object({
+  discoveryRunId:id,expectedSubmissionCount:z.literal(1),manifestRequestIds:z.tuple([id]),
+  submissionComplete:z.literal(true),zeroEligibleDeclared:z.literal(false),
+  submissionCompletedAt:z.string().datetime(),updatedAt:z.string().datetime(),notes:z.string(),
+  verifiedAt:z.string().datetime(),deadlineUtc:z.string().datetime(),deadlineRaw:z.string().min(1),
+  issuerVerified:z.literal(true),amendmentsChecked:z.literal(true),inScope:z.literal(true)
+}).strict();
+
+function source(value:unknown){
+  const url=new URL(String(value));
+  requireProof(url.protocol==="https:"&&!url.username&&!url.password,"source");
+  url.hash="";
+  for(const k of [...url.searchParams.keys()])if(/^(utm_|fbclid$|gclid$)/i.test(k))url.searchParams.delete(k);
+  url.searchParams.sort();
+  return url.href.replace(/\/$/,"");
+}
+const normalized=(v:unknown)=>String(v).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g,"");
+
+export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:number){
+  validateBook(b);
+  requireProof(same(rows[0],discoveryStagingQueueHeaders),"headers");
+  const records=rows.slice(1);
+  for(const i of [1,2,3]){
+    const keys=records.map(r=>r[i]);
+    requireProof(keys.every(k=>id.safeParse(k).success)&&new Set(keys).size===records.length,"stage identity");
+  }
+  const pending=records.filter(r=>r[11]!=="ACKED");
+  requireProof(pending.length===1&&pending[0]![11]==="PENDING","single pending");
+  const row=pending[0]!;
+  requireProof(row[3]===requestId&&row.length===12&&row[10]===row[5],"stage binding");
+  const parsed=parseStagingPayload(row);
+  requireProof(parsed.ok&&parsed.command.kind==="insert"&&JSON.stringify(parsed.payload)===row[7],"insert only");
+  const {payload,command}=parsed;
+  const {opportunity:o,qualification:q,run,evidence}=command.bundle;
+  const m=manifest.parse(JSON.parse(String(row[9])));
+  const submitted=Date.parse(payload.submittedAt),verified=Date.parse(m.verifiedAt),deadline=Date.parse(m.deadlineUtc);
+  requireProof(m.discoveryRunId===row[2]&&m.manifestRequestIds[0]===requestId&&run[0]===row[2]&&
+    m.submissionCompletedAt===row[5]&&m.updatedAt===row[5]&&verified<=submitted&&submitted<=now&&
+    now-verified<=86400000&&deadline>now+300000&&m.deadlineRaw===o[4],"stale or incomplete evidence");
+  requireProof(o[3]==="RFP"&&o[7]==="Research"&&q[2]!=="FAIL"&&q[1]==="LAB-US-01 v0.2"&&
+    row[8]===o[9]&&row[8]===evidence[1]&&run[1]===payload.submittedAt.slice(0,10),"profile or source");
+  const url=source(row[8]);
+  for(const old of b["Opportunities"]!.slice(1)){
+    requireProof(normalized(old[1])!==normalized(o[1])&&normalized(old[0])!==normalized(o[0]),"issuer review");
+    if(typeof old[9]==="string"&&old[9].startsWith("https://"))requireProof(source(old[9])!==url,"source review");
+  }
+  for(const old of b["Evidence"]!.slice(1)){
+    if(typeof old[1]==="string"&&old[1].startsWith("https://"))requireProof(source(old[1])!==url,"evidence review");
+  }
+  const prior=b["Discovery intake"]!.slice(1);
+  const receipts=b["Mutation receipts"]!.slice(1);
+  requireProof(prior.length===receipts.length&&prior.every(r=>r[6]==="COMMITTED"&&r[1]!==row[2]&&r[2]!==requestId&&
+    receipts.some(x=>x[1]===r[2]&&x[3]==="COMMITTED"&&x[2]===decodeIntake(r).digest)),"unresolved intake");
+  requireProof(!b["Discovery run manifest"]!.slice(1).some(r=>r[0]===row[2]),"manifest collision");
+  const projected=project(b,command);
+  requireProof(projected.plan.status==="INSERT"&&projected.data.length===5,"projection");
+  return {row,index:rows.indexOf(row)+1,command,payload,projected};
+}
+
+export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now){
+  const request=input.parse(raw);
+  const {requestId}=request;
+  const auth=writerAuthorityConfigFromEnv(env);
+  requireProof(config.sheet===CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID&&
+    config.discoveryStagingSheet==="1m-oUdUJk_WdWO3G3YzewVD71dirY1VCPZ0nlKe8Gxbg"&&config.origin==="https://rfp-intelligence-lab.vercel.app"&&
+    auth.supabaseUrl.replace(/\/$/,"")==="https://knlbupzwcehswsuaffpj.supabase.co"&&auth.supabaseServiceKey&&
+    config.coordinatorSecret&&config.coordinatorSecret!==config.intakeSecret&&!config.digestDeliveryEnabled,"production binding");
+  const token=await machineAccessToken(config);
+  requireProof(token,"machine access");
+  const read=()=>bookRead(config.sheet,token);
+  const stage=()=>readDiscoveryStagingQueue(config,token);
+  const rows=await stage();
+  const b=await read();
+  const {row,index,command,payload,projected}=selectCandidate(rows,b,requestId,clock());
+  const expires=request.mode==="preview"?clock()+120000:request.expires;
+  const proof=await seal(auth.supabaseServiceKey,config.sheet,"act06e",[requestId,expires,rows,b]);
+  if(request.mode==="preview")return {ok:true,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
+  requireProof(request.proof===proof&&expires>clock()&&expires<=clock()+120000&&config.writeEnabled&&config.writerMode==="intelligence","approval");
+  const pre=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,requireWriteback:true});
+  requireProof(pre.ok&&pre.writerAuthorityProductionReady&&pre.administrativePause===false,"pause");
+  const fresh=async()=>requireProof(same(await stage(),rows)&&clock()<expires,"stage changed");
+  await fresh();
+  const digest=String(row[4]),rawPayload=JSON.stringify({command,digest});
+  const intakeId=newIntakeId(payload.discoveryRunId,requestId);
+  const queued=await queueDiscoveryIntake(config,intakeId,rawPayload,payload,digest,{env});
+  requireProof(queued.status==="queued","reconcile intake");
+  const expected=structuredClone(b);
+  expected["Discovery intake"]!.push([intakeId,payload.discoveryRunId,requestId,payload.submittedAt,"insert",rawPayload,"PENDING","","discovery"]);
+  const result=await runIngestionCoordinator(config,clock,env,{scope:{requestId,digest,expected,fresh}});
+  requireProof(!result.blocked&&result.committed===1&&result.processed===1&&result.writerAuthorityProductionReady,"reconcile coordinator");
+  const after=await read();
+  validateBook(after);
+  const intake=after["Discovery intake"]!.at(-1)!,receipt=after["Mutation receipts"]!.at(-1)!;
+  requireProof(intake[2]===requestId&&intake[6]==="COMMITTED"&&same(intake.slice(0,6),expected["Discovery intake"]!.at(-1)!.slice(0,6))&&
+    await receiptValid(auth.supabaseServiceKey,config.sheet,intake,receipt),"reconcile receipt");
+  projected.next["Discovery intake"]!.push(intake);
+  projected.next["Mutation receipts"]!.push(receipt);
+  requireProof(same(after,projected.next)&&project(after,command).plan.status==="IDENTICAL_NOOP","reconcile projection");
+  requireProof((await acknowledgeStagingRow(config,token,rows,index,JSON.stringify(row),"ACKED","",new Date(clock()).toISOString())).ok,"reconcile ack");
+  return {ok:true,mode:"commit",requestId,committed:1,fence:result.leaseFence};
+}
