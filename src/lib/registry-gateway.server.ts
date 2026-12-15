@@ -185,7 +185,8 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(data.valueRanges?.length!==6)return json({error:"Registry schema unavailable"},502);
       const snapshot={opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[]};
       const issues=registryIntegrity(snapshot);
-      return json({retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&writerMode==="manual"&&issues.length===0});
+      const viewerName=s.email.split("@")[0].split("+")[0].replace(/[._-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+      return json({viewerName,retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&writerMode==="manual"&&issues.length===0});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}
