@@ -6,20 +6,24 @@
  *   RFP_APPLICATION_ORIGIN — branch preview alias (https://…vercel.app)
  *   RFP_DISCOVERY_INTAKE_SECRET, RFP_COORDINATOR_SECRET
  *   RFP_WRITER_AUTHORITY_DATABASE_URL — acceptance pooler
- *   RFP_REGISTRY_REFRESH_TOKEN — machine Sheets access (optional for sheet readback)
+ *   Machine Sheets access is tested through the preview; independent workbook readback is required separately.
  *
  * Optional:
- *   VERCEL_OIDC_TOKEN or authorized `vercel curl` (bypasses deployment protection)
+ *   VERCEL_OIDC_TOKEN, VERCEL_PROTECTION_BYPASS, or authorized `vercel curl`
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import pg from "pg";
 
 const ORIGIN = (process.env.RFP_APPLICATION_ORIGIN || "").replace(/\/$/, "");
 const INTAKE = process.env.RFP_DISCOVERY_INTAKE_SECRET || "";
 const COORD = process.env.RFP_COORDINATOR_SECRET || "";
 const DB_URL = process.env.RFP_WRITER_AUTHORITY_DATABASE_URL || "";
+const EXPECTED_ORIGIN = "https://rfp-intelligence-lab-git-feat-rfp-activa-66c3e4-joshhirsch-7930.vercel.app";
+const EXPECTED_STAGE_ID = "1oJL_Jeq5VeqGzTWJtXJdBxzwo-xPg-17epJlfw1s_k0";
+const FIXTURE = "ACT-02D-SIM-001";
 const RUN_TAG = `ACT-02C02E-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 
 const AUTH_TABLES = [
@@ -30,8 +34,7 @@ const AUTH_TABLES = [
 ];
 
 function fail(msg) {
-  console.error(`[${RUN_TAG}] FAIL: ${msg}`);
-  process.exit(1);
+  throw new Error(`[${RUN_TAG}] FAIL: ${msg}`);
 }
 
 function redactBody(text) {
@@ -54,8 +57,16 @@ async function authorityFingerprints(client) {
 function vercelCurl(path, { method = "GET", bearer, body } = {}) {
   if (!ORIGIN) fail("RFP_APPLICATION_ORIGIN unset");
   const deployment = ORIGIN.replace(/^https:\/\//, "");
-  const curlCmd = process.platform === "win32" ? "npx.cmd" : "npx";
-  const curlArgs = ["vercel", "curl", path, "--deployment", deployment, "--yes"];
+  let curlCmd = "npx";
+  let curlArgs = ["vercel", "curl", path, "--deployment", deployment, "--scope", "joshhirsch-7930", "--yes"];
+  if (process.platform === "win32") {
+    // Invoke the JS CLI rather than a .cmd shim (execFileSync cannot run it directly).
+    const shims = execFileSync("where.exe", ["vercel.cmd"], { encoding: "utf8" }).trim().split(/\r?\n/);
+    const entry = shims.map(p => join(dirname(p), "node_modules", "vercel", "dist", "index.js")).find(existsSync);
+    if (!entry) fail("Vercel CLI JS entry not found; install the CLI globally or use an authorized preview bypass");
+    curlCmd = process.execPath;
+    curlArgs = [entry, ...curlArgs.slice(1)];
+  }
   if (process.env.VERCEL_PROTECTION_BYPASS) {
     curlArgs.push("--protection-bypass", process.env.VERCEL_PROTECTION_BYPASS);
   }
@@ -71,7 +82,7 @@ function vercelCurl(path, { method = "GET", bearer, body } = {}) {
   if (process.env.VERCEL_TOKEN) env.VERCEL_TOKEN = process.env.VERCEL_TOKEN;
 
   try {
-    const raw = execFileSync(curlCmd, curlArgs, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
+    const raw = execFileSync(curlCmd, curlArgs, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"], timeout: 45000 });
     const m = raw.match(/HTTP_CODE:(\d+)\s*$/);
     const status = m ? Number(m[1]) : 0;
     const bodyOut = raw.replace(/\nHTTP_CODE:\d+\s*$/, "").trim();
@@ -95,21 +106,24 @@ async function fetchHttp(path, { method = "GET", bearer, body } = {}) {
   const url = `${ORIGIN}${path}`;
   const headers = { Accept: "application/json" };
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  if (process.env.VERCEL_PROTECTION_BYPASS) headers["x-vercel-protection-bypass"] = process.env.VERCEL_PROTECTION_BYPASS;
+  else if (process.env.VERCEL_OIDC_TOKEN) headers["x-vercel-trusted-oidc-idp-token"] = process.env.VERCEL_OIDC_TOKEN;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, redirect: "manual", signal: AbortSignal.timeout(30000) });
   const text = await res.text();
   return { status: res.status, body: text, contentType: res.headers.get("content-type") || "" };
 }
 
 async function httpRequest(path, opts) {
-  const viaVercel = vercelCurl(path, opts);
-  if (!viaVercel.protectionBlocked) return viaVercel;
-  return fetchHttp(path, opts);
+  if (process.env.VERCEL_PROTECTION_BYPASS || process.env.VERCEL_OIDC_TOKEN) return fetchHttp(path, opts);
+  return vercelCurl(path, opts);
 }
 
 async function setAdministrativePause(client, paused, nowMs) {
   const placeholders = "$1, $2";
   await client.query(`select public.rfp_set_administrative_pause(${placeholders})`, [paused, nowMs]);
+  const state = await client.query("select administrative_pause from rfp_authority.writer_state where id = 1");
+  if (state.rows[0]?.administrative_pause !== paused) fail("administrative pause transition not confirmed");
 }
 
 async function main() {
@@ -123,7 +137,10 @@ async function main() {
     regression: {},
   };
 
-  if (!DB_URL.includes("pcccjzfiidkulktblqmr")) fail("RFP_WRITER_AUTHORITY_DATABASE_URL must target acceptance project ref");
+  if (ORIGIN !== EXPECTED_ORIGIN) fail("preview origin must match the isolated branch alias");
+  const db = new URL(DB_URL);
+  if (db.protocol !== "postgresql:" || db.pathname !== "/postgres" || db.port !== "5432" || !((db.username === "postgres.pcccjzfiidkulktblqmr" && db.hostname.endsWith(".pooler.supabase.com")) || (db.username === "postgres" && db.hostname === "db.pcccjzfiidkulktblqmr.supabase.co"))) fail("database must be the isolated acceptance project");
+  if (!INTAKE || !COORD || INTAKE === COORD) fail("distinct intake and coordinator bearer credentials required before connecting");
 
   const pool = new pg.Pool({ connectionString: DB_URL, max: 2 });
   const client = await pool.connect();
@@ -168,15 +185,33 @@ async function main() {
       preflight: { status: posPref.status, snippet: redactBody(String(posPref.body)).slice(0, 400) },
     };
 
-    if (negDiag.status !== 401 && !String(negDiag.body).includes("Unauthorized")) {
-      fail(`negative runtime-auth expected 401, got ${negDiag.status}`);
+    function assertJson(res, status, label) {
+      if (res.status !== status) fail(`${label}: HTTP ${res.status}, expected ${status}`);
+      try { return JSON.parse(res.body); } catch { fail(`${label}: expected application JSON`); }
+    }
+    for (const [label, res] of [["negative runtime", negDiag], ["negative preflight", negPref]]) {
+      if (assertJson(res, 401, label).error !== "Unauthorized") fail(`${label}: expected application Unauthorized`);
+    }
+    const diag = assertJson(posDiag, 200, "positive runtime");
+    const safety = diag.safety || {};
+    if (diag.ok !== true || diag.authorizedWith !== "intake" || safety.configuredAuthorityMode !== "supabase" || safety.canonicalWritebackEnabled !== false || safety.digestDeliveryEnabled !== false || safety.administrativePause !== true || safety.supabaseRpcProbe !== "success" || safety.googleMachineTokenExchange !== "success" || safety.registryReadConnectivity !== "success") fail("positive runtime diagnostic did not prove safe machine connectivity");
+    const preflight = assertJson(posPref, 200, "positive preflight");
+    if (preflight.ok !== true || preflight.readOnly !== true || preflight.isolatedFromCanonical !== true || preflight.headerValid !== true || preflight.stagingWorkbookId !== EXPECTED_STAGE_ID || preflight.pendingRowCount !== 1) fail("staging preflight did not prove one isolated pending fixture");
+    if (priv.rows[0]?.total !== 20 || priv.rows[0]?.service_role_exec !== 20 || priv.rows[0]?.anon_exec !== 0 || priv.rows[0]?.auth_exec !== 0 || rls.rows.filter(r => r.rls_enabled).length !== 4) fail("ACT-02E privilege/RLS assertions failed");
+    function assertDrain(res, label, expected) {
+      const data = assertJson(res, 200, label);
+      if (!data.ok || data.mode !== "simulate" || data.processed !== 1 || !data.notes?.includes(`${FIXTURE}:${expected}`) || data.rejected !== 0 || data.quarantined !== 0 || data.duplicate !== 0 || data.queued !== (expected === "WOULD_QUEUE" ? 1 : 0) || data.blocked !== (expected === "BLOCKED" ? 1 : 0)) fail(`${label}: incorrect fixture classification or counters`);
     }
 
+    const intakeDrain = await httpRequest("/api/discovery/staging/drain", { method: "POST", bearer: INTAKE, body: { mode: "simulate" } });
+    if (assertJson(intakeDrain, 401, "intake-only drain rejection").error !== "Unauthorized") fail("intake bearer must not grant coordinator drain");
+    evidence.act02c.intakeOnlyDrainRejected = true;
     const beforeDrain = await authorityFingerprints(client);
 
     // ACT-02D phase 1 — under administrative pause (must be true)
-    const pauseRow = await client.query(`select administrative_pause from rfp_authority.writer_state where id = 1`);
-    if (!pauseRow.rows[0]?.administrative_pause) fail("administrative_pause must be true before simulate-under-pause");
+    const pauseRow = await client.query(`select administrative_pause, mode, owner, inflight_request_id, uncertain_request_id from rfp_authority.writer_state where id = 1`);
+    const writer = pauseRow.rows[0];
+    if (!writer?.administrative_pause || writer.mode !== "paused" || writer.owner || writer.inflight_request_id || writer.uncertain_request_id) fail("acceptance writer must be paused, idle and certain before simulation");
 
     for (let i = 0; i < 2; i++) {
       const drain = await httpRequest("/api/discovery/staging/drain", {
@@ -184,6 +219,7 @@ async function main() {
         bearer: COORD,
         body: { mode: "simulate" },
       });
+      assertDrain(drain, `paused simulate ${i + 1}`, "BLOCKED");
       evidence.act02d[`simulatePausedDrain${i + 1}`] = {
         status: drain.status,
         snippet: redactBody(String(drain.body)).slice(0, 500),
@@ -200,8 +236,10 @@ async function main() {
 
     // ACT-02D phase 2 — operational classification window
     const now = Date.now();
-    await setAdministrativePause(client, false, now);
     try {
+      await setAdministrativePause(client, false, now);
+      const beforeOperational = await authorityFingerprints(client);
+      evidence.act02d.beforeOperationalDrainFingerprints = beforeOperational;
       for (let i = 0; i < 2; i++) {
         const drain = await httpRequest("/api/discovery/staging/drain", {
           method: "POST",
@@ -212,25 +250,25 @@ async function main() {
           status: drain.status,
           snippet: redactBody(String(drain.body)).slice(0, 500),
         };
-        if (!String(drain.body).includes("WOULD_QUEUE") && !String(drain.body).includes("WOULD_DUPLICATE")) {
-          fail(`operational simulate drain ${i + 1} missing WOULD_QUEUE classification`);
-        }
+        assertDrain(drain, `operational simulate ${i + 1}`, "WOULD_QUEUE");
       }
       const afterOp = await authorityFingerprints(client);
       evidence.act02d.afterOperationalDrainFingerprints = afterOp;
       for (const t of AUTH_TABLES) {
-        if (beforeDrain[t].md5 !== afterOp[t].md5 || beforeDrain[t].count !== afterOp[t].count) {
+        if (beforeOperational[t].md5 !== afterOp[t].md5 || beforeOperational[t].count !== afterOp[t].count) {
           fail(`authority mutation during operational simulate on ${t}`);
         }
       }
     } finally {
-      await setAdministrativePause(client, true, Date.now() + 5000);
+      await setAdministrativePause(client, true, Date.now());
       const restored = await client.query(`select administrative_pause from rfp_authority.writer_state where id = 1`);
       evidence.act02d.pauseRestored = Boolean(restored.rows[0]?.administrative_pause);
     }
 
     evidence.act02e.finalFingerprints = await authorityFingerprints(client);
-    evidence.status = "PASS";
+    if (!evidence.act02d.pauseRestored) fail("administrative pause restoration not verified");
+    // Separate independent before/after workbook readback is required for full ACT-02D PASS.
+    evidence.status = "HTTP_DB_PASS_PENDING_INDEPENDENT_SHEETS_READBACK";
     const outPath = process.argv[2] || "docs/rfp-activation/act-02c-02e-evidence.json";
     writeFileSync(outPath, JSON.stringify(evidence, null, 2));
     console.log(`__ACT02C02E_JSON__${JSON.stringify({ runTag: RUN_TAG, status: evidence.status, outPath })}__END__`);
