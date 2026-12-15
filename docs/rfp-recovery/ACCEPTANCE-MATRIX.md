@@ -5,16 +5,16 @@ Environment legend:
 - **LOCAL** — vitest / pure simulation (no production data)
 - **HOSTED** — existing production hosted UAT/release gates (not interchangeable with isolated acceptance)
 - **ISOLATED** — acceptance Supabase `pcccjzfiidkulktblqmr` and guarded noncanonical Vercel preview
-- **SCHEDULED** — ChatGPT `6b19b0b4…` automation + hosted coordinator cron
+- **SCHEDULED** — production automation + hosted coordinator cron, or explicitly isolated one-time scheduled producer test (stated per row)
 
 ## Mutually exclusive summary (no double counting)
 
 | Bucket | Pass | Partial | Not run | Fail | Total rows |
 |--------|------|---------|---------|------|------------|
-| LOCAL | 49 | 1 | 0 | 0 | 50 |
+| LOCAL | 50 | 1 | 0 | 0 | 51 |
 | HOSTED | 0 | 0 | 5 | 0 | 5 |
-| ISOLATED | 6 | 1 | 1 | 0 | 8 |
-| SCHEDULED | 0 | 0 | 2 | 0 | 2 |
+| ISOLATED | 8 | 1 | 2 | 0 | 11 |
+| SCHEDULED | 1 | 0 | 2 | 0 | 3 |
 
 Notes:
 
@@ -82,7 +82,7 @@ Notes:
 | ACT-01A-04 | Acceptance mode canonical registry guard | LOCAL | PASS | `acceptance-infrastructure.server.ts` |
 | ACT-01A-05 | UTF-8 digest MIME encoding | LOCAL | PASS | `activation-01a.acceptance.test.ts` |
 | ACT-01A-06 | Gmail synthetic test path authorization gate | LOCAL | PASS | `deliver-test/gmail` route |
-| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | Infrastructure + runtime/simulation verified; actual HTTP intake/replay and receipt/plan integration not certified by ACT-02C/D |
+| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | ACT-03B verifies actual HTTP intake/replay and absent receipt; actual coordinator processing and terminal receipt not certified |
 | ACT-01A-08 | Scheduled runner HTTP intake (ChatGPT secret vault) | SCHEDULED | NOT RUN | Intake diagnostic + POST acceptance |
 | ACT-02B-01 | Independent-connection Postgres concurrency certification | ISOLATED | PASS | Recertified 6/6: `ACT-02B-2026-12-15T03-44-51-589Z`, PIDs 46811/46812; 3 new tagged claims independently read back |
 | ACT-02C-01 | Preview negative runtime auth (no bearer) | ISOLATED | PASS | Operator runner `ACT-02C02E-2026-12-15T03-59-35-583Z` HTTP/DB PASS; also intake-only drain rejected |
@@ -90,4 +90,11 @@ Notes:
 | ACT-02D-01 | Staging simulate drain read-only (pause + operational) | ISOLATED | PASS | Same run: paused BLOCKED x2; operational WOULD_QUEUE x2; independent unchanged Sheets readback |
 | ACT-02D-02 | Zero authority mutation during simulate interval | ISOLATED | PASS | Runner per-phase fingerprints; post-run 3 claims, 0 digest attempts; only intentional pause-clear/restore audit rows |
 | ACT-02E-01 | Acceptance RPC privilege hardening reconciliation | ISOLATED | PASS | Existing migration reconciled; 20/20 service_role, 0 anon/auth, 4/4 RLS |
-| ACT-02E-02 | Fresh disposable migration-chain replay | ISOLATED | NOT RUN | Fresh disposable DB required; do not reset acceptance or apply production migrations |
+| ACT-02E-02 / ACT-03A | Fresh disposable migration-chain replay | LOCAL | PASS | Ephemeral PostgreSQL 17 GitHub CI run 49461943109, all 10 migrations; no hosted DB reset |
+| ACT-03B | Hosted intake, identical replay, conflicting payload, absent mutation receipt | ISOLATED | PASS | ACT-03-2026-12-15T04-21-03-084Z and independently matched one DB claim / one Sheets row |
+| ACT-03C | Hosted simulated digest delivery and replay suppression | ISOLATED | PASS | Same run; exactly one SENT attempt with sim-provider ID; no real email |
+| ACT-03D | Actual isolated scheduled Sheets producer | SCHEDULED | PASS | ACT-03-SCHED-001, exact 14 cells, one row, PENDING; not direct HTTP or production scheduled end-to-end |
+| ACT-03E-01 | Actual guarded staging consumer and acknowledgement | ISOLATED | NOT RUN | Isolated coordinator commit path required |
+| ACT-03E-02 | Terminal coordinator mutation receipt | ISOLATED | NOT RUN | Isolated committed mutation and terminal readback required; production writeback remains off |
+
+ACT-03 evidence: [ACT-03-HOSTED-EVIDENCE.md](../rfp-activation/ACT-03-HOSTED-EVIDENCE.md). Production release remains NO-GO.
