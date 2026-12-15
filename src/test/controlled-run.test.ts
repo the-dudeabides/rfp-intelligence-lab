@@ -319,3 +319,16 @@ it.each(["old","source","expired","many","manifest","digest","unverified","issue
   row[9]=JSON.stringify(m);
   expect(()=>selectCandidate(rows,b,requestId,Date.now())).toThrow();
 });
+
+it("accepts the reviewed recovery shape with historical staging and stops at evidence expiry",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const record=JSON.parse(readFileSync("docs/rfp-activation/ACT-06E-REVIEW.json","utf8")).staged;
+  const {payload:p,manifest:m,requestId}=record;
+  const row=[1,"ACT06E-SHASTA-001",p.discoveryRunId,requestId,JSON.stringify([p.discoveryRunId,requestId,p.kind,p.bundle]),p.submittedAt,p.kind,JSON.stringify(p),p.bundle.opportunity[9],JSON.stringify(m),p.submittedAt,"PENDING"];
+  const rows=[[...discoveryStagingQueueHeaders],[1,"old-stage","RFP-RUN-OLD","req-historical","","","","","","","","ACKED","past"],row];
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
+  expect(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("")).toBe(record.rowSha256);
+  const stamp=Date.parse(p.submittedAt);
+  expect(selectCandidate(rows,empty,requestId,stamp).projected.plan.status).toBe("INSERT");
+  expect(()=>selectCandidate(rows,empty,requestId,stamp+86400001)).toThrow(/stale/);
+});
