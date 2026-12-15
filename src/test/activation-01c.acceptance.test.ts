@@ -325,6 +325,33 @@ describe("RFP-ACTIVATION-01C exclusive execution and staging", () => {
     expect(replayBody.syntheticGmail?.replayed).toBe(true);
   });
 
+  it("ACT-03 simulation-only digest rejects live Gmail and non-acceptance mode before transport", async () => {
+    const fetchSpy = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetchSpy);
+    const env = {
+      ...memoryAuthorityEnv,
+      RFP_ACCEPTANCE_MODE: "true",
+      RFP_ENABLE_WRITEBACK: "false",
+      RFP_DIGEST_DELIVERY_ENABLED: "false",
+      RFP_DIGEST_TEST_GMAIL_AUTHORIZED: "true",
+      RFP_DIGEST_TEST_RECIPIENT: "josh@example.com",
+      RFP_DIGEST_FROM_EMAIL: "sender@example.com",
+      GOOGLE_SPREADSHEET_ID: "acceptance-fixture",
+    };
+    for (const overrides of [
+      { RFP_DIGEST_TEST_GMAIL_LIVE: "true" },
+      { RFP_ACCEPTANCE_MODE: "false" },
+      { GOOGLE_SPREADSHEET_ID: "1lhN6x-FkpL-bm21L114rnNSsxLSy3NtB5j7H7GVm1bM" },
+    ]) {
+      const res = await recoveryGateway(new Request(`${origin}/api/digest/deliver-test/gmail`, {
+        method: "POST", headers: { ...auth(coordinatorSecret), "content-type": "application/json" },
+        body: JSON.stringify({ simulationOnly: true, certificationRunId: "CERT-SIM-03", idempotencyKey: "idem-sim-03" }),
+      }), { ...env, ...overrides });
+      expect(res?.status).toBe(403);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("ACT-01C-07 simulated vs live Gmail certification identity remains distinguishable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const simulated = await runSyntheticDigestDeliveryGmailTest(baseConfig, () => Date.now(), {
