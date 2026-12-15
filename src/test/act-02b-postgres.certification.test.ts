@@ -5,7 +5,7 @@
 // @ts-nocheck — RPC payloads are dynamic JSON from Postgres functions.
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { rpcJson, serverNowMs, writerAuthorityDatabaseUrl } from "./writer-authority-postgres.harness";
+import { rpcJson, serverNowMs, acceptanceWriterAuthorityDatabaseUrl } from "./writer-authority-postgres.harness";
 
 const EXPECTED_PROJECT_REF = "pcccjzfiidkulktblqmr";
 const RUN_TAG = `ACT-02B-${new Date().toISOString().replace(/[:.]/g, "-")}`;
@@ -46,7 +46,8 @@ export type Act02bEvent = {
   payload?: Record<string, unknown>;
 };
 
-const dbUrl = writerAuthorityDatabaseUrl();
+const dbUrl = process.env.npm_lifecycle_event === "test:act-02b:postgres" || process.env.RFP_ACT_02B_CERTIFY === "true"
+  ? acceptanceWriterAuthorityDatabaseUrl() : null;
 const describeAct02b = dbUrl ? describe : describe.skip;
 
 function hostProjectRef(url: string): string {
