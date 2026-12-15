@@ -79,7 +79,7 @@ jobs:
             if(requestId.startsWith("mail-")){
               assert(r.mail===true&&r.readOnly===(mode==="preview"));
               assert((mode==="preview"?["ready","empty"]:["sent","duplicate","empty"]).includes(r.outcome));
-              if(mode==="daily"&&/^mail-digest-\d{8}$/.test(requestId)){
+              if(mode==="daily"&&/^mail-(?:digest|personal)-\d{8}$/.test(requestId)){
                 const {appendFileSync}=await import("node:fs");
                 appendFileSync(process.env.GITHUB_OUTPUT,"closed=true\n");
               }

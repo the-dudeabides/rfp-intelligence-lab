@@ -515,6 +515,12 @@ it("previews a complete signed daily insert, rejects tampering and keeps sends g
  expect((await t.send({...t.job,mode:"daily"},relay,flags)).data).toMatchObject({committed:1});
  const before=JSON.stringify([t.rows,t.b]);
  expect((await t.send(preview,relay,flags)).data).toMatchObject({readOnly:true,outcome:"ready"});
+ const personal={...closeout("personal",[t.requestId]),mode:"preview" as const};
+ const single={...flags,RFP_DIGEST_RECIPIENT_EMAILS:group[0]};
+ expect((await t.send(personal,relay,single)).data).toMatchObject({readOnly:true,outcome:"ready"});
+ expect((await t.send(personal,relay,flags)).status).toBe(409);
+ expect((await t.send(preview,relay,single)).status).toBe(409);
+ expect((await t.send({...personal,mode:"daily"},relay,single)).status).toBe(409);
  expect((await t.send(zero,relay,flags)).status).toBe(409);
  expect((await t.send(preview,{},flags)).status).toBe(423);
  expect((await t.send({...preview,mode:"daily"},relay,flags)).status).toBe(409);
@@ -525,7 +531,12 @@ it("previews a complete signed daily insert, rejects tampering and keeps sends g
 it("suppresses healthy zero and separates alerts from intake",async()=>{
  const t=await runner();
  t.rows.splice(1);
- const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0]};
+ const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0],RFP_DIGEST_RECIPIENT_EMAILS:group.join(",")};
+ const single={...flags,RFP_DIGEST_RECIPIENT_EMAILS:group[0],RFP_PERSONAL_DIGEST_ENABLED:"true"};
+ const personal={...closeout("personal",[]),mode:"daily" as const};
+ expect((await t.send(personal,relay,single)).data).toMatchObject({outcome:"empty"});
+ expect((await t.send(personal,relay,{...single,RFP_DAILY_DIGEST_ENABLED:"true"})).status).toBe(409);
+ expect((await t.send({...closeout("digest",[]),mode:"daily"},relay,{...flags,RFP_DAILY_DIGEST_ENABLED:"true",RFP_PERSONAL_DIGEST_ENABLED:"true"})).status).toBe(409);
  expect((await t.send({...closeout("digest",[]),mode:"preview"},relay,flags)).data).toMatchObject({outcome:"empty"});
  expect((await t.send({...closeout("blocked",[]),mode:"preview"},relay,flags)).data).toMatchObject({outcome:"ready"});
  expect((await t.send({...closeout("blocked",[]),mode:"daily"},relay,{...flags,RFP_DAILY_DIGEST_ENABLED:"true"})).status).toBe(409);
