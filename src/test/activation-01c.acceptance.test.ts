@@ -352,6 +352,35 @@ describe("RFP-ACTIVATION-01C exclusive execution and staging", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("ACT-03 simulation-only delivery and replay work with no live sender address", async () => {
+    const fetchSpy = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetchSpy);
+    const env = {
+      ...memoryAuthorityEnv,
+      RFP_ACCEPTANCE_MODE: "true",
+      RFP_ENABLE_WRITEBACK: "false",
+      RFP_DIGEST_DELIVERY_ENABLED: "false",
+      RFP_DIGEST_TEST_GMAIL_AUTHORIZED: "true",
+      RFP_DIGEST_TEST_GMAIL_LIVE: "false",
+      RFP_DIGEST_TEST_RECIPIENT: "josh@example.com",
+      RFP_DIGEST_FROM_EMAIL: "",
+      GOOGLE_SPREADSHEET_ID: "acceptance-fixture",
+    };
+    const invoke = () => recoveryGateway(new Request(`${origin}/api/digest/deliver-test/gmail`, {
+      method: "POST", headers: { ...auth(coordinatorSecret), "content-type": "application/json" },
+      body: JSON.stringify({ simulationOnly: true, certificationRunId: "CERT-SIM-NO-SENDER", idempotencyKey: "idem-sim-no-sender" }),
+    }), env);
+    const first = await invoke();
+    expect(first?.status).toBe(200);
+    expect(await first?.json()).toMatchObject({ ok: true, transport: "simulated", attempted: 1, sent: 1,
+      syntheticGmail: { providerMessageId: "sim-idem-sim-no-sender" } });
+    const replay = await invoke();
+    expect(replay?.status).toBe(200);
+    expect(await replay?.json()).toMatchObject({ ok: true, transport: "simulated", attempted: 0, sent: 1,
+      syntheticGmail: { replayed: true } });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("ACT-01C-07 simulated vs live Gmail certification identity remains distinguishable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const simulated = await runSyntheticDigestDeliveryGmailTest(baseConfig, () => Date.now(), {
