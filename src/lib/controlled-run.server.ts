@@ -1,3 +1,4 @@
+import {deadlineInstant} from "./deadline";
 import { z } from "zod";
 import { CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID } from "./acceptance-infrastructure.server";
 import { bookRead, decodeIntake, project, receiptValid, requireProof, same, seal, validateBook, type Book } from "./coordinator-book.server";
@@ -56,6 +57,8 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
   requireProof(o[3]==="RFP"&&o[7]==="Research"&&q[2]!=="FAIL"&&q[1]==="LAB-US-01 v0.2"&&
     row[8]===o[9]&&row[8]===evidence[1]&&run[1]===payload.submittedAt.slice(0,10),"profile or source");
   requireProof(o[5]!=="" || /unverified|not stated|unknown|not published|not specified|no (fixed )?ceiling/i.test(String(o[6])),"budget uncertainty");
+  const exact=deadlineInstant(m.deadlineRaw);
+  requireProof(exact===deadline,"unresolved or mismatched cutoff");
   const url=source(row[8]);
   requireProof(new URL(url).hostname.includes(".") && !/\.(invalid|localhost|test|example)$/i.test(new URL(url).hostname),"non-public source");
   for(const old of b["Opportunities"]!.slice(1)){
@@ -125,3 +128,4 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   requireProof((await acknowledgeStagingRow(config,token,rows,index,JSON.stringify(row),"ACKED","",new Date(clock()).toISOString())).ok,"reconcile ack");
   return {ok:true,mode:"commit",requestId,committed:1,fence:result.leaseFence};
 }
+

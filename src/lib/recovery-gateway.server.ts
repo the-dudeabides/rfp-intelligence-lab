@@ -1,3 +1,4 @@
+import {dispatchWorker} from "./dispatch-worker.server";
 import { controlledRun } from "./controlled-run.server";
 import { certifyFixture } from "./ingestion-coordinator.server";
 import { checkpoints, isolated, type Cert } from "./act05-fixture.server";
@@ -58,6 +59,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
   const path = url.pathname;
   const routes = [
     "/api/discovery/intake",
+    "/api/coordinator/dispatch",
     "/api/coordinator/controlled-run",
     "/api/coordinator/run",
     "/api/coordinator/acceptance-certify",
@@ -81,6 +83,12 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
 
   const acceptanceBlocked = acceptanceIsolationViolation(env, config);
   const controlled=envFlag(env,"RFP_CONTROLLED_INGESTION_ENABLED");
+  if(path==="/api/coordinator/dispatch"){
+    if(acceptanceBlocked)return jsonResponse({error:"Isolation required"},403);
+    return dispatchWorker(req,env,config);
+  }
+  if(envFlag(env,"RFP_RECURRING_INGESTION_ENABLED")&&req.method==="POST")
+    return jsonResponse({error:"Dispatch only"},423);
   if(path==="/api/coordinator/controlled-run"){
     const auth=guardMachineBearer(req,config.coordinatorSecret,"RFP_COORDINATOR_SECRET");
     if(!auth.ok)return auth.response;
@@ -444,3 +452,4 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     return jsonResponse({ error: "Recovery gateway unavailable" }, 502);
   }
 }
+

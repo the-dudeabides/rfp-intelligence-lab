@@ -1,0 +1,65 @@
+name: RFP controlled worker
+on:
+  repository_dispatch:
+    types: [rfp-reviewed-v1]
+  workflow_dispatch:
+    inputs:
+      requestId:
+        description: Stable request ID
+        required: true
+        type: string
+      rowHash:
+        description: Independently calculated pending row SHA-256
+        required: true
+        type: string
+      mode:
+        description: Operation
+        type: choice
+        options: [preview, commit]
+        default: preview
+permissions: {}
+concurrency:
+  group: rfp-controlled-single-writer
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository == 'the-dudeabides/rfp-intelligence-lab' && github.ref == 'refs/heads/main' && github.actor_id == '121118587' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify and submit exactly one approved request
+        shell: bash
+        env:
+          REQUEST_ID: ${{ inputs.requestId || github.event.client_payload.requestId }}
+          ROW_HASH: ${{ inputs.rowHash || github.event.client_payload.rowHash }}
+          OPERATION: ${{ inputs.mode || github.event.client_payload.mode || 'preview' }}
+        run: |
+          node --input-type=module <<'NODE'
+          const {REQUEST_ID:requestId,ROW_HASH:rowHash,OPERATION:mode}=process.env;
+          const origin="https://rfp-intelligence-lab.vercel.app";
+          const assert=value=>{if(!value)throw Error("Blocked")};
+          try{
+            assert(/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)&&/^[a-f0-9]{64}$/.test(rowHash)&&["preview","commit"].includes(mode));
+            const oauth=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            oauth.searchParams.set("audience",origin+"/act06f/"+mode+"/"+requestId+"/"+rowHash);
+            const response=await fetch(oauth,{redirect:"error",signal:AbortSignal.timeout(10000),
+              headers:{Authorization:"Bearer "+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+            assert(response.ok);
+            const {value}=await response.json();
+            assert(typeof value==="string"&&value.length>100);
+            const result=await fetch(origin+"/api/coordinator/dispatch",{method:"POST",redirect:"error",
+              headers:{"Content-Type":"application/json",Authorization:"Bearer "+value},
+              body:JSON.stringify({requestId,rowHash,mode}),signal:AbortSignal.timeout(95000)});
+            assert(result.ok);
+            const r=await result.json();
+            assert(r.ok===true&&r.requestId===requestId&&r.mode===mode);
+            assert(mode==="preview"?r.readOnly===true:r.receipt===true&&r.committed===1&&Number.isSafeInteger(r.fence)&&r.fence>0);
+            console.log(JSON.stringify({requestId,mode,confirmed:true}));
+          }catch{
+            console.error("Worker stopped. Check staging, authority and receipt before another dispatch.");
+            process.exitCode=1;
+          }
+          NODE
+
