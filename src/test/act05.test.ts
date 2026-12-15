@@ -276,3 +276,64 @@ it.each(["moved","failed","lost"])("rejects %s staging acknowledgement",async fa
   vi.stubGlobal("fetch",async(_:unknown,init:RequestInit)=>init.method==="PUT"?new Response("",{status:fault==="failed"?503:200}):Response.json({values:[discoveryStagingQueueHeaders,fault==="moved"?["other"]:r]}));
   expect((await acknowledgeStagingRow(config,"mock",[],2,JSON.stringify(r),"ACKED","","now")).ok).toBe(false);
 });
+
+import {certifyFixture} from "../lib/ingestion-coordinator.server";
+import {ACT04_ORIGIN,ACT04_REGISTRY,ACT04_STAGING} from "../lib/act04-acceptance-coordinator.server";
+
+it("runs both fixture checkpoints through the shared coordinator against simulated providers",async()=>{
+  const b:Book={"Opportunities":[["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"]],"Qualification":[["ID","Profile","Gate status","Lower","Upper","Coverage %","Tier","Notes"]],"Search runs":[["Run ID","Date","Profile","Count","Notes"],["RFP-RUN-ACT-03-SCHED-001","2026-12-14","ACT-03 scheduler synthetic",0,"Acceptance-only synthetic fixture"]],"Sources":[["Source ID","Category","Coverage"]],"Activity":[["ID","Version","Event","Run"]],"Evidence":[["ID","URL","Evidence origin","Verification status"]],"Profiles":[["Profile","Delivery","Geography","Budget floor","Status"]],"Dashboard":[["Acceptance fixture only"]],"Discovery intake":[["Intake ID","Discovery run ID","Request ID","Submitted at","Kind","Payload JSON","Status","Outcome","Principal","Processed at","Rejection reason"],["RFP-RUN-ACT-03-2026-12-15T04-16-27-030Z:req-ACT-03-2026-12-15T04-16-27-030Z","RFP-RUN-ACT-03-2026-12-15T04-16-27-030Z","req-ACT-03-2026-12-15T04-16-27-030Z","2026-12-15T04:16:27.305Z","zero_run","{\"command\":{\"kind\":\"zero_run\",\"row\":[\"RFP-RUN-ACT-03-2026-12-15T04-16-27-030Z\",\"2026-12-15\",\"ACT-03 isolated synthetic\",0,\"Acceptance-only zero-run\"]},\"digest\":\"[\\\"RFP-RUN-ACT-03-2026-12-15T04-16-27-030Z\\\",\\\"req-ACT-03-2026-12-15T04-16-27-030Z\\\",\\\"zero_run\\\",{\\\"row\\\":[\\\"RFP-RUN-ACT-03-2026-12-15T04-16-27-030Z\\\",\\\"2026-12-15\\\",\\\"ACT-03 isolated synthetic\\\",0,\\\"Acceptance-only zero-run\\\"]}]\"}","PENDING","","discovery"],["RFP-RUN-ACT-03-2026-12-15T04-21-03-084Z:req-ACT-03-2026-12-15T04-21-03-084Z","RFP-RUN-ACT-03-2026-12-15T04-21-03-084Z","req-ACT-03-2026-12-15T04-21-03-084Z","2026-12-15T04:21:03.316Z","zero_run","{\"command\":{\"kind\":\"zero_run\",\"row\":[\"RFP-RUN-ACT-03-2026-12-15T04-21-03-084Z\",\"2026-12-15\",\"ACT-03 isolated synthetic\",0,\"Acceptance-only zero-run\"]},\"digest\":\"[\\\"RFP-RUN-ACT-03-2026-12-15T04-21-03-084Z\\\",\\\"req-ACT-03-2026-12-15T04-21-03-084Z\\\",\\\"zero_run\\\",{\\\"row\\\":[\\\"RFP-RUN-ACT-03-2026-12-15T04-21-03-084Z\\\",\\\"2026-12-15\\\",\\\"ACT-03 isolated synthetic\\\",0,\\\"Acceptance-only zero-run\\\"]}]\"}","PENDING","","discovery"],["RFP-RUN-ACT-03-SCHED-001:req-act-03-sched-001","RFP-RUN-ACT-03-SCHED-001","req-act-03-sched-001","2026-12-15T04:00:00Z","zero_run","{\"command\":{\"kind\":\"zero_run\",\"row\":[\"RFP-RUN-ACT-03-SCHED-001\",\"2026-12-14\",\"ACT-03 scheduler synthetic\",0,\"Acceptance-only synthetic fixture\"]},\"digest\":\"[\\\"RFP-RUN-ACT-03-SCHED-001\\\",\\\"req-act-03-sched-001\\\",\\\"zero_run\\\",{\\\"row\\\":[\\\"RFP-RUN-ACT-03-SCHED-001\\\",\\\"2026-12-14\\\",\\\"ACT-03 scheduler synthetic\\\",0,\\\"Acceptance-only synthetic fixture\\\"]}]\"}","COMMITTED","COMMITTED","coordinator","2026-12-15T04:34:34.565Z"]],"Writer coordination":[["Mode","Owner","Window ID","Fence","Expires at ms","Updated at","Notes"],["paused","","",0,0,"","Synthetic acceptance baseline"]],"Mutation receipts":[["Principal","Request ID","Payload digest","Outcome status","Outcome reason","Recorded at"],["coordinator","req-act-03-sched-001","{\"kind\":\"zero\",\"row\":[\"RFP-RUN-ACT-03-SCHED-001\",\"2026-12-14\",\"ACT-03 scheduler synthetic\",0,\"Acceptance-only synthetic fixture\"]}","COMMITTED","ACT-04 authoritative acceptance zero-run","2026-12-15T04:34:33.960Z"]],"Digest ledger":[["Digest run ID","Canonical opportunity ID","Recipient email","Delivery status","Sent at","Attempt ID"]],"Digest delivery plan":[["Discovery run ID","Digest run ID","Intake complete","Ingestion state","Suppress delivery","Suppression reason","Eligible opportunity IDs","Recipient delivery JSON","Updated at"]],"Discovery run manifest":[["Discovery run ID","Expected submission count","Manifest request IDs JSON","Submission complete","Submission completed at","Zero eligible declared","Notes","Updated at"]],"Digest delivery queue":[["Delivery attempt ID","Digest run ID","Discovery run ID","Recipient email","Opportunity IDs JSON","Status","Lease owner","Created at","Updated at","Last error"]],"Discovery staging":[["Schema version","Staging row ID","Discovery run ID","Request ID","Payload digest","Submitted at","Kind","Payload JSON","Source evidence","Run manifest JSON","Staged at","Ack status","Acknowledged at","Quarantine reason"],[1,"ACT-02D-SIM-001","RFP-RUN-ACT-02D-20261214","req-act-02d-sim-001","[\"RFP-RUN-ACT-02D-20261214\",\"req-act-02d-sim-001\",\"zero_run\",{\"row\":[\"RFP-RUN-ACT-02D-20261214\",\"2026-12-14\",\"ACT-02D synthetic simulation\",0,\"Acceptance fixture only; no real opportunities\"]}]","2026-12-15T02:43:16Z","zero_run","{\"schemaVersion\":1,\"discoveryRunId\":\"RFP-RUN-ACT-02D-20261214\",\"requestId\":\"req-act-02d-sim-001\",\"submittedAt\":\"2026-12-15T02:43:16Z\",\"kind\":\"zero_run\",\"bundle\":{\"row\":[\"RFP-RUN-ACT-02D-20261214\",\"2026-12-14\",\"ACT-02D synthetic simulation\",0,\"Acceptance fixture only; no real opportunities\"]}}","Synthetic ACT-02D read-only fixture","{}","2026-12-15T02:43:16Z","PENDING"],[1,"ACT-03-SCHED-001","RFP-RUN-ACT-03-SCHED-001","req-act-03-sched-001","[\"RFP-RUN-ACT-03-SCHED-001\",\"req-act-03-sched-001\",\"zero_run\",{\"row\":[\"RFP-RUN-ACT-03-SCHED-001\",\"2026-12-14\",\"ACT-03 scheduler synthetic\",0,\"Acceptance-only synthetic fixture\"]}]","2026-12-15T04:00:00Z","zero_run","{\"schemaVersion\":1,\"discoveryRunId\":\"RFP-RUN-ACT-03-SCHED-001\",\"requestId\":\"req-act-03-sched-001\",\"submittedAt\":\"2026-12-15T04:00:00Z\",\"kind\":\"zero_run\",\"bundle\":{\"row\":[\"RFP-RUN-ACT-03-SCHED-001\",\"2026-12-14\",\"ACT-03 scheduler synthetic\",0,\"Acceptance-only synthetic fixture\"]}}","Synthetic one-shot scheduled transport","{}","2026-12-15T04:00:00Z","ACKED","2026-12-15T04:34:25.538Z"]]};
+  const acceptance={...config,origin:ACT04_ORIGIN,sheet:ACT04_REGISTRY,discoveryStagingSheet:ACT04_STAGING,writeEnabled:false,writerMode:"paused"};
+  const bindings={...env,VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"feat/rfp-activation-01a",RFP_ACCEPTANCE_MODE:"true",RFP_ENABLE_WRITEBACK:"false",RFP_DIGEST_DELIVERY_ENABLED:"false",RFP_DIGEST_TEST_GMAIL_LIVE:"false",RFP_DIGEST_TEST_GMAIL_AUTHORIZED:"false",RFP_DISCOVERY_STAGING_DRAIN_ENABLED:"false",RFP_ACT04_ACCEPTANCE_COORDINATOR_ENABLED:"false",RFP_WRITER_MODE:"paused",RFP_SUPABASE_URL:"https://pcccjzfiidkulktblqmr.supabase.co"};
+  expect(isolated({...acceptance,sheet},bindings)).toBe(false);
+  expect(isolated(acceptance,{...bindings,RFP_SUPABASE_URL:env.RFP_SUPABASE_URL})).toBe(false);
+  expect(isolated(acceptance,{...bindings,VERCEL_ENV:"production"})).toBe(false);
+  const claims=new Set<string>(),commits=new Set<string>(),owners=new Set<string>();
+  const q=b["Discovery intake"]!;
+  let batches=0;
+  vi.stubGlobal("fetch",async(input:URL|string,init:RequestInit={})=>{
+    const u=decodeURIComponent(String(input));
+    const json=(obj:unknown)=>Response.json(obj);
+    if(u.includes("oauth2."))return json({access_token:"mock"});
+    if(u.includes("batchGet")){
+      const stage=u.includes(ACT04_STAGING);
+      return json({spreadsheetId:stage?ACT04_STAGING:ACT04_REGISTRY,valueRanges:(stage?["Discovery staging"]:titles).map(t=>({range:"'"+t+"'!A1",values:b[t]}))});
+    }
+    if(u.includes("Discovery intake") && !init.method)return json({values:q});
+    const body=JSON.parse(String(init.body));
+    if(u.includes("readiness"))return json({ok:true,administrative_pause:false});
+    if(u.includes("acquire_writer")){owners.add(body.p_owner);return json({acquired:true,fence:owners.size,expires_at_ms:Date.now()+60000});}
+    if(u.includes("release_writer"))return json({released:true});
+    if(u.includes("verify_writer"))return json({valid:true});
+    if(u.includes("intake_claim")){
+      const id=body.p_discovery_run_id+":"+body.p_request_id;
+      if(claims.has(id))return json({already_completed:true,status:"COMPLETED",intake_id:id});
+      claims.add(id);
+      return json({claimed:true,intake_id:id,status:"CLAIMED",disposition:"execution_grant",sheets_projection:"grant",fence:1});
+    }
+    if(u.includes("intake_transition"))return json({ok:true});
+    if(u.includes(":append")){q.push(body.values[0].slice(0,9));return json({});}
+    if(u.includes("begin_canonical"))return json(commits.has(body.p_request_id)?{disposition:"committed_replay"}:{allowed:true});
+    if(u.includes("end_canonical")){if(body.p_outcome==="committed")commits.add(body.p_request_id);return json({ok:true});}
+    if(init.method==="PUT"){
+      const i=Number(u.match(/!G(\d+)/)?.[1])-1;
+      q[i]=q[i]!.slice(0,6).concat(body.values[0]);
+      if(q[i]!.at(-1)==="")q[i]!.pop();
+      return json({});
+    }
+    if(u.includes("batchUpdate")){
+      batches++;
+      for(const a of body.data)b[a.range.split("'")[1]]![Number(a.range.split("!A")[1])-1]=a.values[0];
+      return json({spreadsheetId:ACT04_REGISTRY,responses:body.data});
+    }
+    throw Error("unexpected transport");
+  });
+  for(const kind of ["insert","revision"] as const){
+    for(const step of ["baseline","prepare","commit","repair","replay"] as const){
+      const result=await certifyFixture(acceptance,bindings,{kind,step});
+      expect(result.blocked,kind+" "+step+" "+result.notes.join(" ")).toBe(false);
+      expect(result.committed).toBe(Number(step==="commit"));
+      expect(result.noop).toBe(Number(["repair","replay"].includes(step)));
+    }
+  }
+  expect([batches,owners.size,commits.size,q.length,b["Mutation receipts"]!.length]).toEqual([4,8,2,6,4]);
+});

@@ -120,6 +120,7 @@ async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:
         requireProof(!claim.ok && claim.alreadyCompleted && claim.status==="COMPLETED" && claim.intakeId===row[0],"unconfirmed or conflicting DB claim");
         const receipt=findReceiptInRows(b["Mutation receipts"]!,"coordinator",requestId);
         const {plan,next,data}=project(b,command);
+        if(cert && cert.step==="prepare") requireProof(plan.status===(cert.kind==="insert"?"INSERT":"UPDATE"),"unexpected fixture plan");
         const marker=await seal(key,sheet,"prepared",row.slice(0,6));
         result.processed++;
         if(receipt) requireProof(await receiptValid(key,sheet,row,receipt) && plan.status==="IDENTICAL_NOOP","unproven receipt");
@@ -140,6 +141,9 @@ async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:
         const canonical=await withAuthoritativeCanonicalMutation(authority,session,requestId,clock,async()=>{
           if(receipt || row[6]==="COMMITTED" || !data.length) return false;
           await fresh();
+          const operational=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,relaxedWriterMode:!!cert,requireWriteback:!cert});
+          if(!operational.ok || operational.administrativePause!==false) return false;
+          await verify();
           if(!await batchWrite(sheet,token,data)) return false;
           const observed=await read();
           await verify();

@@ -1,3 +1,4 @@
+import { intakeHeaders } from "@/lib/coordination-contract";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { recoveryGateway } from "@/lib/recovery-gateway.server";
 import { parseDiscoveryIntake } from "@/lib/discovery-intake";
@@ -43,7 +44,7 @@ describe("RFP recovery acceptance mapping", () => {
       vi
         .fn()
         .mockResolvedValueOnce(Response.json({ access_token: "t" }))
-        .mockResolvedValueOnce(Response.json({ values: [] }))
+        .mockResolvedValueOnce(Response.json({ values: [intakeHeaders] }))
         .mockResolvedValueOnce(Response.json({ updates: {} })),
     );
     const r = await recoveryGateway(

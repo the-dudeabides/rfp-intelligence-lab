@@ -102,7 +102,11 @@ ACT-03 evidence: [ACT-03-HOSTED-EVIDENCE.md](../rfp-activation/ACT-03-HOSTED-EVI
 | ID | Scenario | Env | Result | Evidence |
 |----|----------|-----|--------|----------|
 | ACT-04D | Hosted after-intake and after-commit checkpoint recovery and replay | ISOLATED | PASS | One authoritative begin and commit; no duplicate intake, run, or receipt |
-| ACT-04E-01 | Generic coordinator multi-table nonzero insert/revision with terminal receipt | ISOLATED | NOT RUN | Premature receipt projection defect; general-path remediation and acceptance required |
+| ACT-04E-01 | Generic coordinator multi-table nonzero insert/revision with terminal receipt | ISOLATED | NOT RUN | ACT-05 shared coordinator implemented. Hosted nonzero insert, amendment and independent readback pending |
 | ACT-04E-02 | Actual ambiguous external mutation recovery | ISOLATED | NOT RUN | Local fail-closed quarantine test passes; hosted interrupted provider write not executed |
 
 ACT-04 evidence: [ACT-04-HOSTED-EVIDENCE.md](../rfp-activation/ACT-04-HOSTED-EVIDENCE.md). Production remains NO-GO.
+
+## ACT-05 checkpoint
+
+[Engineering evidence and rollback](../rfp-activation/ACT-05-READINESS.md). The existing ACT-04E rows remain open. Local provider simulation, disposable PostgreSQL and isolated operator execution are separate gates. Keep production on hold.
