@@ -1,6 +1,6 @@
 import {it,expect,vi,afterEach} from "vitest";
 import {fixture,isolated} from "../lib/act05-fixture.server";
-import {titles,validateBook,project,decodeIntake,type Book} from "../lib/coordinator-book.server";
+import {bookRead,titles,validateBook,project,decodeIntake,type Book} from "../lib/coordinator-book.server";
 import {runIngestionCoordinator,lookupMutationReceipt} from "../lib/ingestion-coordinator.server";
 import {acknowledgeStagingRow} from "../lib/discovery-staging-queue.server";
 import {discoveryStagingQueueHeaders} from "../lib/coordination-contract";
@@ -188,7 +188,7 @@ function setup(fault=""){
     const u=String(input);
     const json=(obj:unknown)=>Response.json(obj);
     if(u.includes("oauth2."))return json({access_token:"mock"});
-    if(u.includes("batchGet"))return json({spreadsheetId:sheet,valueRanges:titles.map(t=>({range:t+"!A1",values:book[t]}))});
+    if(u.includes("fields="))return json(gridResponse(sheet,book,titles));
     const body=JSON.parse(String(init.body));
     const bad=()=>new Response("",{status:503});
     if(u.includes("readiness"))return json({ok:true,administrative_pause:fault==="pause"});
@@ -294,9 +294,9 @@ it("runs both fixture checkpoints through the shared coordinator against simulat
     const u=decodeURIComponent(String(input));
     const json=(obj:unknown)=>Response.json(obj);
     if(u.includes("oauth2."))return json({access_token:"mock"});
-    if(u.includes("batchGet")){
+    if(u.includes("fields=")){
       const stage=u.includes(ACT04_STAGING);
-      return json({spreadsheetId:stage?ACT04_STAGING:ACT04_REGISTRY,valueRanges:(stage?["Discovery staging"]:titles).map(t=>({range:"'"+t+"'!A1",values:b[t]}))});
+      return json(gridResponse(stage?ACT04_STAGING:ACT04_REGISTRY,b,stage?["Discovery staging"]:titles));
     }
     if(u.includes("Discovery intake") && !init.method)return json({values:q});
     const body=JSON.parse(String(init.body));
@@ -336,4 +336,38 @@ it("runs both fixture checkpoints through the shared coordinator against simulat
     }
   }
   expect([batches,owners.size,commits.size,q.length,b["Mutation receipts"]!.length]).toEqual([4,8,2,6,4]);
+});
+
+function gridResponse(spreadsheetId:string, book:Book, names:string[]) {
+  return {spreadsheetId,sheets:names.map(title=>({properties:{title},data:[{
+    rowData:book[title]!.map(row=>({values:row.map(v=>{
+      if(v==="")return {};
+      const value=typeof v==="number"?{numberValue:v}:typeof v==="boolean"?{boolValue:v}:{stringValue:v};
+      return {userEnteredValue:value,effectiveValue:value};
+    })}))
+  }]})).reverse()};
+}
+
+it("ignores only derived Dashboard results and preserves formula, literal and source changes",async()=>{
+  let count=33, formula="=COUNTA(Opportunities!A2:A)", label="Total", source=0;
+  vi.stubGlobal("fetch",async()=>Response.json({spreadsheetId:sheet,sheets:[
+    {properties:{title:"Dashboard"},data:[{rowData:[
+      {values:[{userEnteredValue:{stringValue:label}},{userEnteredValue:{formulaValue:formula},effectiveValue:{numberValue:count}}]},
+      ...Array.from({length:count},()=>({values:[{effectiveValue:{numberValue:count}}]}))
+    ]}]},
+    ...gridResponse(sheet,{Activity:[[source,false]]},["Activity"]).sheets
+  ]}));
+  const read=()=>bookRead(sheet,"mock",["Activity","Dashboard"]);
+  const before=await read();
+  expect(before["Activity"]).toEqual([[0,false]]);
+  count++;
+  expect(await read()).toEqual(before);
+  source++;
+  expect(await read()).not.toEqual(before);
+  source=0;
+  label="Changed";
+  expect(await read()).not.toEqual(before);
+  label="Total";
+  formula="=34";
+  expect(await read()).not.toEqual(before);
 });

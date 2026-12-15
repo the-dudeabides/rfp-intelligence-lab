@@ -10,20 +10,51 @@ export function requireProof(ok: unknown, reason: string): asserts ok {
 }
 export const same = (a:unknown,b:unknown) => JSON.stringify(a) === JSON.stringify(b);
 const root = (sheet:string) => "https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(sheet);
+type Value = { stringValue?: string; boolValue?: boolean; numberValue?: number; formulaValue?: string };
+type GridCell = { userEnteredValue?: Value; effectiveValue?: Value };
+type Grid = { startRow?: number; startColumn?: number; rowData?: { values?: GridCell[] }[] };
+type Tab = { properties: { title: string }; data: Grid[] };
+
+// Compare Dashboard inputs, including the exact formulas. Recalculation and array
+// spill cells are derived outputs. Keep every other tab on unformatted values.
+function readGrid(tab: Tab): unknown[][] {
+  const grid = tab.data[0];
+  requireProof(tab.data.length === 1 && grid && !grid.startRow && !grid.startColumn && grid.rowData?.length, "missing or moved grid");
+  const dashboard = tab.properties.title === "Dashboard";
+  const rows = grid.rowData.map(row => {
+    const cells = (row.values ?? []).map(cell => {
+      const v = dashboard ? cell.userEnteredValue : cell.effectiveValue;
+      if (!v) {
+        requireProof(dashboard || !cell.userEnteredValue, "missing effective value");
+        return "";
+      }
+      if (dashboard && typeof v.formulaValue === "string") return { formula: v.formulaValue };
+      const value = v.stringValue ?? v.boolValue ?? v.numberValue;
+      requireProof(value !== undefined, "unsupported cell or formula error");
+      return value;
+    });
+    while (cells.length && cells.at(-1) === "") cells.pop();
+    return cells;
+  });
+  while (rows.length && !rows.at(-1)!.length) rows.pop();
+  requireProof(rows.length, "empty grid");
+  return rows;
+}
+
 export async function bookRead(sheet:string, token:string, names=titles):Promise<Book> {
-  const url = new URL(root(sheet)+"/values:batchGet");
+  const url = new URL(root(sheet));
   for(const name of names) url.searchParams.append("ranges","'"+name+"'");
-  url.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
+  url.searchParams.set("fields","spreadsheetId,sheets(properties(title),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue))))");
   const res=await fetch(url,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   requireProof(res.ok,"book unavailable");
-  const data=await res.json() as {spreadsheetId:string,valueRanges:{range:string,values:unknown[][]}[]};
-  requireProof(data.spreadsheetId===sheet && data.valueRanges.length===names.length,"wrong workbook");
+  const data=await res.json() as {spreadsheetId:string,sheets:Tab[]};
+  requireProof(data.spreadsheetId===sheet && data.sheets.length===names.length,"wrong workbook");
   const book:Book={};
-  names.forEach((name,i)=>{
-    const part=data.valueRanges[i]!;
-    requireProof(part.range.split("!")[0]?.replaceAll("'","")===name && part.values?.length,"missing or moved sheet");
-    book[name]=part.values;
-  });
+  for(const name of names) {
+    const tab=data.sheets.find(t=>t.properties.title===name);
+    requireProof(tab,"missing or moved sheet");
+    book[name]=readGrid(tab);
+  }
   return book;
 }
 export function snapshotOf(b:Book):Snapshot {
