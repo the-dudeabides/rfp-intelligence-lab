@@ -10,6 +10,8 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import suiteCss from "../hph.css?url";
+import rfpCss from "../hph-rfp.css?url";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -95,6 +97,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel:"stylesheet",href:suiteCss },
+      { rel:"stylesheet",href:rfpCss },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
