@@ -1,7 +1,26 @@
 # ACT-02C–02E — Hosted acceptance continuation
 
-**Last updated:** 2026-12-15T03:30Z (UTC)  
-**Overall status:** PARTIAL / **NO-GO** for merge or production activation  
+## Final hosted execution readback — 2026-12-15 UTC (2026-12-14 ET)
+
+**Isolated runtime/authority/simulation gate: PASS.** Fresh migration replay (ACT-02E-02) is not certified. **NO-GO for production activation/merge** pending remaining release gates.
+
+- Corrected candidate `acc8705ca3e6264cf6c77f62527a9b74740d3b40`; GitHub RFP CI run 49456400420 SUCCESS. Acceptance redeploy `dpl_2q9cpYuPWJSxkVLaGfyWHHhoMdT6` READY, target null (Preview), branch `feat/rfp-activation-01a`, new intake/coordinator secrets branch scoped. No production secrets changed.
+- ACT-02B recertification run `ACT-02B-2026-12-15T03-44-51-589Z` PASS, 6/6 scenarios, backend PIDs 46811 and 46812, 3 new tagged claims, 9 audit rows, writer fence 3 and paused. Historical audit-loss incident remains documented; this run is new evidence, not reconstructed history.
+- ACT-02C/D operator-reported runner `ACT-02C02E-2026-12-15T03-59-35-583Z` returned `HTTP_DB_PASS_PENDING_INDEPENDENT_SHEETS_READBACK`. The runner asserts application 401 negative tests, positive 200 diagnostic/preflight, intake-only drain denial, two paused BLOCKED simulations and two operational WOULD_QUEUE simulations, per-phase authority fingerprints, and pause restoration. Raw JSON `docs/rfp-activation/act-02c-02e-evidence.json` is still in operator's local workspace; review/redact before archival, do not claim it was remotely inspected.
+- Independent post-run Sheets connector readback: `Discovery staging!A1:Z1000` contains only header and original fixture `ACT-02D-SIM-001`, exact original payload and digest, PENDING, ack timestamp and quarantine reason blank. Workbook modified timestamp unchanged `2026-12-15T02:44:29.625Z`. `Discovery intake!A1:Z1000` remains header-only; registry workbook modified timestamp unchanged `2026-12-14T19:42:56.267Z`. Zero simulation sheet mutations corroborated.
+- Independent post-run Supabase readback: writer paused, administrative_pause=true, no active owner, no in-flight or uncertain mutation, fence 3, 3 claims unchanged, 0 digest delivery attempts. Audit count 9 → 11; only two new rows, id 10 `admin_pause_cleared`, id 11 `admin_pause_set`, both fence 3. These are explicit test-control operations, not simulation mutations.
+- 20/20 RPCs EXECUTE service_role, 0/20 anon, 0/20 authenticated; 4/4 authority tables RLS enabled. Existing hosted privilege migration reconciled to repository. Fresh disposable migration replay remains outstanding; do not reapply or reset against acceptance.
+
+### Disposition
+
+The acceptance HTTP/DB runner and independent readback together satisfy ACT-02C-01/02 and ACT-02D-01/02. ACT-02E-01 is verified. ACT-02E-02, scheduled runner transport, production migration/release certification, and actual delivery remain separate outstanding gates. Keep PR #13 open, production controls unchanged and acceptance administrative pause true.
+
+---
+
+## Historical operator record (superseded for ACT-02B–02E result where noted)
+
+**Historical operator evidence:** 2026-12-15T03:30Z (UTC)  
+**Historical status at 03:30Z:** PARTIAL / **NO-GO** for merge or production activation  
 **Acceptance Supabase:** `pcccjzfiidkulktblqmr` only  
 **Preview alias (configured):** `https://rfp-intelligence-lab-git-feat-rfp-activa-66c3e4-joshhirsch-7930.vercel.app`
 
