@@ -50,7 +50,7 @@ async function begin(returnTo: string, extra = "") {
     env,
   );
   const location = start?.headers.get("location");
-  const cookie = start?.headers.get("set-cookie")?.split(";")[0];
+  const cookie = start?.headers.get("set-cookie")?.match(/(?:^|,\s*)(__Host-rfp-flow=[^;,]+)/)?.[1];
   if (!location || !cookie) throw Error("Missing fixture OAuth flow");
   const state = new URL(location).searchParams.get("state");
   if (!state) throw Error("Missing fixture state");
@@ -190,7 +190,7 @@ describe("Narrow digest OAuth returns", () => {
   it("keeps normal sign-in returning to root and ignores an unsigned callback target", async () => {
     const start = await registryGateway(new Request(origin + "/api/auth/google"), env);
     const location = start?.headers.get("location");
-    const cookie = start?.headers.get("set-cookie")?.split(";")[0];
+    const cookie = start?.headers.get("set-cookie")?.match(/(?:^|,\s*)(__Host-rfp-flow=[^;,]+)/)?.[1];
     const state = location ? new URL(location).searchParams.get("state") : null;
     if (!location || !cookie || !state) throw Error("Missing flow");
     const { response } = await finish(

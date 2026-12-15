@@ -59,7 +59,7 @@ describe("merged Google allowlists", () => {
   async function callback(email: string, config = mergedEnv) {
     const start = await registryGateway(new Request(origin + "/api/auth/google"), config);
     const location = start?.headers.get("location");
-    const flowCookie = start?.headers.get("set-cookie")?.split(";")[0];
+    const flowCookie = start?.headers.get("set-cookie")?.match(/(?:^|,\s*)(__Host-rfp-flow=[^;,]+)/)?.[1];
     if (!location || !flowCookie) throw new Error("Expected OAuth flow");
     const state = new URL(location).searchParams.get("state");
     if (!state) throw new Error("Expected OAuth state");

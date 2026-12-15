@@ -1,0 +1,53 @@
+/* HPH Design 1.0.0 | Source: helping-people-help/hph-command-hub/brand */
+:root {
+  --hph-ink:#141414; --hph-muted:#575757; --hph-gold:#ccb00d;
+  --hph-canvas:#f7f5ee; --hph-surface:#fff; --hph-line:#d9d6cc;
+  --hph-font:Lato,"Helvetica Neue",Arial,sans-serif;
+  --hph-radius:4px; --hph-focus:3px solid #1a4fd6;
+  --hph-gutter:max(20px,calc((100% - 1200px)/2));
+}
+.hph-suite {font-family:var(--hph-font);background:var(--hph-canvas);color:var(--hph-ink)}
+.hph-suite :focus-visible {outline:var(--hph-focus);outline-offset:2px}
+.hph-suite .hph-header {
+  box-sizing:border-box;display:flex;align-items:center;gap:18px;justify-content:flex-start;
+  margin:0;padding:10px var(--hph-gutter);background:white;color:var(--hph-ink);
+  border:0;border-bottom:3px solid var(--hph-gold);font:700 16px/1.3 var(--hph-font)
+}
+.hph-header>img {width:86px;height:64px;flex:none;object-fit:contain}
+.hph-suite .hph-header .hph-title {margin:0 auto 0 0;color:inherit;letter-spacing:-.025em;font:italic 900 clamp(22px,2.5vw,32px)/1.1 var(--hph-font)}
+.hph-header .hph-user {display:flex;align-items:center;gap:14px;margin:0 0 0 auto;min-width:0}
+.hph-header .hph-user span {font:700 15px/1.3 var(--hph-font);overflow-wrap:anywhere;text-align:right;color:inherit}
+.hph-header form {margin:0}
+.hph-suite .hph-header :is(button,a),.hph-suite .hph-primary {
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  font:700 15px/1.25 var(--hph-font);background:var(--hph-ink);color:white;
+  padding:10px 16px;border:1px solid var(--hph-ink);border-radius:var(--hph-radius);
+  min-height:44px;white-space:nowrap;cursor:pointer;text-decoration:none;flex:none
+}
+.hph-suite .hph-header :is(button,a):hover,.hph-suite .hph-primary:hover {background:var(--hph-gold);color:var(--hph-ink)}
+.hph-suite .hph-nav {display:flex;align-items:stretch;gap:16px;overflow-x:auto;flex-wrap:nowrap;
+  padding:0 var(--hph-gutter);background:white;border-bottom:1px solid var(--hph-line)}
+.hph-suite .hph-nav :is(button,a) {
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;flex:none;
+  min-height:48px;margin:0;padding:10px 4px 7px;background:white;color:var(--hph-muted);border:0;
+  border-radius:0;border-bottom:3px solid transparent;font:700 14px/1.4 var(--hph-font);text-decoration:none
+}
+.hph-suite .hph-nav :is(.active,[aria-pressed=true],:hover) {border-bottom-color:var(--hph-gold);color:var(--hph-ink)}
+.hph-suite .hph-nav :focus-visible {outline-offset:-4px}
+.hph-suite .hph-card {background:white;border:1px solid var(--hph-line);border-top:3px solid var(--hph-gold);border-radius:var(--hph-radius)}
+.hph-suite .hph-secondary,.hph-suite .hph-field {font:inherit;border:1px solid #878787;color:var(--hph-ink);background:white;min-height:44px;border-radius:4px;padding:8px 12px}
+.hph-suite .hph-table {border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%}
+.hph-table :is(td,th) {border-bottom:1px solid var(--hph-line);padding:10px;text-align:start}
+@media(max-width:700px){
+  :root {--hph-gutter:16px}
+  .hph-suite .hph-header {display:grid;grid-template-columns:62px minmax(0,1fr);gap:6px 10px;padding:8px 16px}
+  .hph-header>img {grid-row:1/3;width:62px;height:50px}
+  .hph-suite .hph-header .hph-title {font-size:20px;text-align:right;margin:0}
+  .hph-header .hph-user {gap:8px}
+  .hph-header .hph-user span {font-size:14px}
+  .hph-suite .hph-header :is(button,a) {font-size:14px;padding:8px 10px}
+}
+@font-face{font-family:Lato;src:url('/brand/lato-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:Lato;src:url('/brand/lato-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:Lato;src:url('/brand/lato-900-normal.woff2') format('woff2');font-weight:900;font-style:normal;font-display:swap}
+@font-face{font-family:Lato;src:url('/brand/lato-900-italic.woff2') format('woff2');font-weight:900;font-style:italic;font-display:swap}
