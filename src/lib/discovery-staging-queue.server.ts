@@ -63,13 +63,7 @@ function rowAckStatus(row: unknown[]): string {
 }
 
 function stagingRowFingerprint(row: unknown[]): string {
-  return [
-    String(row[1] ?? ""),
-    String(row[2] ?? ""),
-    String(row[3] ?? ""),
-    String(row[4] ?? ""),
-    String(row[7] ?? ""),
-  ].join("|");
+  return JSON.stringify(row);
 }
 
 function parseStagingPayload(
@@ -89,7 +83,7 @@ function parseStagingPayload(
   if (!parsed.ok) return { ok: false, reason: parsed.reason };
   const rowDigest = String(row[4] ?? "");
   const computed = intakePayloadDigest(parsed.payload);
-  if (rowDigest && rowDigest !== computed) {
+  if (rowDigest !== computed || row[5]!==parsed.payload.submittedAt || row[6]!==parsed.payload.kind) {
     return { ok: false, reason: "payload_digest_mismatch" };
   }
   const discoveryRunId = String(row[2] ?? "");
@@ -145,7 +139,7 @@ export async function runDiscoveryStagingPreflight(
   };
 }
 
-async function acknowledgeStagingRow(
+export async function acknowledgeStagingRow(
   config: RegistryConfig,
   token: string,
   rows: unknown[][],
@@ -155,7 +149,7 @@ async function acknowledgeStagingRow(
   quarantineReason: string,
   nowIso: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const live = rows[rowIndex1Based - 1];
+  const live = (await readDiscoveryStagingQueue(config,token))[rowIndex1Based - 1];
   if (!live) return { ok: false, reason: "staging_row_missing_before_ack" };
   if (stagingRowFingerprint(live) !== expectedFingerprint) {
     return { ok: false, reason: "staging_row_moved_before_ack" };
@@ -165,6 +159,9 @@ async function acknowledgeStagingRow(
     [ackStatus, nowIso, quarantineReason],
   ]);
   if (!updated) return { ok: false, reason: "staging_ack_persist_failed" };
+  const after=(await readDiscoveryStagingQueue(config,token))[rowIndex1Based-1];
+  if(!after || JSON.stringify(after.slice(0,11))!==JSON.stringify(live.slice(0,11)) || after[11]!==ackStatus || after[12]!==nowIso || (after[13]??"")!==quarantineReason)
+    return {ok:false,reason:"staging_ack_readback_failed"};
   return { ok: true };
 }
 

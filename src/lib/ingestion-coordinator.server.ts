@@ -1,35 +1,13 @@
-import { ingest, type AtomicStore, type Request as IngestRequest, type State } from "./guarded-ingestion";
-import { registryIntegrity } from "./registry-integrity";
-import { planInsert, planRevision, planZeroRun, type InsertBundle, type RevisionBundle } from "./ingestion-planner";
-import type { ParsedIntakeCommand } from "./discovery-intake";
-import type { RegistryConfig } from "./registry-config.server";
-import {
-  buildDigestPlanSheetRow,
-  digestPlanRowValues,
-  type IntakeOutcomeRow,
-} from "./digest-plan-sheets.server";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
-import { releasedLease, verifyLeaseOwnership } from "./writer-lease.server";
-import type { WriterSession } from "./writer-authority.server";
 import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
-import {
-  applyAppends,
-  applyReplacement,
-  discoveryRunManifestMap,
-  machineAccessToken,
-  readDiscoveryRunManifest,
-  readIntakeQueue,
-  readMutationReceipts,
-  readRegistrySnapshot,
-  readWriterCoordination,
-  writeWriterCoordination,
-  appendMutationReceipt,
-  appendRows,
-  readDigestLedger,
-  updateIntakeStatusRow,
-  upsertDigestDeliveryPlanRow,
-  type RegistrySnapshot,
-} from "./sheets-registry.server";
+import { writerAuthorityConfigFromEnv } from "./writer-authority.server";
+import { createSupabaseDiscoveryIntakeAuthorityStore } from "./discovery-intake-authority.server";
+import { CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID } from "./acceptance-infrastructure.server";
+import type { RegistryConfig } from "./registry-config.server";
+import { batchWrite, bookRead, decodeIntake, project, receiptValid, requireProof, same, seal, validateBook, planFor } from "./coordinator-book.server";
+import { machineAccessToken, updateIntakeStatusRow, discoveryRunManifestMap, parseWriterCoordinationRows } from "./sheets-registry.server";
+import { buildDigestPlanSheetRow, digestPlanRowValues } from "./digest-plan-sheets.server";
+import { baselineCheck, fixture, isolated, type Cert } from "./act05-fixture.server";
 
 export type CoordinatorOutcome = {
   processed: number;
@@ -43,401 +21,175 @@ export type CoordinatorOutcome = {
   notes: string[];
 };
 
-const LEASE_TTL_MS = 15 * 60_000;
 
-function memoryStore(snapshot: RegistrySnapshot): { store: AtomicStore; state: State } {
-  const state: State = {
-    snapshot: structuredClone(snapshot),
-    mode: "intelligence",
-    owner: "coordinator",
-    windowId: "scheduled",
-    fence: 1,
-    expiresAt: Number.MAX_SAFE_INTEGER,
-    receipts: new Map(),
+export function findReceiptInRows(rows:unknown[][],principal:string,requestId:string){
+  const hits=rows.slice(1).filter(r=>r[1]===requestId);
+  requireProof(hits.length<=1 && (!hits.length || hits[0]![0]===principal),"receipt identity");
+  return hits[0]??null;
+}
+
+export async function lookupMutationReceipt(config:RegistryConfig,principal:string,requestId:string,env:unknown=process.env){
+  const token=await machineAccessToken(config);
+  requireProof(token,"provider unavailable");
+  const b=await bookRead(config.sheet,token);
+  const snapshot=validateBook(b);
+  const r=findReceiptInRows(b["Mutation receipts"]!,principal,requestId);
+  if(!r) return null;
+  const q=b["Discovery intake"]!.slice(1).find(x=>x[2]===requestId);
+  requireProof(q && q[6]==="COMMITTED" && await receiptValid(writerAuthorityConfigFromEnv(env).supabaseServiceKey,config.sheet,q,r),"unsigned or incomplete receipt");
+  const cmd=decodeIntake(q).command;
+  requireProof(planFor(snapshot,cmd).status==="IDENTICAL_NOOP","projection changed; reconcile history");
+  return {status:"COMMITTED",reason:"Verified authoritative commit",recordedAt:String(r[5])};
+}
+
+export type IngestionCoordinatorOptions={allowIsolatedMemoryAuthority?:boolean};
+export async function runIngestionCoordinator(config:RegistryConfig,clock=()=>Date.now(),env:unknown=process.env,_options:IngestionCoordinatorOptions={}){
+  return execute(config,clock,env);
+}
+export async function certifyFixture(config:RegistryConfig,env:unknown,cert:Cert){
+  return execute(config,Date.now,env,cert);
+}
+async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:Cert):Promise<CoordinatorOutcome>{
+  const result:CoordinatorOutcome={processed:0,committed:0,noop:0,rejected:0,blocked:false,leaseFence:null,writerAuthority:"denied",writerAuthorityProductionReady:false,notes:[]};
+  const fail=(e:unknown)=>{
+    result.blocked=true;
+    result.notes.push(e instanceof Error && e.message.startsWith("ACT05 ")?e.message:"Provider failure; reconcile before retry");
+    return result;
   };
-  const store: AtomicStore = {
-    async transaction<T>(fn: (s: State) => T): Promise<T> {
-      const copy = structuredClone(state);
-      copy.receipts = new Map(state.receipts);
-      const result = fn(copy);
-      state.snapshot = copy.snapshot;
-      state.receipts = copy.receipts;
+  try {
+    const sheet=config.sheet;
+    if(cert) requireProof(isolated(config,env),"isolation");
+    else requireProof(config.writeEnabled && config.writerMode==="intelligence" && sheet===CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID &&
+      writerAuthorityConfigFromEnv(env).supabaseUrl.replace(/\/$/,"")==="https://knlbupzwcehswsuaffpj.supabase.co","production binding");
+    const token=await machineAccessToken(config);
+    requireProof(token,"machine token unavailable");
+    const read=async()=>{const b=await bookRead(sheet,token);validateBook(b);return b;};
+    if(cert?.step==="baseline"){
+      await baselineCheck(await read(),token,cert);
+      result.notes.push("baseline verified");
       return result;
-    },
-  };
-  return { store, state };
-}
-
-function commandToIngest(command: ParsedIntakeCommand): IngestRequest["command"] {
-  if (command.kind === "insert") return { kind: "insert", bundle: command.bundle };
-  if (command.kind === "revision") return { kind: "revision", bundle: command.bundle };
-  return { kind: "zero", row: command.row };
-}
-
-export function findReceiptInRows(rows: unknown[][], principal: string, requestId: string) {
-  return rows.slice(1).find((r) => r[0] === principal && r[1] === requestId) ?? null;
-}
-
-export async function lookupMutationReceipt(config: RegistryConfig, principal: string, requestId: string) {
-  const token = await machineAccessToken(config);
-  if (!token) return null;
-  const rows = await readMutationReceipts(config, token);
-  const row = findReceiptInRows(rows, principal, requestId);
-  if (!row) return null;
-  return { status: String(row[3] ?? ""), reason: String(row[4] ?? ""), recordedAt: String(row[5] ?? "") };
-}
-
-function intakeRowsFromSheet(rows: unknown[][]): IntakeOutcomeRow[] {
-  return rows.slice(1).map((r) => ({
-    discoveryRunId: String(r[1] ?? ""),
-    requestId: String(r[2] ?? ""),
-    status: String(r[6] ?? ""),
-    outcome: String(r[7] ?? ""),
-  }));
-}
-
-async function syncDigestPlansForRuns(
-  config: RegistryConfig,
-  token: string,
-  discoveryRunIds: string[],
-  snapshot: RegistrySnapshot,
-  intakeRows: unknown[][],
-  manifestRows: unknown[][],
-  clock: () => number,
-) {
-  if (!discoveryRunIds.length) return;
-  const manifestByRun = discoveryRunManifestMap(manifestRows);
-  const ledgerRows = await readDigestLedger(config, token);
-  const ledger = ledgerRows.slice(1).map((r) => ({
-    digestRunId: String(r[0] ?? ""),
-    opportunityId: String(r[1] ?? ""),
-    recipientEmail: String(r[2] ?? ""),
-    status: String(r[3] ?? ""),
-  }));
-  const outcomes = intakeRowsFromSheet(intakeRows);
-  const now = new Date(clock());
-  for (const discoveryRunId of discoveryRunIds) {
-    const planRow = buildDigestPlanSheetRow({
-      discoveryRunId,
-      digestRunId: discoveryRunId,
-      intakeRows: outcomes,
-      snapshot,
-      config,
-      ledger,
-      now,
-      manifest: manifestByRun.get(discoveryRunId) ?? null,
-    });
-    await upsertDigestDeliveryPlanRow(config, token, discoveryRunId, digestPlanRowValues(planRow));
-  }
-}
-
-export type IngestionCoordinatorOptions = {
-  allowIsolatedMemoryAuthority?: boolean;
-};
-
-export async function runIngestionCoordinator(
-  config: RegistryConfig,
-  clock = () => Date.now(),
-  env: unknown = process.env,
-  coordinatorOptions: IngestionCoordinatorOptions = {},
-): Promise<CoordinatorOutcome> {
-  const notes: string[] = [];
-  const preflight = await runWriterSafetyPreflight(env, config, {
-    requireOperationalSupabase: true,
-    requireWriteback: true,
-    allowIsolatedMemoryAuthority: coordinatorOptions.allowIsolatedMemoryAuthority === true,
-  });
-  const blockedOutcome = (extra: string[], authorityLabel = "denied-unconfigured"): CoordinatorOutcome => ({
-    processed: 0,
-    committed: 0,
-    noop: 0,
-    rejected: 0,
-    blocked: true,
-    leaseFence: null,
-    writerAuthority: authorityLabel,
-    writerAuthorityProductionReady: preflight.ok ? preflight.writerAuthorityProductionReady : false,
-    notes: extra,
-  });
-
-  if (!preflight.ok) {
-    return blockedOutcome(preflight.reasons);
-  }
-  const authority = preflight.authority;
-  const authorityReady = preflight.writerAuthorityProductionReady;
-  if (!authorityReady && coordinatorOptions.allowIsolatedMemoryAuthority !== true) {
-    return blockedOutcome(
-      ["Writer authority not production-ready; coordinator blocked before side effects"],
-      authority.implementationLabel(),
-    );
-  }
-  if (config.writerMode !== "intelligence") {
-    return blockedOutcome(
-      ["Ingestion coordinator requires RFP_WRITER_MODE=intelligence"],
-      authority.implementationLabel(),
-    );
-  }
-
-  const token = await machineAccessToken(config);
-  if (!token) return blockedOutcome(["Machine registry credentials unavailable"], authority.implementationLabel());
-
-  const snapshot = await readRegistrySnapshot(config, token);
-  if (!snapshot || registryIntegrity(snapshot).length) {
-    return blockedOutcome(["Registry snapshot unavailable or integrity failed"]);
-  }
-
-  const now = clock();
-  const effectiveWriterMode = await authority.effectiveAppWriterMode(config.writerMode, now);
-  if (effectiveWriterMode === "paused") {
-    return blockedOutcome(["Writer authority paused; ingestion coordinator will not acquire sessions"]);
-  }
-  const authorityAcquire = await authority.tryAcquire({
-    owner: "coordinator",
-    windowId: "scheduled",
-    mode: "intelligence",
-    ttlMs: LEASE_TTL_MS,
-    now,
-  });
-  if (!authorityAcquire.ok) {
-    return blockedOutcome([`Writer authority unavailable: ${authorityAcquire.reason}`]);
-  }
-  const session: WriterSession = authorityAcquire.session;
-
-  const lease = {
-    mode: "intelligence",
-    owner: session.owner,
-    windowId: session.windowId,
-    fence: session.fence,
-    expiresAtMs: session.expiresAtMs,
-    updatedAt: new Date(now).toISOString(),
-    notes: `Writer authority fence ${session.fence}`,
-  };
-  await writeWriterCoordination(config, token, lease);
-
-  const intakeRows = await readIntakeQueue(config, token);
-  const pending = intakeRows
-    .map((row, index) => ({ row, index }))
-    .filter(({ row }) => row[6] === "PENDING")
-    .slice(0, 20);
-
-  let processed = 0;
-  let committed = 0;
-  let noop = 0;
-  let rejected = 0;
-  const touchedDiscoveryRuns = new Set<string>();
-
-  const { store, state } = memoryStore(snapshot);
-  state.mode = "intelligence";
-  state.owner = session.owner;
-  state.windowId = session.windowId;
-  state.fence = session.fence;
-  state.expiresAt = session.expiresAtMs;
-  const principal = { subject: "coordinator", scope: ["registry:ingest"] };
-
-  for (const item of pending) {
-    processed++;
-    const sheetRow = item.index + 1;
-    const intakeId = String(item.row[0] ?? "");
-    const discoveryRunId = String(item.row[1] ?? "");
-    const requestId = String(item.row[2] ?? "");
-    touchedDiscoveryRuns.add(discoveryRunId);
-    await updateIntakeStatusRow(config, token, sheetRow, {
-      status: "PROCESSING",
-      outcome: "",
-      principal: "coordinator",
-      processedAt: new Date(clock()).toISOString(),
-      rejectionReason: "",
-    });
-
-    let payload: ParsedIntakeCommand | null = null;
-    try {
-      const body = JSON.parse(String(item.row[5] ?? "{}")) as { command?: ParsedIntakeCommand };
-      payload = body.command ?? null;
-    } catch {
-      payload = null;
     }
-    if (!payload || !requestId) {
-      rejected++;
-      notes.push(`Rejected intake ${intakeId}: invalid payload`);
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "REJECTED",
-        outcome: "BLOCKED",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: "Invalid payload",
-      });
-      continue;
-    }
-
-    if (!(await authority.verify(session, clock()))) {
-      rejected++;
-      notes.push(`${intakeId}: writer authority lost before mutation`);
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "FAILED",
-        outcome: "UNKNOWN",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: "Writer authority unavailable at mutation boundary",
-      });
-      break;
-    }
-
-    const ingestRequest: IngestRequest = {
-      requestId,
-      windowId: session.windowId,
-      fence: session.fence,
-      command: commandToIngest(payload),
-    };
-    const existing = findReceiptInRows(await readMutationReceipts(config, token), principal.subject, requestId);
-    if (existing) {
-      noop++;
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "NOOP",
-        outcome: String(existing[3] ?? "NOOP"),
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: String(existing[4] ?? ""),
-      });
-      continue;
-    }
-
-    const cmd = ingestRequest.command;
-    const prePlan =
-      cmd.kind === "insert"
-        ? planInsert(state.snapshot, cmd.bundle as InsertBundle)
-        : cmd.kind === "revision"
-          ? planRevision(state.snapshot, cmd.bundle as RevisionBundle)
-          : planZeroRun(state.snapshot, cmd.row);
-    if (prePlan.status === "BLOCKED") {
-      rejected++;
-      notes.push(`${intakeId}: ${prePlan.reason}`);
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "REJECTED",
-        outcome: "BLOCKED",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: prePlan.reason,
-      });
-      continue;
-    }
-
-    const outcome = await ingest(store, principal, ingestRequest, clock);
-    await appendMutationReceipt(config, token, [
-      principal.subject,
-      requestId,
-      JSON.stringify(ingestRequest.command),
-      outcome.status,
-      outcome.reason,
-      new Date(clock()).toISOString(),
-    ]);
-
-    if (outcome.status === "BLOCKED" || outcome.status === "UNKNOWN") {
-      rejected++;
-      notes.push(`${intakeId}: ${outcome.reason}`);
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: outcome.status === "UNKNOWN" ? "FAILED" : "REJECTED",
-        outcome: outcome.status,
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: outcome.reason,
-      });
-      continue;
-    }
-    if (outcome.status === "NOOP") {
-      noop++;
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "NOOP",
-        outcome: "NOOP",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: outcome.reason,
-      });
-      continue;
-    }
-
-    const canonical = await withAuthoritativeCanonicalMutation(authority, session, requestId, clock, async () => {
-      if (!(await authority.verify(session, clock()))) return false;
-      const advisory = await readWriterCoordination(config, token);
-      if (!verifyLeaseOwnership(advisory, { ...lease, fence: session.fence, owner: session.owner }, clock())) {
-        return false;
-      }
-      if (cmd.kind === "revision" && "replacement" in prePlan && prePlan.replacement) {
-        if (!(await applyReplacement(config, token, prePlan.replacement.id, prePlan.replacement.row, state.snapshot))) {
-          return false;
+    const pf=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,relaxedWriterMode:!!cert,requireWriteback:!cert});
+    requireProof(pf.ok && pf.writerAuthorityProductionReady && pf.administrativePause===false,"paused or unavailable");
+    const {authority,authorityConfig}=pf;
+    const key=authorityConfig.supabaseServiceKey;
+    result.writerAuthority=authority.implementationLabel();
+    result.writerAuthorityProductionReady=true;
+    const acquired=await authority.tryAcquire({mode:"intelligence",owner:"worker-"+crypto.randomUUID(),windowId:"window-"+crypto.randomUUID(),ttlMs:180000,now:clock()});
+    requireProof(acquired.ok,"worker excluded");
+    const {session}=acquired;
+    result.leaseFence=session.fence;
+    const verify=async()=>requireProof(await authority.verify(session,clock()),"lost fence");
+    try{
+      let b=await read();
+      const idle=parseWriterCoordinationRows(b["Writer coordination"]!);
+      requireProof(idle && !idle.owner && !idle.windowId && b["Writer coordination"]!.length===2,"busy advisory");
+      // No advisory writes. Supabase is the sole lease and fence.
+      if(cert){
+        await baselineCheck(b,token,cert);
+        const f=fixture(cert.kind);
+        if(cert.step==="prepare"){
+          await verify();
+          const q=await queueDiscoveryIntake(config,f.id,f.raw,f.payload,f.digest,{env});
+          requireProof(q.status==="queued","fixture not fresh");
+          const expected=structuredClone(b);
+          expected["Discovery intake"]!.push([f.id,f.payload.discoveryRunId,f.payload.requestId,f.payload.submittedAt,f.payload.kind,f.raw,"PENDING","","discovery"]);
+          b=await read();
+          requireProof(same(b,expected),"queue readback");
         }
       }
-      return applyAppends(config, token, prePlan.appends);
-    });
-    if (canonical.outcome === "in_flight") {
-      notes.push(`${intakeId}: ${canonical.reason}`);
-      continue;
+      const fresh=async()=>{requireProof(same(await read(),b),"workbook moved");await verify();};
+      const runs=new Set<string>();
+      const jobs=b["Discovery intake"]!.map((r,i)=>({r,i})).filter(({r,i})=>i && (cert?r[0]===fixture(cert.kind).id:
+        ["PENDING","PROCESSING"].includes(String(r[6])) || (r[6]==="COMMITTED" && !findReceiptInRows(b["Mutation receipts"]!,"coordinator",String(r[2]))))).slice(0,20);
+      if(cert) requireProof(jobs.length===1,"fixture scope");
+      for(const {i} of jobs){
+        const row=b["Discovery intake"]![i]!;
+        const {command,digest,requestId,discoveryRunId}=decodeIntake(row);
+        const status=async(state:string,outcome:string,reason:string)=>{
+          await fresh();
+          const processedAt=new Date(clock()).toISOString();
+          const expected=row.slice(0,6).concat(state,outcome,"coordinator",processedAt);
+          if(reason) expected.push(reason);
+          requireProof(await updateIntakeStatusRow(config,token,i+1,{status:state,outcome,principal:"coordinator",processedAt,rejectionReason:reason}),"status write");
+          b["Discovery intake"]![i]=expected;
+          requireProof(same(await read(),b),"status readback");
+        };
+        await verify();
+        const claim=await createSupabaseDiscoveryIntakeAuthorityStore(authorityConfig).claim({requestId,discoveryRunId,payloadDigest:digest,workerOwner:session.owner,now:clock()});
+        requireProof(!claim.ok && claim.alreadyCompleted && claim.status==="COMPLETED" && claim.intakeId===row[0],"unconfirmed or conflicting DB claim");
+        const receipt=findReceiptInRows(b["Mutation receipts"]!,"coordinator",requestId);
+        const {plan,next,data}=project(b,command);
+        const marker=await seal(key,sheet,"prepared",row.slice(0,6));
+        result.processed++;
+        if(receipt) requireProof(await receiptValid(key,sheet,row,receipt) && plan.status==="IDENTICAL_NOOP","unproven receipt");
+        if(row[6]==="PROCESSING") requireProof(row[10]===marker,"unbound processing");
+        if(row[6]==="PENDING"){
+          requireProof(!receipt && plan.status!=="IDENTICAL_NOOP","unproven existing projection");
+          if(plan.status==="BLOCKED"){
+            await status("REJECTED","BLOCKED",plan.reason);
+            result.rejected++;
+            throw new Error("ACT05 plan rejected");
+          }
+          await status("PROCESSING","",marker);
+        }
+        requireProof(plan.status!=="BLOCKED","stale or partial projection");
+        if(cert?.step==="prepare"){result.notes.push("prepared");return result;}
+        next["Discovery intake"]=b["Discovery intake"]!;
+        await fresh();
+        const canonical=await withAuthoritativeCanonicalMutation(authority,session,requestId,clock,async()=>{
+          if(receipt || row[6]==="COMMITTED" || !data.length) return false;
+          await fresh();
+          if(!await batchWrite(sheet,token,data)) return false;
+          const observed=await read();
+          await verify();
+          return same(observed,next) && planFor(validateBook(observed),command).status==="IDENTICAL_NOOP";
+        });
+        requireProof(canonical.outcome==="committed" || canonical.outcome==="committed_replay","mutation "+canonical.outcome);
+        if(canonical.outcome==="committed_replay"){
+          requireProof(plan.status==="IDENTICAL_NOOP","replay projection mismatch");
+          result.noop++;
+        }else result.committed++;
+        b=next;
+        await fresh();
+        if(cert?.step==="commit"){result.notes.push("committed before receipt");return result;}
+        if(!receipt){
+          const at=new Date(clock()).toISOString();
+          const proof=await seal(key,sheet,"commit",[...row.slice(0,6),at]);
+          const terminal=["coordinator",requestId,digest,"COMMITTED",proof,at];
+          const receipts=b["Mutation receipts"]!;
+          await verify();
+          requireProof(await batchWrite(sheet,token,[{range:"'Mutation receipts'!A"+(receipts.length+1),values:[terminal]}]),"receipt write");
+          receipts.push(terminal);
+          requireProof(same(await read(),b),"receipt readback");
+        }
+        if(row[6]!=="COMMITTED") await status("COMMITTED","COMMITTED","");
+        if(command.kind==="insert") runs.add(discoveryRunId);
+      }
+      if(!cert) for(const run of runs){
+        await fresh();
+        const rows=b["Discovery intake"]!.slice(1).filter(r=>r[1]===run);
+        if(rows.length!==1 || rows[0]![6]!=="COMMITTED") continue;
+        const manifest=discoveryRunManifestMap(b["Discovery run manifest"]!).get(run);
+        if(!manifest) continue;
+        const plan=buildDigestPlanSheetRow({discoveryRunId:run,digestRunId:run,manifest,config,now:new Date(clock()),snapshot:validateBook(b),
+          intakeRows:rows.map(r=>({discoveryRunId:run,requestId:String(r[2]),status:String(r[6]),outcome:String(r[7])})),
+          ledger:b["Digest ledger"]!.slice(1).map(r=>({digestRunId:String(r[0]),opportunityId:String(r[1]),recipientEmail:String(r[2]),status:String(r[3])}))});
+        if(plan.suppressDelivery || !plan.eligibleOpportunityIds.length) continue;
+        const plans=b["Digest delivery plan"]!;
+        requireProof(!plans.some(r=>r[0]===run),"plan exists");
+        const values=digestPlanRowValues(plan);
+        await verify();
+        requireProof(await batchWrite(sheet,token,[{range:"'Digest delivery plan'!A"+(plans.length+1),values:[values]}]),"plan write");
+        plans.push(values);
+        requireProof(same(await read(),b),"plan readback");
+      }
+      return result;
+    } finally {
+      const released=await authority.release(session,clock());
+      requireProof(released.ok,"release unconfirmed; reconcile");
     }
-    if (canonical.outcome === "committed_replay") {
-      committed++;
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "COMMITTED",
-        outcome: "COMMITTED",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: canonical.reason,
-      });
-      continue;
-    }
-    if (canonical.outcome === "blocked") {
-      rejected++;
-      notes.push(`${intakeId}: ${canonical.reason}`);
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "REJECTED",
-        outcome: "BLOCKED",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: canonical.reason,
-      });
-      continue;
-    }
-    if (canonical.outcome === "uncertain") {
-      rejected++;
-      notes.push(`${intakeId}: ${canonical.reason}`);
-      await updateIntakeStatusRow(config, token, sheetRow, {
-        status: "FAILED",
-        outcome: "UNKNOWN",
-        principal: "coordinator",
-        processedAt: new Date(clock()).toISOString(),
-        rejectionReason: canonical.reason,
-      });
-      continue;
-    }
-    committed++;
-    await updateIntakeStatusRow(config, token, sheetRow, {
-      status: "COMMITTED",
-      outcome: "COMMITTED",
-      principal: "coordinator",
-      processedAt: new Date(clock()).toISOString(),
-      rejectionReason: "",
-    });
-    const refreshed = await readRegistrySnapshot(config, token);
-    if (refreshed) state.snapshot = refreshed;
-  }
-
-  const latestSnapshot = (await readRegistrySnapshot(config, token)) ?? snapshot;
-  const latestIntake = await readIntakeQueue(config, token);
-  const manifestRows = await readDiscoveryRunManifest(config, token);
-  await syncDigestPlansForRuns(config, token, [...touchedDiscoveryRuns], latestSnapshot, latestIntake, manifestRows, clock);
-
-  await writeWriterCoordination(config, token, releasedLease(session.fence, clock()));
-  const released = await authority.release(session, clock());
-  if (!released.ok) notes.push(`Writer authority release failed: ${released.reason}`);
-
-  return {
-    processed,
-    committed,
-    noop,
-    rejected,
-    blocked: false,
-    leaseFence: session.fence,
-    writerAuthority: authority.implementationLabel(),
-    writerAuthorityProductionReady: authorityReady,
-    notes,
-  };
+  }catch(e){return fail(e);}
 }
 
 export type QueueDiscoveryIntakeResult =

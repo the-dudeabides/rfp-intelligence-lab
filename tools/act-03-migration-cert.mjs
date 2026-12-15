@@ -30,5 +30,17 @@ try {
   assert(rls.total===4&&rls.enabled===4,"RLS parity failed");
   const {rows:[probe]}=await c.query("select public.rfp_writer_authority_probe() as result");
   assert(probe.result?.ok===true,"authority probe failed");
+  const peer=new pg.Client({connectionString:raw});
+  await peer.connect();
+  try {
+    await c.query("select public.rfp_set_administrative_pause(false,$1)",[Date.now()]);
+    const acquire=async(db,n)=>(await db.query("select public.rfp_acquire_writer_session($1,$2,'intelligence',60000,$3) as r",["worker-"+n,"window-"+n,Date.now()])).rows[0].r;
+    const pair=await Promise.all([acquire(c,0),acquire(peer,1)]);
+    assert(pair.filter(x=>x.acquired===true).length===1 && pair.filter(x=>x.acquired===false).length===1,"two-connection exclusion");
+    const n=pair.findIndex(x=>x.acquired),fence=pair[n].fence;
+    const release=async(f)=>(await peer.query("select public.rfp_release_writer_session($1,$2,$3) as r",["worker-"+n,f,Date.now()])).rows[0].r;
+    assert(!(await release(fence+1)).released && (await release(fence)).released,"release fencing");
+    console.log("ACT05 independent worker and stale fence PASS");
+  } finally {await peer.end();}
   console.log("__ACT03A_JSON__"+JSON.stringify({status:"PASS",version:initial.version,migrations,rpc,rls,probe:probe.result})+"__END__");
 } finally {await c.end();}

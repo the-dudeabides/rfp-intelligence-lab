@@ -83,7 +83,9 @@ export function buildDigestPlanSheetRow(input: {
     writable: false,
     writerMode: input.config.writerMode,
   });
-  const activeEligible = registry.opportunities.filter((o) => {
+  const inserted=new Set(input.snapshot.activity.slice(1).filter(r=>r[3]===input.discoveryRunId && r[1]===1).map(r=>r[0]));
+  const candidates=registry.opportunities.filter(o=>inserted.has(o.id));
+  const activeEligible = candidates.filter((o) => {
     const bucket = lifecycle(o, input.now);
     return bucket === "Active" || bucket === "Verification";
   }).length;
@@ -96,7 +98,7 @@ export function buildDigestPlanSheetRow(input: {
   );
   const plan = planDigestDelivery({
     now: input.now,
-    opportunities: registry.opportunities,
+    opportunities: candidates,
     digestRunId: input.digestRunId,
     recipients: input.config.digestRecipients,
     ledger: input.ledger,

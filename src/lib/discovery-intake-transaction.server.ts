@@ -190,6 +190,7 @@ function sheetsReconcileStatus(
   meta: { discoveryRunId: string; requestId: string },
   digest: string,
 ): SheetsReconcileResult {
+  if (!rows.length || rows.slice(1).some(r=>r[2]===meta.requestId && r[0]!==intakeId)) return {kind:"identity_mismatch",reason:"header_or_global_request_conflict"};
   const matches = rows.slice(1).filter((r) => String(r[0] ?? "") === intakeId);
   if (!matches.length) return { kind: "absent" };
   if (matches.length > 1) {

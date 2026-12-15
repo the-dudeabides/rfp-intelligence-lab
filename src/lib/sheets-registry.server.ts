@@ -105,8 +105,8 @@ export async function readRange(config: RegistryConfig, token: string, range: st
 
 export async function readIntakeQueue(config: RegistryConfig, token: string): Promise<unknown[][]> {
   const rows = await readRange(config, token, "Discovery intake!A:K");
-  if (!rows.length) return [[...intakeHeaders]];
-  if (rows[0]?.length !== intakeHeaders.length || !intakeHeaders.every((h, i) => rows[0]?.[i] === h)) return [[...intakeHeaders]];
+  if (!rows.length) return [];
+  if (rows[0]?.length !== intakeHeaders.length || !intakeHeaders.every((h, i) => rows[0]?.[i] === h)) return [];
   return rows;
 }
 
@@ -114,14 +114,14 @@ export async function readDiscoveryStagingQueue(
   config: RegistryConfig,
   token: string,
 ): Promise<unknown[][]> {
-  if (!config.discoveryStagingSheet) return [[...discoveryStagingQueueHeaders]];
+  if (!config.discoveryStagingSheet) return [];
   const rows = await readRangeForSpreadsheet(config.discoveryStagingSheet, token, "Discovery staging!A:N");
-  if (!rows.length) return [[...discoveryStagingQueueHeaders]];
+  if (!rows.length) return [];
   if (
     rows[0]?.length !== discoveryStagingQueueHeaders.length ||
     !discoveryStagingQueueHeaders.every((h, i) => rows[0]?.[i] === h)
   ) {
-    return [[...discoveryStagingQueueHeaders]];
+    return [];
   }
   return rows;
 }

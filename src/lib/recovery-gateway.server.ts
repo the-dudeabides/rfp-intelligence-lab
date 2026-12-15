@@ -1,3 +1,6 @@
+import { certifyFixture } from "./ingestion-coordinator.server";
+import { checkpoints, isolated, type Cert } from "./act05-fixture.server";
+import { seal } from "./coordinator-book.server";
 import { acceptanceIsolationViolation } from "./acceptance-infrastructure.server";
 import { act04IsolationViolation, runAct04Acceptance, ACT04_STAGE_ID, type Act04Checkpoint } from "./act04-acceptance-coordinator.server";
 import {
@@ -184,6 +187,16 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if (path === "/api/coordinator/acceptance-certify" && req.method === "POST") {
       const auth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
       if (!auth.ok) return auth.response;
+      if (req.headers.get("x-rfp-certification")==="ACT05") {
+        if (!isolated(config,env) || !config.intakeSecret || config.intakeSecret===config.coordinatorSecret) return jsonResponse({error:"Isolation required"},403);
+        const body=await req.json() as Cert & {sha:string,expires:number,authorization:string};
+        if (!body || !checkpoints.includes(body.step) || !["insert","revision"].includes(body.kind)) return jsonResponse({error:"Invalid fixture"},400);
+        const sha=process.env["VERCEL_GIT_COMMIT_SHA"];
+        if (!sha || body.sha!==sha || !Number.isSafeInteger(body.expires) || body.expires<Date.now() || body.expires>Date.now()+120000 ||
+          body.authorization!==await seal(config.intakeSecret,config.sheet,"operator",[sha,body.kind,body.step,body.expires])) return jsonResponse({error:"Authorization required"},403);
+        const outcome=await certifyFixture(config,env,{step:body.step,kind:body.kind});
+        return jsonResponse({sha,...outcome},outcome.blocked?409:200);
+      }
       const violation = act04IsolationViolation(config, env);
       if (violation) return jsonResponse({ error: violation }, 403);
       if (!req.headers.get("content-type")?.startsWith("application/json")) return jsonResponse({ error: "JSON required" }, 415);
@@ -321,7 +334,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       if (!/^[-a-zA-Z0-9_]{8,128}$/.test(requestId)) return jsonResponse({ error: "Invalid request ID" }, 400);
       const receiptAuth = guardCoordinatorOrIntakeBearer(req, config);
       if (!receiptAuth.ok) return receiptAuth.response;
-      const receipt = await lookupMutationReceipt(config, principal, requestId);
+      const receipt = await lookupMutationReceipt(config, principal, requestId, env);
       if (!receipt) return jsonResponse({ error: "Receipt not found" }, 404);
       return jsonResponse({ principal, requestId, ...receipt });
     }

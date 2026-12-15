@@ -73,55 +73,12 @@ describe("RFP-ACTIVATION-01A guarded acceptance", () => {
     ).toContain("WRITEBACK");
   });
 
-  it("ACT-01A-01 discovery runner reads receipts with intake bearer only", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (String(url).includes("Mutation%20receipts")) {
-          return Response.json({
-            values: [
-              ["Principal", "Request ID", "Payload digest", "Outcome status", "Outcome reason", "Recorded at"],
-              ["coordinator", "req-act-01a-001", "digest", "COMMITTED", "", "2026-12-12T12:01:00Z"],
-            ],
-          });
-        }
-        if (String(url).includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "t" });
-        return Response.json({ values: [] });
-      }),
-    );
-    const res = await recoveryGateway(
-      new Request(
-        `${origin}/api/mutation/receipt?principal=coordinator&requestId=req-act-01a-001`,
-        { headers: auth(intakeSecret) },
-      ),
-      baseEnv,
-    );
-    expect(res?.status).toBe(200);
-    const body = (await res?.json()) as { status?: string };
-    expect(body.status).toBe("COMMITTED");
-  });
-
-  it("ACT-01A-02 coordinator bearer still accepted on receipt route", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (String(url).includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "t" });
-        return Response.json({
-          values: [
-            ["Principal", "Request ID", "Payload digest", "Outcome status", "Outcome reason", "Recorded at"],
-            ["coordinator", "req-act-01a-001", "digest", "NOOP", "", "2026-12-12T12:01:00Z"],
-          ],
-        });
-      }),
-    );
-    const res = await recoveryGateway(
-      new Request(
-        `${origin}/api/mutation/receipt?principal=coordinator&requestId=req-act-01a-001`,
-        { headers: auth(coordinatorSecret) },
-      ),
-      baseEnv,
-    );
-    expect(res?.status).toBe(200);
+  it.each([intakeSecret,coordinatorSecret])("ACT-01A-01/02 authorizes receipt lookup but fails closed on unverified provider data",async secret=>{
+    const req=new Request(origin+"/api/mutation/receipt?principal=coordinator&requestId=req-act-01a-001",{headers:auth(secret)});
+    expect(guardCoordinatorOrIntakeBearer(req,baseConfig).ok).toBe(true);
+    vi.stubGlobal("fetch",vi.fn(async (url:string)=>String(url).includes("oauth2.googleapis.com/token")?
+      Response.json({access_token:"t"}):Response.json({values:[["coordinator","req-act-01a-001","digest","COMMITTED","","2026-12-12T12:01:00Z"]]})));
+    expect((await recoveryGateway(req,baseEnv))?.status).toBe(502);
   });
 
   it("ACT-01A-03 wrong bearer rejected when both secrets configured", () => {

@@ -1,3 +1,5 @@
+import { bookRead, validateBook, receiptValid, decodeIntake, same, planFor } from "./coordinator-book.server";
+import { writerAuthorityConfigFromEnv as proofConfig } from "./writer-authority.server";
 import { buildDigestPlanSheetRow, type IntakeOutcomeRow } from "./digest-plan-sheets.server";
 import {
   createDigestDeliveryAuthorityStore,
@@ -972,6 +974,21 @@ export async function runDigestDeliveryCoordinator(
       continue;
     }
 
+    if(mode==="gmail"){
+      const b=await bookRead(config.sheet,token);
+      const current=validateBook(b);
+      const scope=b["Discovery intake"]!.slice(1).filter(r=>r[1]===discoveryRunId);
+      const q=scope[0];
+      const receipt=b["Mutation receipts"]!.slice(1).find(r=>r[1]===q?.[2]);
+      if(scope.length!==1 || !q || q[6]!=="COMMITTED" || q[4]!=="insert" || digestRunId!==discoveryRunId ||
+         !receipt || !await receiptValid(proofConfig(env).supabaseServiceKey,config.sheet,q,receipt) ||
+         !same(current,snapshot) || !same(intake,b["Discovery intake"]) || !same(manifestRows,b["Discovery run manifest"]) ||
+         !same(planRows,b["Digest delivery plan"]) || !same(ledgerRows,b["Digest ledger"]) ||
+         planFor(current,decodeIntake(q).command).status!=="IDENTICAL_NOOP"){
+        suppressed++;
+        continue;
+      }
+    }
     const eligible = registry.opportunities.filter((o) => plan.eligibleOpportunityIds.includes(o.id));
     for (const email of recipients) {
       const scope = plan.recipientDelivery.find((r) => r.email.toLowerCase() === email.toLowerCase());
