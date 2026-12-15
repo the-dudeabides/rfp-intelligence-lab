@@ -1,4 +1,5 @@
 import { acceptanceIsolationViolation } from "./acceptance-infrastructure.server";
+import { act04IsolationViolation, runAct04Acceptance, ACT04_STAGE_ID, type Act04Checkpoint } from "./act04-acceptance-coordinator.server";
 import {
   guardCoordinatorOrIntakeBearer,
   guardMachineBearer,
@@ -54,6 +55,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
   const routes = [
     "/api/discovery/intake",
     "/api/coordinator/run",
+    "/api/coordinator/acceptance-certify",
     "/api/coordinator/init-worksheets",
     "/api/mutation/receipt",
     "/api/digest/plan",
@@ -177,6 +179,21 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
         sheetsDigestPlan: "Digest delivery plan → Suppress delivery, Recipient delivery JSON",
         receiptLookup: `/api/mutation/receipt?principal=coordinator&requestId=${encodeURIComponent(parsed.payload.requestId)}`,
       });
+    }
+
+    if (path === "/api/coordinator/acceptance-certify" && req.method === "POST") {
+      const auth = guardMachineBearer(req, config.coordinatorSecret, "RFP_COORDINATOR_SECRET");
+      if (!auth.ok) return auth.response;
+      const violation = act04IsolationViolation(config, env);
+      if (violation) return jsonResponse({ error: violation }, 403);
+      if (!req.headers.get("content-type")?.startsWith("application/json")) return jsonResponse({ error: "JSON required" }, 415);
+      let body: { stagingRowId?: string; checkpoint?: Act04Checkpoint };
+      try { body = await req.json(); } catch { return jsonResponse({ error: "Invalid JSON" }, 400); }
+      if (!body || body.stagingRowId !== ACT04_STAGE_ID || !["after-intake", "after-commit", "complete"].includes(body.checkpoint || "")) {
+        return jsonResponse({ error: "Exact ACT-04 fixture and checkpoint required" }, 400);
+      }
+      const result = await runAct04Acceptance(config, env, body.checkpoint!);
+      return jsonResponse(result, result.ok ? 200 : 409);
     }
 
     if (path === "/api/coordinator/run" && req.method === "POST") {
