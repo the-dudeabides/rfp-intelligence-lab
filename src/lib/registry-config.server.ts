@@ -17,6 +17,9 @@ export type RegistryConfig = {
   digestFromEmail: string;
   digestTestRecipient: string;
   digestTestSendAuthorized: boolean;
+  digestTestGmailAuthorized: boolean;
+  /** Isolated ChatGPT staging workbook (never the canonical registry). */
+  discoveryStagingSheet: string;
 };
 
 export type EnvBindingSource = "binding" | "process" | "none";
@@ -119,6 +122,33 @@ export function guardMachineBearer(
   return { ok: true };
 }
 
+/**
+ * Operator routes that discovery runners may call without coordinator privilege.
+ * Accepts either configured machine credential (constant-time per secret).
+ */
+export function guardCoordinatorOrIntakeBearer(
+  request: Request,
+  config: RegistryConfig,
+): MachineBearerGuardResult {
+  const hasCoordinator = Boolean(config.coordinatorSecret);
+  const hasIntake = Boolean(config.intakeSecret);
+  if (!hasCoordinator && !hasIntake) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error: "Machine authentication not configured",
+          credentials: ["RFP_COORDINATOR_SECRET", "RFP_DISCOVERY_INTAKE_SECRET"],
+        },
+        503,
+      ),
+    };
+  }
+  if (hasCoordinator && bearerAuthorized(request, config.coordinatorSecret)) return { ok: true };
+  if (hasIntake && bearerAuthorized(request, config.intakeSecret)) return { ok: true };
+  return { ok: false, response: jsonResponse({ error: "Unauthorized" }, 401) };
+}
+
 export function allowedEmails(env: unknown): string[] {
   return [binding(env, "GOOGLE_ALLOWED_EMAILS"), binding(env, "GOOGLE_ADDITIONAL_ALLOWED_EMAILS")]
     .flatMap((value) => value.split(","))
@@ -182,6 +212,8 @@ export function registryConfig(env: unknown): RegistryConfig | null {
     digestFromEmail: binding(env, "RFP_DIGEST_FROM_EMAIL"),
     digestTestRecipient: binding(env, "RFP_DIGEST_TEST_RECIPIENT").toLowerCase(),
     digestTestSendAuthorized: binding(env, "RFP_DIGEST_TEST_SEND_AUTHORIZED") === "true",
+    digestTestGmailAuthorized: binding(env, "RFP_DIGEST_TEST_GMAIL_AUTHORIZED") === "true",
+    discoveryStagingSheet: binding(env, "GOOGLE_DISCOVERY_STAGING_SPREADSHEET_ID"),
   };
 }
 

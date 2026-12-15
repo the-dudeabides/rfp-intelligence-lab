@@ -4,16 +4,32 @@ import pg from "pg";
 
 const MIGRATION_DIR = path.resolve(process.cwd(), "supabase/migrations");
 
+/**
+ * Legacy regression suites reset all authority tables. Only an explicit disposable
+ * localhost database may run those suites; hosted acceptance is never a reset target.
+ */
 export function writerAuthorityDatabaseUrl(): string | null {
-  return (
-    process.env["RFP_WRITER_AUTHORITY_DATABASE_URL"] ||
-    process.env["DATABASE_URL"] ||
-    process.env["SUPABASE_DB_URL"] ||
-    null
-  );
+  const raw = process.env["RFP_DISPOSABLE_TEST_DATABASE_URL"];
+  if (!raw || process.env["RFP_ALLOW_DESTRUCTIVE_POSTGRES_TESTS"] !== "true") return null;
+  const target = new URL(raw);
+  if (!["postgresql:", "postgres:"].includes(target.protocol) ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)) {
+    throw new Error("Destructive regression tests require a dedicated disposable localhost database");
+  }
+  return raw;
+}
+
+/** Non-destructive ACT-02B uses only its explicitly named acceptance connection. */
+export function acceptanceWriterAuthorityDatabaseUrl(): string | null {
+  return process.env["RFP_WRITER_AUTHORITY_DATABASE_URL"] || null;
+}
+
+function assertDisposableTestEnabled(): void {
+  if (!writerAuthorityDatabaseUrl()) throw new Error("Destructive PostgreSQL test execution is disabled");
 }
 
 export async function applyWriterAuthorityMigrations(client: pg.Client): Promise<void> {
+  assertDisposableTestEnabled();
   const files = readdirSync(MIGRATION_DIR)
     .filter((f) => f.endsWith(".sql"))
   .sort();
@@ -24,6 +40,7 @@ export async function applyWriterAuthorityMigrations(client: pg.Client): Promise
 }
 
 export async function resetWriterAuthorityState(client: pg.Client): Promise<void> {
+  assertDisposableTestEnabled();
   await client.query(`
     update rfp_authority.writer_state
     set mode = 'paused', owner = '', window_id = '', fence = 0, expires_at_ms = 0,
@@ -31,6 +48,7 @@ export async function resetWriterAuthorityState(client: pg.Client): Promise<void
         administrative_pause = false;
     truncate rfp_authority.mutation_audit restart identity;
     truncate rfp_authority.digest_delivery_attempt;
+    truncate rfp_authority.discovery_intake_claim;
   `);
 }
 

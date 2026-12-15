@@ -343,7 +343,19 @@ export function createMemoryDigestDeliveryAuthorityStore(
   };
 }
 
+let sharedMemoryDigestDeliveryAuthority: DigestDeliveryAuthorityStore | null = null;
+
 export function createDigestDeliveryAuthorityStore(env: unknown, mode: "supabase" | "memory"): DigestDeliveryAuthorityStore {
-  if (mode === "memory") return createMemoryDigestDeliveryAuthorityStore();
+  if (mode === "memory") {
+    if (!sharedMemoryDigestDeliveryAuthority) {
+      sharedMemoryDigestDeliveryAuthority = createMemoryDigestDeliveryAuthorityStore();
+    }
+    return sharedMemoryDigestDeliveryAuthority;
+  }
   return createSupabaseDigestDeliveryAuthorityStore(writerAuthorityConfigFromEnv(env));
+}
+
+/** Reset process-local digest authority (isolated tests only). */
+export function resetMemoryDigestDeliveryAuthorityForTests(): void {
+  sharedMemoryDigestDeliveryAuthority = null;
 }

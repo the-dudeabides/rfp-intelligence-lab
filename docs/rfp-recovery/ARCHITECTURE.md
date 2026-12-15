@@ -41,8 +41,10 @@ Authoritative ingestion coordinator
 |--------|------|------|------------|
 | POST | `/api/discovery/intake` | `RFP_DISCOVERY_INTAKE_SECRET` | Optional |
 | POST | `/api/coordinator/run` | `RFP_COORDINATOR_SECRET` | Hosted cron only |
-| GET | `/api/mutation/receipt` | Coordinator or intake secret | Operator |
-| GET | `/api/digest/plan` | Coordinator or intake secret | Operator |
+| GET | `/api/discovery/runtime-auth-diagnostic` | `RFP_DISCOVERY_INTAKE_SECRET` | Discovery runner |
+| GET | `/api/mutation/receipt` | Coordinator **or** intake bearer | Discovery / operator |
+| GET | `/api/digest/plan` | Coordinator **or** intake bearer | Discovery / operator |
+| POST | `/api/digest/deliver-test/gmail` | Coordinator + `RFP_DIGEST_TEST_GMAIL_AUTHORIZED` | Acceptance only |
 
 Existing OAuth routes unchanged.
 

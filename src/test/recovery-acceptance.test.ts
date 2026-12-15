@@ -1,3 +1,4 @@
+import { intakeHeaders } from "@/lib/coordination-contract";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { recoveryGateway } from "@/lib/recovery-gateway.server";
 import { parseDiscoveryIntake } from "@/lib/discovery-intake";
@@ -17,6 +18,8 @@ const baseEnv: Record<string, string> = hostingTestEnv({
   RFP_DISCOVERY_INTAKE_SECRET: intakeSecret,
   RFP_COORDINATOR_SECRET: coordinatorSecret,
   RFP_REGISTRY_REFRESH_TOKEN: "refresh-token",
+  RFP_WRITER_AUTHORITY_MODE: "memory",
+  RFP_WRITER_AUTHORITY_ALLOW_MEMORY: "true",
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -36,7 +39,14 @@ const insertPayload = {
 
 describe("RFP recovery acceptance mapping", () => {
   it("RFP-001 authenticated discovery intake", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ access_token: "t" })).mockResolvedValueOnce(Response.json({ updates: {} })));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ access_token: "t" }))
+        .mockResolvedValueOnce(Response.json({ values: [intakeHeaders] }))
+        .mockResolvedValueOnce(Response.json({ updates: {} })),
+    );
     const r = await recoveryGateway(
       new Request(origin + "/api/discovery/intake", {
         method: "POST",

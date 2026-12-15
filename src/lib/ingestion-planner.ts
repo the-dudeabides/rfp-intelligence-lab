@@ -57,7 +57,7 @@ export function planRevision(snapshot:Snapshot,b:RevisionBundle):RevisionPlan{
  if(typeof id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(id)||typeof v!=="number"||!Number.isInteger(v)||v<1||n[0]!==id||n[1]!==old[1]||n[3]!==old[3]||n[10]!==v+1||!url(n[9]))return denyRevision("Identity or version changed incorrectly");
  if(b.evidence[0]!==id||b.evidence[2]!==run||!url(b.evidence[1])||!validText(b.evidence[3])||b.activity[0]!==id||b.activity[1]!==v+1||b.activity[3]!==run||!validText(b.activity[2])||String(b.activity[2]).startsWith("APP:"))return denyRevision("Invalid revision provenance");
  if(b.kind==="closure"?n[7]!=="Closed":!["Research","Verifying","Market intelligence"].includes(String(n[7])))return denyRevision("Unsupported intelligence disposition");
- if(["Archived","Declined","No-bid"].includes(String(old[7])))return denyRevision("Preserve existing manual disposition");
+ if(!["Research","Verifying","Market intelligence"].includes(String(old[7])) || old[8]!==n[8])return denyRevision("Preserve existing manual disposition");
  if(n[5]!==old[5]||n[6]!==old[6])return denyRevision("Budget changes require separate validated contract");
  if(same(old.slice(0,10),n.slice(0,10),10))return denyRevision("No material opportunity change");
  const current=snapshot.opportunities.slice(1).filter(r=>r[0]===id);

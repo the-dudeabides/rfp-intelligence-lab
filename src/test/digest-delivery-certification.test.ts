@@ -31,6 +31,8 @@ const baseConfig = {
   digestFromEmail: "rupert.janesko@gmail.com",
   digestTestRecipient: "josh.hirsch@gmail.com",
   digestTestSendAuthorized: true,
+  digestTestGmailAuthorized: false,
+  discoveryStagingSheet: "",
 } satisfies RegistryConfig;
 
 afterEach(() => vi.unstubAllGlobals());

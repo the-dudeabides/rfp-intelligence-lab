@@ -34,10 +34,17 @@ After discovery completes:
 
 5. Record each successful send in `Digest ledger` with `(digest_run_id, canonical_opportunity_id, recipient_email)` when not using hosted delivery coordinator.
 
-### Optional operator HTTP (not required for ChatGPT)
+### Optional HTTP (scheduled runner)
 
-- `GET /api/mutation/receipt?principal=coordinator&requestId=…`
-- `GET /api/digest/plan?digestRunId=…&ingestionState=…`
+When Josh enables HTTP intake on preview acceptance:
+
+1. Store **`RFP_DISCOVERY_INTAKE_SECRET`** in the ChatGPT Action secret vault — never paste values into prompts (reference secret **names** only).
+2. Preflight: `GET /api/discovery/runtime-auth-diagnostic` (intake bearer).
+3. Submit: `POST /api/discovery/intake` (JSON contract).
+4. Reconcile: `GET /api/mutation/receipt?principal=coordinator&requestId=…` — intake bearer is sufficient; coordinator secret is **not** required for discovery runners.
+5. Plan check: `GET /api/digest/plan?digestRunId=…&ingestionState=…` (intake or coordinator bearer).
+
+Sheets-first intake remains valid; HTTP is additive for acceptance certification (`RFP-ACTIVATION-01A`).
 
 ## Permissions
 

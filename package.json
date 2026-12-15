@@ -13,7 +13,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:writer-authority:postgres": "vitest run src/test/writer-authority-postgres.acceptance.test.ts",
-    "test:digest-delivery:postgres": "vitest run src/test/digest-delivery-postgres.acceptance.test.ts"
+    "test:digest-delivery:postgres": "vitest run src/test/digest-delivery-postgres.acceptance.test.ts",
+    "test:discovery-intake:postgres": "vitest run src/test/discovery-intake-postgres.acceptance.test.ts",
+    "test:act-02b:postgres": "vitest run src/test/act-02b-postgres.certification.test.ts",
+    "cert:act-02c-02e:hosted": "node tools/act-02c-02e-hosted-cert.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",
