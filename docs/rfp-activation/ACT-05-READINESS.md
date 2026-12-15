@@ -1,10 +1,10 @@
 # ACT-05 readiness | December 15, 2026 ET
 
-**NO-GO.** PR [13](https://github.com/the-dudeabides/rfp-intelligence-lab/pull/13) remains unmerged. No activation is authorized. The Git commit containing this document identifies the runner. Record the exact candidate with its operator transcript and independent readback before approval.
+**NO-GO.** PR [13](https://github.com/the-dudeabides/rfp-intelligence-lab/pull/13) remains unmerged. No activation is authorized. [Isolated acceptance passed](ACT-05-HOSTED-EVIDENCE.md) at 561176bad224786ecb12466b88a3c470c6b5c389. The evidence-only successor is not a production release.
 
 ## Evidence boundaries
 
-The [first implementation](https://github.com/the-dudeabides/rfp-intelligence-lab/commit/4423001d1d39885084f36fbaf09a304ab1a3850b) passed build, TypeScript, eleven ACT-05 tests, ten migrations and the independent connection/stale release test on PostgreSQL 17 in [CI](https://github.com/the-dudeabides/rfp-intelligence-lab/actions/runs/49469083118). The full run failed an older mock which supplied a missing header. This candidate fixes that mock and adds both fixture paths under simulation. Require both new jobs green before execution.
+The [first implementation](https://github.com/the-dudeabides/rfp-intelligence-lab/commit/4423001d1d39885084f36fbaf09a304ab1a3850b) passed build, TypeScript, eleven ACT-05 tests, ten migrations and the independent connection/stale release test on PostgreSQL 17 in [CI](https://github.com/the-dudeabides/rfp-intelligence-lab/actions/runs/49469083118). The full run failed an older mock which supplied a missing header. The corrected candidate passed both [CI jobs](https://github.com/the-dudeabides/rfp-intelligence-lab/actions/runs/49469654499).
 
 Production alias rfp-intelligence-lab.vercel.app points to dpl_8ECqRSMjRWQkfTGcjSPWsjVhnwbA at [8b4e242](https://github.com/the-dudeabides/rfp-intelligence-lab/commit/8b4e242c09dbedfdc64de905b58d7004732e8ef7), verified identical to main by comparison. PR #17 brought HPH auth and design changes. Preserve those changes and revalidate merged-tree login, package.json and registry-gateway.server.ts before release. Do not promote the branch preview.
 
@@ -18,11 +18,11 @@ Acceptance pcccjzfiidkulktblqmr started paused at fence 7 with 27 audit events, 
 - Only verified inserts with a complete manifest can seed a plan. No new plans for zero results, revisions, partial or failed runs. Reconcile missing plans manually before enabling delivery. No automatic backlog replay. This pilot supports one insert per canonical search run. Confirm upstream manifest/ID semantics before extending to multi-opportunity submissions.
 - Partial and lost-provider responses are fault simulations only. No destructive hosted failure injection. No actual Gmail. A killed operator process or connection loss may prevent finally cleanup. Independently check pause before any retry.
 
-## Operator acceptance and readback still required
+## Acceptance closed and release approval boundary
 
-Use tools/act-05-hosted-cert.mjs with the exact CI-passing SHA in the existing authorized operator shell. No secrets in arguments or transcripts. Require clean paused baseline, historical data fingerprints and absent requests before release of pause. The supervisor holds one lease during a competing call. Then verify each prepare, commit without receipt, repair and completed replay. Stop on first anomaly. Inspect before any rerun.
+The [operator run and independent comparison](ACT-05-HOSTED-EVIDENCE.md) passed. Both fixed identities are consumed. Do not rerun the operator script. Controlled recovery and actual provider uncertainty remain separate matrix entries.
 
-Independently verify req-act05-insert-001 and req-act05-revision-001 each have one COMPLETED claim, one mutation_begin and one committed at matching owner/fence, one signed receipt after commit and one terminal queue row. Expect Opportunities and Qualification each 1 row, Evidence and Activity each 2, Search runs 3, intake 5 and receipts 3 excluding headers. RFP-ACT05-FICTION-001 remains one identity, version 2, deadline 2027-02-08. Compare every earlier row, both staging records, all digest tables and ledger, and unchanged tabs. Require final pause, no owner/inflight/uncertainty, disabled flags and latest READY alias.
+Recommended next approval is schema-only for knlbupzwcehswsuaffpj. Review the final three migration files in the pinned chain below, in order, in one controlled transaction after backup and a fresh inventory. The last script changes execution privileges across all public rfp_ functions. Stop if the inventory differs from the reviewed 16 before or 20 after, or privileges or RLS differ. Roll back the transaction on mismatch. No merge, production registry writes, email, deployment or schedule change is included. Keep the writer paused through verification. Require separate integrated application approval.
 
 ## Production prerequisites and rollback
 

@@ -13,7 +13,7 @@ Environment legend:
 |--------|------|---------|---------|------|------------|
 | LOCAL | 50 | 1 | 0 | 0 | 51 |
 | HOSTED | 0 | 0 | 5 | 0 | 5 |
-| ISOLATED | 11 | 1 | 2 | 0 | 14 |
+| ISOLATED | 12 | 1 | 1 | 0 | 14 |
 | SCHEDULED | 1 | 0 | 2 | 0 | 3 |
 
 Notes:
@@ -82,7 +82,7 @@ Notes:
 | ACT-01A-04 | Acceptance mode canonical registry guard | LOCAL | PASS | `acceptance-infrastructure.server.ts` |
 | ACT-01A-05 | UTF-8 digest MIME encoding | LOCAL | PASS | `activation-01a.acceptance.test.ts` |
 | ACT-01A-06 | Gmail synthetic test path authorization gate | LOCAL | PASS | `deliver-test/gmail` route |
-| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | ACT-04 verifies fixed-fixture zero-run coordinator and terminal receipt; general opportunity mutation path not certified |
+| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | ACT-04 zero-run and ACT-05 nonzero insert/revision verified. Actual ambiguous provider recovery remains open |
 | ACT-01A-08 | Scheduled runner HTTP intake (ChatGPT secret vault) | SCHEDULED | NOT RUN | Intake diagnostic + POST acceptance |
 | ACT-02B-01 | Independent-connection Postgres concurrency certification | ISOLATED | PASS | Recertified 6/6: `ACT-02B-2026-12-15T03-44-51-589Z`, PIDs 46811/46812; 3 new tagged claims independently read back |
 | ACT-02C-01 | Preview negative runtime auth (no bearer) | ISOLATED | PASS | Operator runner `ACT-02C02E-2026-12-15T03-59-35-583Z` HTTP/DB PASS; also intake-only drain rejected |
@@ -102,11 +102,11 @@ ACT-03 evidence: [ACT-03-HOSTED-EVIDENCE.md](../rfp-activation/ACT-03-HOSTED-EVI
 | ID | Scenario | Env | Result | Evidence |
 |----|----------|-----|--------|----------|
 | ACT-04D | Hosted after-intake and after-commit checkpoint recovery and replay | ISOLATED | PASS | One authoritative begin and commit; no duplicate intake, run, or receipt |
-| ACT-04E-01 | Generic coordinator multi-table nonzero insert/revision with terminal receipt | ISOLATED | NOT RUN | ACT-05 shared coordinator implemented. Hosted nonzero insert, amendment and independent readback pending |
+| ACT-04E-01 | Generic coordinator multi-table nonzero insert/revision with terminal receipt | ISOLATED | PASS | ACT-05 561176b hosted insert, amendment, replay and independent readback. Audit pairs 34/35 and 44/45 |
 | ACT-04E-02 | Actual ambiguous external mutation recovery | ISOLATED | NOT RUN | Local fail-closed quarantine test passes; hosted interrupted provider write not executed |
 
 ACT-04 evidence: [ACT-04-HOSTED-EVIDENCE.md](../rfp-activation/ACT-04-HOSTED-EVIDENCE.md). Production remains NO-GO.
 
 ## ACT-05 checkpoint
 
-[Engineering evidence and rollback](../rfp-activation/ACT-05-READINESS.md). The existing ACT-04E rows remain open. Local provider simulation, disposable PostgreSQL and isolated operator execution are separate gates. Keep production on hold.
+[Engineering evidence and rollback](../rfp-activation/ACT-05-READINESS.md). [ACT-05 isolated results](../rfp-activation/ACT-05-HOSTED-EVIDENCE.md) close ACT-04E-01. ACT-04E-02 remains open. Local provider simulation, disposable PostgreSQL and isolated operator execution are separate gates. Keep production on hold.
