@@ -87,7 +87,8 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
     if(acceptanceBlocked)return jsonResponse({error:"Isolation required"},403);
     return dispatchWorker(req,env,config);
   }
-  if(envFlag(env,"RFP_RECURRING_INGESTION_ENABLED")&&req.method==="POST")
+  const supervised=String((env as Record<string,unknown>|undefined)?.["RFP_SUPERVISED_INGESTION"]??process.env["RFP_SUPERVISED_INGESTION"]??"").trim();
+  if((supervised||envFlag(env,"RFP_RECURRING_INGESTION_ENABLED"))&&req.method==="POST")
     return jsonResponse({error:"Dispatch only"},423);
   if(path==="/api/coordinator/controlled-run"){
     const auth=guardMachineBearer(req,config.coordinatorSecret,"RFP_COORDINATOR_SECRET");
