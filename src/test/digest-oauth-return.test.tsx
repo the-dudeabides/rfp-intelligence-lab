@@ -50,7 +50,7 @@ async function begin(returnTo: string, extra = "") {
     env,
   );
   const location = start?.headers.get("location");
-  const cookie = start?.headers.get("set-cookie")?.split(";")[0];
+  const cookie = start?.headers.get("set-cookie")?.match(/(?:^|,\s*)(__Host-rfp-flow=[^;,]+)/)?.[1];
   if (!location || !cookie) throw Error("Missing fixture OAuth flow");
   const state = new URL(location).searchParams.get("state");
   if (!state) throw Error("Missing fixture state");
