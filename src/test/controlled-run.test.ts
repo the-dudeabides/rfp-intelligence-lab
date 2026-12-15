@@ -1,0 +1,334 @@
+import {it,expect,vi,afterEach} from "vitest";
+import {fixture} from "../lib/act05-fixture.server";
+import {titles,project,type Book} from "../lib/coordinator-book.server";
+import {discoveryStagingQueueHeaders} from "../lib/coordination-contract";
+import {CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID as sheet} from "../lib/acceptance-infrastructure.server";
+import {recoveryGateway} from "../lib/recovery-gateway.server";
+import {selectCandidate} from "../lib/controlled-run.server";
+import {intakePayloadDigest} from "../lib/discovery-intake";
+
+const stage="1m-oUdUJk_WdWO3G3YzewVD71dirY1VCPZ0nlKe8Gxbg";
+const origin="https://rfp-intelligence-lab.vercel.app";
+const env={VERCEL_ENV:"production",RFP_WRITER_MODE:"intelligence",RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_AUTHORITY_MODE:"supabase",
+  RFP_SUPABASE_URL:"https://knlbupzwcehswsuaffpj.supabase.co",RFP_SUPABASE_SERVICE_ROLE_KEY:"mock",
+  RFP_APPLICATION_ORIGIN:origin,GOOGLE_SPREADSHEET_ID:sheet,GOOGLE_DISCOVERY_STAGING_SPREADSHEET_ID:stage,
+  GOOGLE_REDIRECT_URI:origin+"/api/auth/google/callback",GOOGLE_CLIENT_ID:"mock",GOOGLE_CLIENT_SECRET:"mock",
+  GOOGLE_ALLOWED_EMAILS:"test@example.invalid",RFP_REGISTRY_REFRESH_TOKEN:"mock",RFP_COORDINATOR_SECRET:"mock-coordinator",
+  RFP_DISCOVERY_INTAKE_SECRET:"mock-intake",RFP_CONTROLLED_INGESTION_ENABLED:"true",RFP_DISCOVERY_STAGING_DRAIN_ENABLED:"true"};
+const empty:Book={
+ "Opportunities": [
+  [
+   "ID",
+   "Issuer",
+   "Scope",
+   "Type",
+   "Deadline raw",
+   "Published USD",
+   "Budget basis",
+   "Review state",
+   "Next action / notes",
+   "Official URL",
+   "Version"
+  ]
+ ],
+ "Qualification": [
+  [
+   "ID",
+   "Profile",
+   "Gate status",
+   "Lower",
+   "Upper",
+   "Coverage %",
+   "Tier",
+   "Notes"
+  ]
+ ],
+ "Search runs": [
+  [
+   "Run ID",
+   "Date",
+   "Profile",
+   "Count",
+   "Notes"
+  ]
+ ],
+ "Sources": [
+  [
+   "Source ID",
+   "Category",
+   "Coverage"
+  ]
+ ],
+ "Activity": [
+  [
+   "ID",
+   "Version",
+   "Event",
+   "Run"
+  ]
+ ],
+ "Evidence": [
+  [
+   "ID",
+   "URL",
+   "Evidence origin",
+   "Verification status"
+  ]
+ ],
+ "Profiles": [
+  [
+   "Profile",
+   "Delivery",
+   "Geography",
+   "Budget floor",
+   "Status"
+  ]
+ ],
+ "Dashboard": [
+  [
+   "Acceptance fixture only"
+  ]
+ ],
+ "Discovery intake": [
+  [
+   "Intake ID",
+   "Discovery run ID",
+   "Request ID",
+   "Submitted at",
+   "Kind",
+   "Payload JSON",
+   "Status",
+   "Outcome",
+   "Principal",
+   "Processed at",
+   "Rejection reason"
+  ]
+ ],
+ "Writer coordination": [
+  [
+   "Mode",
+   "Owner",
+   "Window ID",
+   "Fence",
+   "Expires at ms",
+   "Updated at",
+   "Notes"
+  ],
+  [
+   "paused",
+   "",
+   "",
+   0,
+   0,
+   "",
+   "fixture"
+  ]
+ ],
+ "Mutation receipts": [
+  [
+   "Principal",
+   "Request ID",
+   "Payload digest",
+   "Outcome status",
+   "Outcome reason",
+   "Recorded at"
+  ]
+ ],
+ "Digest ledger": [
+  [
+   "Digest run ID",
+   "Canonical opportunity ID",
+   "Recipient email",
+   "Delivery status",
+   "Sent at",
+   "Attempt ID"
+  ]
+ ],
+ "Digest delivery plan": [
+  [
+   "Discovery run ID",
+   "Digest run ID",
+   "Intake complete",
+   "Ingestion state",
+   "Suppress delivery",
+   "Suppression reason",
+   "Eligible opportunity IDs",
+   "Recipient delivery JSON",
+   "Updated at"
+  ]
+ ],
+ "Discovery run manifest": [
+  [
+   "Discovery run ID",
+   "Expected submission count",
+   "Manifest request IDs JSON",
+   "Submission complete",
+   "Submission completed at",
+   "Zero eligible declared",
+   "Notes",
+   "Updated at"
+  ]
+ ],
+ "Digest delivery queue": [
+  [
+   "Delivery attempt ID",
+   "Digest run ID",
+   "Discovery run ID",
+   "Recipient email",
+   "Opportunity IDs JSON",
+   "Status",
+   "Lease owner",
+   "Created at",
+   "Updated at",
+   "Last error"
+  ]
+ ]
+};
+
+function gridResponse(spreadsheetId:string, book:Book, names:string[]) {
+  return {spreadsheetId,sheets:names.map(title=>({properties:{title},data:[{
+    rowData:book[title]!.map(row=>({values:row.map(v=>{
+      if(v==="")return {};
+      const value=typeof v==="number"?{numberValue:v}:typeof v==="boolean"?{boolValue:v}:{stringValue:v};
+      return {userEnteredValue:value,effectiveValue:value};
+    })}))
+  }]})).reverse()};
+}
+
+
+afterEach(()=>vi.unstubAllGlobals());
+function setup(fault=""){
+  const b=structuredClone(empty);
+  const f=fixture("insert"),p=f.payload;
+  const ts=new Date(Date.now()-3000).toISOString();
+  p.submittedAt=ts;
+  const bundle=f.command.kind==="insert"?f.command.bundle:null;
+  if(!bundle)throw Error();
+  const deadline=new Date(Date.now()+86400000).toISOString();
+  bundle.opportunity[4]=deadline;
+  bundle.opportunity[9]=bundle.evidence[1]="https://example.org/consulting";
+  bundle.run[1]=ts.slice(0,10);
+  bundle.qualification[1]=bundle.run[2]="LAB-US-01 v0.2";
+  const requestId=p.requestId;
+  const manifest={discoveryRunId:p.discoveryRunId,expectedSubmissionCount:1,manifestRequestIds:[requestId],
+    submissionComplete:true,zeroEligibleDeclared:false,submissionCompletedAt:ts,updatedAt:ts,notes:"",
+    verifiedAt:ts,deadlineUtc:deadline,deadlineRaw:deadline,issuerVerified:true,amendmentsChecked:true,inScope:true};
+  const row:unknown[]=[1,"stage-001",p.discoveryRunId,requestId,intakePayloadDigest(p),ts,"insert",JSON.stringify(p),
+    bundle.opportunity[9],JSON.stringify(manifest),ts,"PENDING"];
+  const rows:unknown[][]=[[...discoveryStagingQueueHeaders],row];
+  const q=b["Discovery intake"]!;
+  let claims=0,mutations=0;
+  vi.stubGlobal("fetch",async(input:URL|string,init:RequestInit={})=>{
+    const u=decodeURIComponent(String(input));
+    const json=(obj:unknown)=>Response.json(obj);
+    if(u.includes("oauth2."))return json({access_token:"mock"});
+    if(u.includes("fields="))return json(gridResponse(sheet,b,titles));
+    if(u.includes("Discovery staging")&&!init.method)return json({values:rows});
+    if(u.includes("Discovery intake")&&!init.method)return json({values:q});
+    const body=JSON.parse(String(init.body));
+    if(u.includes("readiness"))return json({ok:true,administrative_pause:fault==="pause"});
+    if(u.includes("acquire_writer"))return json({acquired:true,fence:1,expires_at_ms:Date.now()+60000});
+    if(u.includes("release_writer"))return json({released:true});
+    if(u.includes("verify_writer"))return json({valid:true});
+    if(u.includes("intake_claim"))return json(++claims===1?
+      {claimed:true,intake_id:f.id,status:"CLAIMED",disposition:"execution_grant",sheets_projection:"grant",fence:1}:
+      {already_completed:true,status:"COMPLETED",intake_id:f.id});
+    if(u.includes("intake_transition"))return json({ok:true});
+    if(u.includes(":append")){
+      q.push(body.values[0].slice(0,9));
+      if(fault==="moved")row[8]="changed";
+      if(fault==="concurrent")b["Profiles"]!.push(["unexpected"]);
+      return json({});
+    }
+    if(u.includes("begin_canonical"))return json({allowed:true});
+    if(u.includes("end_canonical"))return json({ok:true});
+    if(init.method==="PUT"){
+      if(u.includes("Discovery staging")){
+        if(fault==="ack")return new Response("",{status:503});
+        row.splice(11,3,...body.values[0]);return json({});
+      }
+      q[1]=q[1]!.slice(0,6).concat(body.values[0]);
+      if(q[1]!.at(-1)==="")q[1]!.pop();
+      return json({});
+    }
+    if(u.includes("batchUpdate")){
+      if(body.data.length===5)mutations++;
+      for(const a of body.data)b[a.range.split("'")[1]]!.push(a.values[0]);
+      return json({spreadsheetId:sheet,responses:body.data});
+    }
+    throw Error("Unexpected network");
+  });
+  const post=async(data:object,key="mock-coordinator",overrides={})=>{
+    const response=await recoveryGateway(new Request(origin+"/api/coordinator/controlled-run",{method:"POST",
+      headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(data)}),{...env,...overrides});
+    return {status:response!.status,data:await response!.json()};
+  };
+  async function approve(){
+    const v=await post({requestId,mode:"preview"});
+    expect(v.status).toBe(200);
+    return {mode:"commit",requestId,expires:v.data.expires,proof:v.data.proof};
+  }
+  return {post,approve,b,manifest,rows,row,requestId,counts:()=>[claims,mutations]};
+}
+it("commits one exact projection with a receipt before ACK and refuses replay",async()=>{
+  const t=setup(),cmd=await t.approve();
+  expect(t.counts()).toEqual([0,0]);
+  expect((await t.post(cmd)).data).toMatchObject({committed:1,fence:1});
+  expect(t.b["Mutation receipts"]![1]![3]).toBe("COMMITTED");
+  expect(t.row[11]).toBe("ACKED");
+  expect((await t.post(cmd)).status).toBe(409);
+  expect(t.counts()).toEqual([2,1]);
+});
+it("rejects the intake credential, disabled execution, stale proof and changed baseline",async()=>{
+  const t=setup(),cmd=await t.approve();
+  expect((await t.post(cmd,undefined,{VERCEL_ENV:"preview"})).status).toBe(409);
+  expect((await t.post(cmd,"mock-intake")).status).toBe(401);
+  expect((await t.post(cmd,undefined,{RFP_CONTROLLED_INGESTION_ENABLED:"false"})).status).toBe(423);
+  expect((await t.post({...cmd,expires:1})).status).toBe(409);
+  t.b["Profiles"]!.push(["change"]);
+  expect((await t.post(cmd)).status).toBe(409);
+  expect(t.counts()).toEqual([0,0]);
+});
+it.each(["pause","moved","concurrent","ack"])("holds on %s without duplicate projection",async fault=>{
+  const t=setup(fault),cmd=await t.approve();
+  expect((await t.post(cmd)).status).toBe(409);
+  expect(t.row[11]).toBe("PENDING");
+  expect((await t.post(cmd)).status).toBe(409);
+  expect(t.counts()[1]).toBe(fault==="ack"?1:0);
+});
+it.each(["old","source","expired","many","manifest","digest","unverified","issuer"])("blocks %s before intake",fault=>{
+  const {manifest:m,row,rows,b,requestId}=setup();
+  if(fault==="old")m.verifiedAt="2020-01-01T00:00:00Z";
+  if(fault==="expired")m.deadlineUtc=m.verifiedAt;
+  if(fault==="manifest")m.manifestRequestIds=["other-id"];
+  if(fault==="unverified")m.issuerVerified=false;
+  if(fault==="many")rows.push(row);
+  if(fault==="source")row[8]="https://other.invalid/";
+  if(fault==="digest")row[4]="changed";
+  if(fault==="issuer"){
+    const prior=fixture("insert");
+    Object.assign(b,project(b,prior.command).next);
+    const copy=JSON.parse(String(row[7]));
+    for(const key of ["opportunity","qualification","activity","evidence"])copy.bundle[key][0]="RFP-ALT-001";
+    copy.bundle.opportunity[2]="Alternative description";
+    row[7]=JSON.stringify(copy);
+    row[4]=intakePayloadDigest(copy);
+    expect(()=>selectCandidate(rows,b,requestId,Date.now())).toThrow(/issuer review/);
+    return;
+  }
+  row[9]=JSON.stringify(m);
+  expect(()=>selectCandidate(rows,b,requestId,Date.now())).toThrow();
+});
+
+it("accepts the reviewed recovery shape with historical staging and stops at evidence expiry",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const record=JSON.parse(readFileSync("docs/rfp-activation/ACT-06E-REVIEW.json","utf8")).staged;
+  const {payload:p,manifest:m,requestId}=record;
+  const row=[1,"ACT06E-SHASTA-001",p.discoveryRunId,requestId,JSON.stringify([p.discoveryRunId,requestId,p.kind,p.bundle]),p.submittedAt,p.kind,JSON.stringify(p),p.bundle.opportunity[9],JSON.stringify(m),p.submittedAt,"PENDING"];
+  const rows=[[...discoveryStagingQueueHeaders],[1,"old-stage","RFP-RUN-OLD","req-historical","","","","","","","","ACKED","past"],row];
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
+  expect(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("")).toBe(record.rowSha256);
+  const stamp=Date.parse(p.submittedAt);
+  expect(selectCandidate(rows,empty,requestId,stamp).projected.plan.status).toBe("INSERT");
+  expect(()=>selectCandidate(rows,empty,requestId,stamp+86400001)).toThrow(/stale/);
+});

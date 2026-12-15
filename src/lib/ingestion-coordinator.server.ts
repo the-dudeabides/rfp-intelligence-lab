@@ -42,14 +42,14 @@ export async function lookupMutationReceipt(config:RegistryConfig,principal:stri
   return {status:"COMMITTED",reason:"Verified authoritative commit",recordedAt:String(r[5])};
 }
 
-export type IngestionCoordinatorOptions={allowIsolatedMemoryAuthority?:boolean};
+export type IngestionCoordinatorOptions={allowIsolatedMemoryAuthority?:boolean;scope?:{requestId:string;digest:string;expected:import('./coordinator-book.server').Book;fresh:()=>Promise<void>}};
 export async function runIngestionCoordinator(config:RegistryConfig,clock=()=>Date.now(),env:unknown=process.env,_options:IngestionCoordinatorOptions={}){
-  return execute(config,clock,env);
+  return execute(config,clock,env,undefined,_options.scope);
 }
 export async function certifyFixture(config:RegistryConfig,env:unknown,cert:Cert){
   return execute(config,Date.now,env,cert);
 }
-async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:Cert):Promise<CoordinatorOutcome>{
+async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:Cert,scope?:IngestionCoordinatorOptions['scope']):Promise<CoordinatorOutcome>{
   const result:CoordinatorOutcome={processed:0,committed:0,noop:0,rejected:0,blocked:false,leaseFence:null,writerAuthority:"denied",writerAuthorityProductionReady:false,notes:[]};
   const fail=(e:unknown)=>{
     result.blocked=true;
@@ -102,6 +102,11 @@ async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:
       const runs=new Set<string>();
       const jobs=b["Discovery intake"]!.map((r,i)=>({r,i})).filter(({r,i})=>i && (cert?r[0]===fixture(cert.kind).id:
         ["PENDING","PROCESSING"].includes(String(r[6])) || (r[6]==="COMMITTED" && !findReceiptInRows(b["Mutation receipts"]!,"coordinator",String(r[2]))))).slice(0,20);
+      if(scope){
+        requireProof(jobs.length===1 && same(b,scope.expected) && jobs[0]!.r[2]===scope.requestId &&
+          decodeIntake(jobs[0]!.r).digest===scope.digest,"scoped queue changed");
+        await scope.fresh();
+      }
       if(cert) requireProof(jobs.length===1,"fixture scope");
       for(const {i} of jobs){
         const row=b["Discovery intake"]![i]!;
@@ -144,6 +149,7 @@ async function execute(config:RegistryConfig,clock:()=>number,env:unknown,cert?:
           const operational=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,relaxedWriterMode:!!cert,requireWriteback:!cert});
           if(!operational.ok || operational.administrativePause!==false) return false;
           await verify();
+          if(scope){ await scope.fresh(); await verify(); }
           if(!await batchWrite(sheet,token,data)) return false;
           const observed=await read();
           await verify();

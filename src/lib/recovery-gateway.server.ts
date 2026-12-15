@@ -1,3 +1,4 @@
+import { controlledRun } from "./controlled-run.server";
 import { certifyFixture } from "./ingestion-coordinator.server";
 import { checkpoints, isolated, type Cert } from "./act05-fixture.server";
 import { seal } from "./coordinator-book.server";
@@ -57,6 +58,7 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
   const path = url.pathname;
   const routes = [
     "/api/discovery/intake",
+    "/api/coordinator/controlled-run",
     "/api/coordinator/run",
     "/api/coordinator/acceptance-certify",
     "/api/coordinator/init-worksheets",
@@ -78,6 +80,22 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
   if (!guardOrigin(req, config)) return jsonResponse({ error: "Use the configured application origin" }, 403);
 
   const acceptanceBlocked = acceptanceIsolationViolation(env, config);
+  const controlled=envFlag(env,"RFP_CONTROLLED_INGESTION_ENABLED");
+  if(path==="/api/coordinator/controlled-run"){
+    const auth=guardMachineBearer(req,config.coordinatorSecret,"RFP_COORDINATOR_SECRET");
+    if(!auth.ok)return auth.response;
+    if(req.method!=="POST")return jsonResponse({error:"POST required"},405);
+    if(acceptanceBlocked||envFlag(env,"RFP_ACCEPTANCE_MODE")||envFlag(env,"RFP_WRITER_AUTHORITY_ALLOW_MEMORY")||
+      envFlag(env,"RFP_DIGEST_TEST_SEND_AUTHORIZED")||envFlag(env,"RFP_DIGEST_TEST_GMAIL_LIVE")||
+      envFlag(env,"RFP_DIGEST_TEST_GMAIL_AUTHORIZED"))return jsonResponse({error:"Isolation required"},403);
+    if(!req.headers.get("content-type")?.startsWith("application/json"))return jsonResponse({error:"JSON required"},415);
+    const body=await req.json().catch(()=>null);
+    if(body?.mode!=="preview"&&(!controlled||!envFlag(env,"RFP_DISCOVERY_STAGING_DRAIN_ENABLED")))return jsonResponse({error:"Disabled"},423);
+    try{return jsonResponse(await controlledRun(config,env,body));}
+    catch{return jsonResponse({ok:false,error:"Blocked. Reconcile staging, authority and receipt before retry."},409);}
+  }
+  if(controlled&&req.method==="POST"&&path!=="/api/coordinator/controlled-run")
+    return jsonResponse({error:"Controlled ingestion only"},423);
 
   try {
     if (path === "/api/discovery/runtime-auth-diagnostic" && req.method === "GET") {

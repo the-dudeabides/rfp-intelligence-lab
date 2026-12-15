@@ -1,0 +1,231 @@
+{
+  "asOf": "2026-12-15",
+  "productionWriteAllowed": false,
+  "candidates": [
+    {
+      "disposition": "HOLD_FULL_RFP",
+      "source": "https://www.mass-service.org/grants",
+      "bundle": {
+        "opportunity": [
+          "RFP-MSA-NEEDS-20261229",
+          "Massachusetts Service Alliance",
+          "Statewide service and volunteerism needs assessment with stakeholder engagement, analysis and recommendations for strategic planning",
+          "RFP",
+          "Tuesday, December 29, 2026",
+          "",
+          "Budget unverified",
+          "Research",
+          "Confirm full RFP, submission cutoff, amendments and feasibility for January through April 2027.",
+          "https://www.mass-service.org/grants",
+          1
+        ],
+        "qualification": [
+          "RFP-MSA-NEEDS-20261229",
+          "LAB-US-01 v0.2",
+          "UNKNOWN",
+          0,
+          100,
+          0,
+          "RESEARCH",
+          "Eligibility, amendments and feasibility unconfirmed. No weighted assessment."
+        ],
+        "evidence": [
+          "RFP-MSA-NEEDS-20261229",
+          "https://www.mass-service.org/grants",
+          "RFP-RUN-20261215-RECOVERY-MSA-NEEDS-20261229",
+          "Official announcement confirms scope and date. Full RFP inaccessible. No time or zone assumed."
+        ],
+        "activity": [
+          "RFP-MSA-NEEDS-20261229",
+          1,
+          "Recovery review of issuer evidence",
+          "RFP-RUN-20261215-RECOVERY-MSA-NEEDS-20261229"
+        ],
+        "run": [
+          "RFP-RUN-20261215-RECOVERY-MSA-NEEDS-20261229",
+          "2026-12-15",
+          "LAB-US-01 v0.2",
+          1,
+          "Recovery review. Reverify before staging."
+        ]
+      }
+    },
+    {
+      "disposition": "HOLD_RAMP",
+      "source": "https://housing.lacity.gov/events/submission-deadline-information-technology-professional-services-request-for-proposals-rfp-2",
+      "bundle": {
+        "opportunity": [
+          "RFP-LAHD-231594",
+          "Los Angeles Housing Department",
+          "RAMP 231594. On-demand IT professional services and ServiceNow application services. Separate category narratives and budgets when bidding both.",
+          "RFP",
+          "January 11, 2027 by 5:00 p.m. PT",
+          "",
+          "Budget unverified",
+          "Research",
+          "Check RAMP package, eligibility, mandatory events and amendments. Confirm ServiceNow capacity before selecting a category.",
+          "https://housing.lacity.gov/events/submission-deadline-information-technology-professional-services-request-for-proposals-rfp-2",
+          1
+        ],
+        "qualification": [
+          "RFP-LAHD-231594",
+          "LAB-US-01 v0.2",
+          "UNKNOWN",
+          0,
+          100,
+          0,
+          "RESEARCH",
+          "Eligibility, amendments and feasibility unconfirmed. No weighted assessment."
+        ],
+        "evidence": [
+          "RFP-LAHD-231594",
+          "https://housing.lacity.gov/events/submission-deadline-information-technology-professional-services-request-for-proposals-rfp-2",
+          "RFP-RUN-20261215-RECOVERY-LAHD-231594",
+          "Issuer submission notice confirms identity, deadline and scope. Procurement package and funding remain unverified."
+        ],
+        "activity": [
+          "RFP-LAHD-231594",
+          1,
+          "Recovery review of issuer evidence",
+          "RFP-RUN-20261215-RECOVERY-LAHD-231594"
+        ],
+        "run": [
+          "RFP-RUN-20261215-RECOVERY-LAHD-231594",
+          "2026-12-15",
+          "LAB-US-01 v0.2",
+          1,
+          "Recovery review. Reverify before staging."
+        ]
+      }
+    },
+    {
+      "disposition": "HOLD_MANUAL_SCOPE",
+      "source": "https://www.giaging.org/system/files/documents/2026-11/GIA%20Comms%20Request%20for%20Proposals%2011.20.26b.pdf",
+      "bundle": {
+        "opportunity": [
+          "RFP-GIA-COMMS-20261120",
+          "Grantmakers In Aging",
+          "Strategic communications and creative services including messaging, content, media relations and design",
+          "RFP",
+          "Friday, December 18, 2026, at 5:00 p.m. Eastern",
+          100000,
+          "ceiling USD professional fees for initial term",
+          "Research",
+          "Separate proposal in progress. Reconcile manually before registry tracking. Do not classify as an automated consulting match.",
+          "https://www.giaging.org/system/files/documents/2026-11/GIA%20Comms%20Request%20for%20Proposals%2011.20.26b.pdf",
+          1
+        ],
+        "qualification": [
+          "RFP-GIA-COMMS-20261120",
+          "LAB-US-01 v0.2",
+          "UNKNOWN",
+          0,
+          100,
+          0,
+          "RESEARCH",
+          "Eligibility, amendments and feasibility unconfirmed. No weighted assessment."
+        ],
+        "evidence": [
+          "RFP-GIA-COMMS-20261120",
+          "https://www.giaging.org/system/files/documents/2026-11/GIA%20Comms%20Request%20for%20Proposals%2011.20.26b.pdf",
+          "RFP-RUN-20261215-RECOVERY-GIA-COMMS-20261120",
+          "Issuer RFP pages 1 and 3. February 1 through December 31, 2027. Renewal possible. Separate from the discovery results."
+        ],
+        "activity": [
+          "RFP-GIA-COMMS-20261120",
+          1,
+          "Recovery review of issuer evidence",
+          "RFP-RUN-20261215-RECOVERY-GIA-COMMS-20261120"
+        ],
+        "run": [
+          "RFP-RUN-20261215-RECOVERY-GIA-COMMS-20261120",
+          "2026-12-15",
+          "LAB-US-01 v0.2",
+          1,
+          "Recovery review. Reverify before staging."
+        ]
+      }
+    }
+  ],
+  "holds": [
+    {
+      "issuer": "Kentucky Legal Aid",
+      "disposition": "HOLD_PAST_DEADLINE",
+      "source": "https://www.lsntap.org/jobs-rfps/rfp-technology-assessment-and-technology-improvement-plan"
+    }
+  ],
+  "staged": {
+    "disposition": "PENDING_RELEASE",
+    "requestId": "req-act06e-shasta-27-12-001",
+    "rowSha256": "cc5388654f5666adf6db91b3598308c675ddc365bbb5faf486a97ddd1f895674",
+    "payload": {
+      "schemaVersion": 1,
+      "discoveryRunId": "RFP-RUN-20261215-ACT06E-001",
+      "requestId": "req-act06e-shasta-27-12-001",
+      "submittedAt": "2026-12-15T13:27:25.568Z",
+      "kind": "insert",
+      "bundle": {
+        "opportunity": [
+          "RFP-SHASTA-27-12",
+          "County of Shasta",
+          "RFP 27-12. Community Action Plan, Agency Consulting and Strategic Plan. Needs assessment, governance, staff training, data analysis and performance measurement.",
+          "RFP",
+          "January 12, 2027, 2:00pm Pacific Time - Los Angeles",
+          40000,
+          "ceiling USD per year, one initial year with up to two optional renewal years",
+          "Research",
+          "Demonstrated CSBG knowledge mandatory. Verify team experience and ROMA familiarity. Virtual delivery permitted. Questions due Dec 23, 2026 at 2 pm Pacific. Allocate 100% of proposed hours across four categories. Confirm insurance, addenda and outstanding answers before submitting.",
+          "https://procurement.opengov.com/portal/shastaca/projects/317025",
+          1
+        ],
+        "qualification": [
+          "RFP-SHASTA-27-12",
+          "LAB-US-01 v0.2",
+          "UNKNOWN",
+          0,
+          100,
+          0,
+          "RESEARCH",
+          "Issuer verified, P1 strategy and planning. No weighted assessment. Confirm CSBG knowledge, engagement experience, work samples, availability and price feasibility."
+        ],
+        "evidence": [
+          "RFP-SHASTA-27-12",
+          "https://procurement.opengov.com/portal/shastaca/projects/317025",
+          "RFP-RUN-20261215-ACT06E-001",
+          "County OpenGov 317025, posted Dec 7, 2026. Overview, sections 5, 6, 8, 10, Dec 14 Addendum 1 and posted Q&A checked Dec 15. Annual ceiling, no guaranteed utilization. Some questions unanswered."
+        ],
+        "activity": [
+          "RFP-SHASTA-27-12",
+          1,
+          "Reviewed original issuer terms and Addendum 1 for backlog recovery",
+          "RFP-RUN-20261215-ACT06E-001"
+        ],
+        "run": [
+          "RFP-RUN-20261215-ACT06E-001",
+          "2026-12-15",
+          "LAB-US-01 v0.2",
+          1,
+          "One recovered opportunity. Preserve prior run history. No email."
+        ]
+      }
+    },
+    "manifest": {
+      "discoveryRunId": "RFP-RUN-20261215-ACT06E-001",
+      "expectedSubmissionCount": 1,
+      "manifestRequestIds": [
+        "req-act06e-shasta-27-12-001"
+      ],
+      "submissionComplete": true,
+      "zeroEligibleDeclared": false,
+      "submissionCompletedAt": "2026-12-15T13:27:25.568Z",
+      "updatedAt": "2026-12-15T13:27:25.568Z",
+      "notes": "Recovery only. Confirm mandatory capability before pursuit.",
+      "verifiedAt": "2026-12-15T13:27:25.568Z",
+      "deadlineUtc": "2027-01-12T22:00:00.000Z",
+      "deadlineRaw": "January 12, 2027, 2:00pm Pacific Time - Los Angeles",
+      "issuerVerified": true,
+      "amendmentsChecked": true,
+      "inScope": true
+    }
+  }
+}
