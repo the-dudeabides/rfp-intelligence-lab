@@ -349,7 +349,7 @@ async function runner(fault=""){
  const job={requestId:t.requestId,rowHash,mode:"commit" as const};
  async function send(body:Parameters<typeof audience>[0]=job,claims={},flags={}){
    const jwt=await new SignJWT({repository,repository_id:"1489507662",repository_owner_id:"121118587",actor_id:"121118587",
-     repository_visibility:"private",ref:"refs/heads/main",ref_type:"branch",sha,workflow_sha:sha,run_attempt:"1",
+     repository_visibility:"public",ref:"refs/heads/main",ref_type:"branch",sha,workflow_sha:sha,run_attempt:"1",
      runner_environment:"github-hosted",run_id:"20",event_name:"repository_dispatch",
      workflow_ref:repository+"/.github/workflows/rfp-controlled.yml@refs/heads/main",
      iss:"https://token.actions.githubusercontent.com",aud:audience(body),exp:Math.floor(Date.now()/1000)+300,...claims})

@@ -56,7 +56,7 @@ jobs:
             const r=await result.json();
             assert(r.ok===true&&r.requestId===requestId&&r.mode===mode);
             assert(mode==="preview"?r.readOnly===true:r.receipt===true&&r.committed===1&&Number.isSafeInteger(r.fence)&&r.fence>0);
-            console.log(JSON.stringify({requestId,mode,confirmed:true}));
+            console.log(JSON.stringify({mode,confirmed:true}));
           }catch{
             console.error("Worker stopped. Check staging, authority and receipt before another dispatch.");
             process.exitCode=1;

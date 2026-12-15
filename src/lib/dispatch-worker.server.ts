@@ -25,7 +25,7 @@ export async function verifyWorker(jwt:string,job:Job,sha:string,getKey:JWTVerif
  // Pin the workflow and its source. Never accept an arbitrary branch, caller or rerun.
  if(p.aud!==audience(job)||p["repository"]!==repo||p["repository_id"]!=="1489507662"||
     p["repository_owner_id"]!=="121118587"||p["actor_id"]!=="121118587"||
-    p["repository_visibility"]!=="private"||p["ref"]!==ref||p["ref_type"]!=="branch"||
+    p["repository_visibility"]!=="public"||p["ref"]!==ref||p["ref_type"]!=="branch"||
     p["sha"]!==sha||p["workflow_sha"]!==sha||p["run_attempt"]!=="1"||
     p["runner_environment"]!=="github-hosted"||
     p["workflow_ref"]!==repo+"/.github/workflows/rfp-controlled.yml@"+ref||
