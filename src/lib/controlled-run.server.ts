@@ -55,7 +55,9 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
     now-verified<=86400000&&deadline>now+300000&&m.deadlineRaw===o[4],"stale or incomplete evidence");
   requireProof(o[3]==="RFP"&&o[7]==="Research"&&q[2]!=="FAIL"&&q[1]==="LAB-US-01 v0.2"&&
     row[8]===o[9]&&row[8]===evidence[1]&&run[1]===payload.submittedAt.slice(0,10),"profile or source");
+  requireProof(o[5]!=="" || /unverified|not stated|unknown|not published|not specified|no (fixed )?ceiling/i.test(String(o[6])),"budget uncertainty");
   const url=source(row[8]);
+  requireProof(new URL(url).hostname.includes(".") && !/\.(invalid|localhost|test|example)$/i.test(new URL(url).hostname),"non-public source");
   for(const old of b["Opportunities"]!.slice(1)){
     requireProof(normalized(old[1])!==normalized(o[1])&&normalized(old[0])!==normalized(o[0]),"issuer review");
     if(typeof old[9]==="string"&&old[9].startsWith("https://"))requireProof(source(old[9])!==url,"source review");
@@ -76,6 +78,8 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
 export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now){
   const request=input.parse(raw);
   const {requestId}=request;
+  const deployment=(env as Record<string,unknown> | undefined)?.["VERCEL_ENV"]??process.env["VERCEL_ENV"];
+  requireProof(deployment==="production","production runtime required");
   const auth=writerAuthorityConfigFromEnv(env);
   requireProof(config.sheet===CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID&&
     config.discoveryStagingSheet==="1m-oUdUJk_WdWO3G3YzewVD71dirY1VCPZ0nlKe8Gxbg"&&config.origin==="https://rfp-intelligence-lab.vercel.app"&&
@@ -88,9 +92,15 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   const rows=await stage();
   const b=await read();
   const {row,index,command,payload,projected}=selectCandidate(rows,b,requestId,clock());
+  for(const old of b["Discovery intake"]!.slice(1)){
+    const existing=b["Mutation receipts"]!.slice(1).find(r=>r[1]===old[2]);
+    requireProof(existing&&await receiptValid(auth.supabaseServiceKey,config.sheet,old,existing),"invalid prior receipt");
+  }
   const expires=request.mode==="preview"?clock()+120000:request.expires;
   const proof=await seal(auth.supabaseServiceKey,config.sheet,"act06e",[requestId,expires,rows,b]);
-  if(request.mode==="preview")return {ok:true,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
+  const rowHash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+  if(request.mode==="preview")return {ok:true,rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
   requireProof(request.proof===proof&&expires>clock()&&expires<=clock()+120000&&config.writeEnabled&&config.writerMode==="intelligence","approval");
   const pre=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,requireWriteback:true});
   requireProof(pre.ok&&pre.writerAuthorityProductionReady&&pre.administrativePause===false,"pause");

@@ -1,6 +1,6 @@
 import {it,expect,vi,afterEach} from "vitest";
 import {fixture} from "../lib/act05-fixture.server";
-import {titles,type Book} from "../lib/coordinator-book.server";
+import {titles,project,type Book} from "../lib/coordinator-book.server";
 import {discoveryStagingQueueHeaders} from "../lib/coordination-contract";
 import {CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID as sheet} from "../lib/acceptance-infrastructure.server";
 import {recoveryGateway} from "../lib/recovery-gateway.server";
@@ -9,7 +9,7 @@ import {intakePayloadDigest} from "../lib/discovery-intake";
 
 const stage="1m-oUdUJk_WdWO3G3YzewVD71dirY1VCPZ0nlKe8Gxbg";
 const origin="https://rfp-intelligence-lab.vercel.app";
-const env={RFP_WRITER_MODE:"intelligence",RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_AUTHORITY_MODE:"supabase",
+const env={VERCEL_ENV:"production",RFP_WRITER_MODE:"intelligence",RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_AUTHORITY_MODE:"supabase",
   RFP_SUPABASE_URL:"https://knlbupzwcehswsuaffpj.supabase.co",RFP_SUPABASE_SERVICE_ROLE_KEY:"mock",
   RFP_APPLICATION_ORIGIN:origin,GOOGLE_SPREADSHEET_ID:sheet,GOOGLE_DISCOVERY_STAGING_SPREADSHEET_ID:stage,
   GOOGLE_REDIRECT_URI:origin+"/api/auth/google/callback",GOOGLE_CLIENT_ID:"mock",GOOGLE_CLIENT_SECRET:"mock",
@@ -206,6 +206,7 @@ function setup(fault=""){
   if(!bundle)throw Error();
   const deadline=new Date(Date.now()+86400000).toISOString();
   bundle.opportunity[4]=deadline;
+  bundle.opportunity[9]=bundle.evidence[1]="https://example.org/consulting";
   bundle.run[1]=ts.slice(0,10);
   bundle.qualification[1]=bundle.run[2]="LAB-US-01 v0.2";
   const requestId=p.requestId;
@@ -280,6 +281,7 @@ it("commits one exact projection with a receipt before ACK and refuses replay",a
 });
 it("rejects the intake credential, disabled execution, stale proof and changed baseline",async()=>{
   const t=setup(),cmd=await t.approve();
+  expect((await t.post(cmd,undefined,{VERCEL_ENV:"preview"})).status).toBe(409);
   expect((await t.post(cmd,"mock-intake")).status).toBe(401);
   expect((await t.post(cmd,undefined,{RFP_CONTROLLED_INGESTION_ENABLED:"false"})).status).toBe(423);
   expect((await t.post({...cmd,expires:1})).status).toBe(409);
@@ -303,7 +305,17 @@ it.each(["old","source","expired","many","manifest","digest","unverified","issue
   if(fault==="many")rows.push(row);
   if(fault==="source")row[8]="https://other.invalid/";
   if(fault==="digest")row[4]="changed";
-  if(fault==="issuer")b["Opportunities"]!.push(["other","Fictional Acceptance Trust"]);
+  if(fault==="issuer"){
+    const prior=fixture("insert");
+    Object.assign(b,project(b,prior.command).next);
+    const copy=JSON.parse(String(row[7]));
+    for(const key of ["opportunity","qualification","activity","evidence"])copy.bundle[key][0]="RFP-ALT-001";
+    copy.bundle.opportunity[2]="Alternative description";
+    row[7]=JSON.stringify(copy);
+    row[4]=intakePayloadDigest(copy);
+    expect(()=>selectCandidate(rows,b,requestId,Date.now())).toThrow(/issuer review/);
+    return;
+  }
   row[9]=JSON.stringify(m);
   expect(()=>selectCandidate(rows,b,requestId,Date.now())).toThrow();
 });
