@@ -2,6 +2,7 @@
  * ACT-02B — independent-connection Postgres concurrency certification.
  * Non-destructive: does not call resetWriterAuthorityState or truncate authority tables.
  */
+// @ts-nocheck — RPC payloads are dynamic JSON from Postgres functions.
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { rpcJson, serverNowMs, writerAuthorityDatabaseUrl } from "./writer-authority-postgres.harness";

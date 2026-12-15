@@ -10,8 +10,8 @@ Environment legend:
 
 | Bucket | Pass | Partial | Not run | Fail | Total rows |
 |--------|------|---------|---------|------|------------|
-| LOCAL | 54 | 1 | 0 | 0 | 55 |
-| HOSTED | 0 | 0 | 3 | 0 | 3 |
+| LOCAL | 56 | 1 | 0 | 0 | 57 |
+| HOSTED | 0 | 1 | 6 | 0 | 7 |
 | SCHEDULED | 0 | 0 | 1 | 0 | 1 |
 
 Notes:
@@ -82,3 +82,10 @@ Notes:
 | ACT-01A-06 | Gmail synthetic test path authorization gate | LOCAL | PASS | `deliver-test/gmail` route |
 | ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | HOSTED | NOT RUN | `docs/rfp-activation/ACTIVATION-01A.md` |
 | ACT-01A-08 | Scheduled runner HTTP intake (ChatGPT secret vault) | SCHEDULED | NOT RUN | Intake diagnostic + POST acceptance |
+| ACT-02B-01 | Independent-connection Postgres concurrency certification | LOCAL | PASS | `act-02b-postgres.certification.test.ts` + `docs/rfp-activation/ACT-02B.md` (acceptance `pcccjzfiidkulktblqmr`) |
+| ACT-02C-01 | Preview negative runtime auth (no bearer) | HOSTED | PARTIAL | Prior operator pass at `e414085`; re-verify on `4254396` alias after push — blocked without joshhirsch Vercel team login |
+| ACT-02C-02 | Positive intake diagnostic + staging preflight | HOSTED | NOT RUN | `tools/act-02c-02e-hosted-cert.mjs` + preview secrets |
+| ACT-02D-01 | Staging simulate drain read-only (pause + operational) | HOSTED | NOT RUN | Fixture `ACT-02D-SIM-001` seeded; drains pending ACT-02C |
+| ACT-02D-02 | Zero authority mutation during simulate interval | HOSTED | NOT RUN | Fingerprint harness in `tools/act-02c-02e-hosted-cert.mjs` |
+| ACT-02E-01 | Acceptance RPC privilege hardening reconciliation | LOCAL | PASS | Repo migration `20261214193426` + live readback 20/20 service_role (`tools/act-02e-db-readback.mjs`) |
+| ACT-02E-02 | Hosted migration replay / fresh chain CI | HOSTED | NOT RUN | No new SQL applied; certify on next isolated replay |
