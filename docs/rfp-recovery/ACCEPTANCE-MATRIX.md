@@ -3,16 +3,18 @@
 Environment legend:
 
 - **LOCAL** — vitest / pure simulation (no production data)
-- **HOSTED** — `https://rfp-intelligence-lab.lovable.app` with production secrets
+- **HOSTED** — existing production hosted UAT/release gates (not interchangeable with isolated acceptance)
+- **ISOLATED** — acceptance Supabase `pcccjzfiidkulktblqmr` and guarded noncanonical Vercel preview
 - **SCHEDULED** — ChatGPT `6b19b0b4…` automation + hosted coordinator cron
 
 ## Mutually exclusive summary (no double counting)
 
 | Bucket | Pass | Partial | Not run | Fail | Total rows |
 |--------|------|---------|---------|------|------------|
-| LOCAL | 56 | 1 | 0 | 0 | 57 |
-| HOSTED | 0 | 1 | 6 | 0 | 7 |
-| SCHEDULED | 0 | 0 | 1 | 0 | 1 |
+| LOCAL | 49 | 1 | 0 | 0 | 50 |
+| HOSTED | 0 | 0 | 5 | 0 | 5 |
+| ISOLATED | 6 | 1 | 1 | 0 | 8 |
+| SCHEDULED | 0 | 0 | 2 | 0 | 2 |
 
 Notes:
 
@@ -69,7 +71,7 @@ Notes:
 | REC-05-01 | RFP-AUTH-01 duplicate in-flight mutation gate | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` + `writer-authority.adapter.test.ts` |
 | REC-05-02 | RFP-AUTH-02 idle vs administrative manual restore | LOCAL | PASS | same + `rfp_set_administrative_pause` RPC |
 | REC-05-03 | RFP-AUTH-03 administrative pause at acquire/verify/begin | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (RFP-AUTH-03 describe) |
-| REC-04-01 | Postgres writer authority transactional acceptance | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (requires `RFP_WRITER_AUTHORITY_DATABASE_URL`) |
+| REC-04-01 | Postgres writer authority transactional acceptance | LOCAL | PASS | `writer-authority-postgres.acceptance.test.ts` (requires explicitly authorized localhost `RFP_DISPOSABLE_TEST_DATABASE_URL`; never acceptance) |
 | REC-04-02 | Writer authority adapter regressions | LOCAL | PASS | `writer-authority.adapter.test.ts` |
 | REC-04-03 | App decisions under authoritative manual acquire | LOCAL | PASS | `registry-gateway.test.ts` |
 | REC-03-08 | Supabase writer authority (hosted linearizable) | HOSTED | NOT RUN | Apply migrations + `RFP_WRITER_AUTHORITY_MODE=supabase` on approved project |
@@ -80,12 +82,12 @@ Notes:
 | ACT-01A-04 | Acceptance mode canonical registry guard | LOCAL | PASS | `acceptance-infrastructure.server.ts` |
 | ACT-01A-05 | UTF-8 digest MIME encoding | LOCAL | PASS | `activation-01a.acceptance.test.ts` |
 | ACT-01A-06 | Gmail synthetic test path authorization gate | LOCAL | PASS | `deliver-test/gmail` route |
-| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | HOSTED | NOT RUN | `docs/rfp-activation/ACTIVATION-01A.md` |
+| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | Infrastructure + runtime/simulation verified; actual HTTP intake/replay and receipt/plan integration not certified by ACT-02C/D |
 | ACT-01A-08 | Scheduled runner HTTP intake (ChatGPT secret vault) | SCHEDULED | NOT RUN | Intake diagnostic + POST acceptance |
-| ACT-02B-01 | Independent-connection Postgres concurrency certification | LOCAL | PASS | `act-02b-postgres.certification.test.ts` + `docs/rfp-activation/ACT-02B.md` (acceptance `pcccjzfiidkulktblqmr`) |
-| ACT-02C-01 | Preview negative runtime auth (no bearer) | HOSTED | PARTIAL | Prior operator pass at `e414085`; re-verify on `4254396` alias after push — blocked without joshhirsch Vercel team login |
-| ACT-02C-02 | Positive intake diagnostic + staging preflight | HOSTED | NOT RUN | `tools/act-02c-02e-hosted-cert.mjs` + preview secrets |
-| ACT-02D-01 | Staging simulate drain read-only (pause + operational) | HOSTED | NOT RUN | Fixture `ACT-02D-SIM-001` seeded; drains pending ACT-02C |
-| ACT-02D-02 | Zero authority mutation during simulate interval | HOSTED | NOT RUN | Fingerprint harness in `tools/act-02c-02e-hosted-cert.mjs` |
-| ACT-02E-01 | Acceptance RPC privilege hardening reconciliation | LOCAL | PASS | Repo migration `20261214193426` + live readback 20/20 service_role (`tools/act-02e-db-readback.mjs`) |
-| ACT-02E-02 | Hosted migration replay / fresh chain CI | HOSTED | NOT RUN | No new SQL applied; certify on next isolated replay |
+| ACT-02B-01 | Independent-connection Postgres concurrency certification | ISOLATED | PASS | Recertified 6/6: `ACT-02B-2026-12-15T03-44-51-589Z`, PIDs 46811/46812; 3 new tagged claims independently read back |
+| ACT-02C-01 | Preview negative runtime auth (no bearer) | ISOLATED | PASS | Operator runner `ACT-02C02E-2026-12-15T03-59-35-583Z` HTTP/DB PASS; also intake-only drain rejected |
+| ACT-02C-02 | Positive intake diagnostic + staging preflight | ISOLATED | PASS | Same run; asserted 200 JSON, safe machine token, registry connectivity, Supabase and isolated fixture preflight |
+| ACT-02D-01 | Staging simulate drain read-only (pause + operational) | ISOLATED | PASS | Same run: paused BLOCKED x2; operational WOULD_QUEUE x2; independent unchanged Sheets readback |
+| ACT-02D-02 | Zero authority mutation during simulate interval | ISOLATED | PASS | Runner per-phase fingerprints; post-run 3 claims, 0 digest attempts; only intentional pause-clear/restore audit rows |
+| ACT-02E-01 | Acceptance RPC privilege hardening reconciliation | ISOLATED | PASS | Existing migration reconciled; 20/20 service_role, 0 anon/auth, 4/4 RLS |
+| ACT-02E-02 | Fresh disposable migration-chain replay | ISOLATED | NOT RUN | Fresh disposable DB required; do not reset acceptance or apply production migrations |
