@@ -1,0 +1,25 @@
+name: RFP discovery signal
+on:
+  push:
+    branches: [rfp-intake-signal]
+permissions: {}
+jobs:
+  validate:
+    if: github.repository == 'the-dudeabides/rfp-intelligence-lab' && github.actor_id == '121118587' && github.run_attempt == '1' && github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check a single data-only signal
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from "node:fs";
+          const e=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
+          // Initial branch provisioning never authorizes work.
+          if(e.created){console.log("Branch initialized");process.exit(0)}
+          const c=e.head_commit;
+          if(e.forced||e.commits.length!==1||e.after!==c.id||e.sender.id!==121118587||
+            !/^rfph1 (audit|preview|daily) [a-f0-9]{40} [a-zA-Z0-9_-]{8,128} [a-f0-9]{64}$/.test(c.message))
+            throw Error("Rejected discovery signal");
+          console.log("Signal syntax verified");
+          NODE
