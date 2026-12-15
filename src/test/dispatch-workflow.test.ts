@@ -64,3 +64,22 @@ it.each(["daily","preview","audit","fork","expired","rerun","branch","sha","owne
  expect(r.status).toBe(ok?0:1);
  expect(r.stdout).toContain("calls="+(ok?2:0));
 });
+
+it.each(["sent","duplicate","empty","unverified"])("only marks verified daily outcomes %s",outcome=>{
+ const requestId="mail-digest-20261215",sha="a".repeat(40),rowHash="b".repeat(64);
+ const event={action:"completed",workflow_run:{conclusion:"success",event:"push",status:"completed",run_attempt:1,
+  head_repository:{full_name:"the-dudeabides/rfp-intelligence-lab",id:1489507662},actor:{id:121118587},triggering_actor:{id:121118587},
+  head_branch:"rfp-intake-signal",path:".github/workflows/rfp-signal.yml",head_sha:sha,created_at:new Date().toISOString(),
+  head_commit:{id:sha,message:["rfph1","daily",sha,requestId,rowHash].join(" ")}}};
+ const mock=`
+ import fs from "node:fs";
+ fs.readFileSync=()=>process.env.EVENT;
+ fs.appendFileSync=(_,s)=>console.log(s);
+ const {syncBuiltinESMExports}=await import("node:module");syncBuiltinESMExports();
+ globalThis.fetch=async url=>Response.json(typeof url==="string"?{ok:true,mail:true,readOnly:false,mode:"daily",
+ requestId:"mail-digest-20261215",outcome:process.env.OUTCOME}:{value:"x".repeat(150)});`;
+ const r=spawnSync(process.execPath,["--input-type=module"],{encoding:"utf8",input:mock+script,env:{EVENT:JSON.stringify(event),
+   OUTCOME:outcome,GITHUB_EVENT_NAME:"workflow_run",GITHUB_SHA:sha,ACTIONS_ID_TOKEN_REQUEST_URL:"https://issuer.invalid/"}});
+ expect(r.status).toBe(outcome==="unverified"?1:0);
+ expect(r.stdout.includes("closed=true")).toBe(outcome!=="unverified");
+});

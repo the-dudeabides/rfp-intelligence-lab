@@ -52,9 +52,10 @@ export async function gmail(config:RegistryConfig,refresh:string,from:string):Pr
 // One envelope per day and class. The fixed operator is the group claim owner.
 export async function deliver(store:DigestDeliveryAuthorityStore,provider:Provider,letter:Letter,
   digestRunId:string,tag:string,opportunityIds:string[],current:()=>boolean){
-  const attemptId=crypto.randomUUID();
+  // A permanent primary key also closes the race between the active and SENT indexes.
+  const attemptId="attempt-"+digestRunId;
   const claim=await store.claim({attemptId,digestRunId,discoveryRunId:tag,recipientEmail:letter.from,
-    opportunityIds,workerOwner:"closeout-"+attemptId,now:Date.now()});
+    opportunityIds,workerOwner:"closeout-"+crypto.randomUUID(),now:Date.now()});
   if(!claim.ok){
     requireProof(claim.alreadyDelivered&&claim.providerMessageId&&claim.discoveryRunId===tag&&
       same(claim.opportunityIds,opportunityIds),"conflict");
