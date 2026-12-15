@@ -111,7 +111,7 @@ export async function verifyAcknowledgement(config:RegistryConfig,env:unknown,re
   return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
 }
 
-export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now){
+export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now,authorized:()=>boolean=()=>true){
   const request=input.parse(raw);
   const {requestId}=request;
   const {stage,read,auth,token}=await productionReader(config,env);
@@ -126,11 +126,14 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   const proof=await seal(auth.supabaseServiceKey,config.sheet,"act06e",[requestId,expires,rows,b]);
   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
   const rowHash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
-  if(request.mode==="preview")return {ok:true,rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
+  const amount=command.bundle.opportunity[5];
+  const publishedBudget=typeof amount==="number"&&Number.isFinite(amount)&&amount>0&&
+    /^(ceiling|fixed|range)\s/i.test(String(command.bundle.opportunity[6]));
+  if(request.mode==="preview")return {ok:true,publishedBudget,rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
   requireProof(request.proof===proof&&expires>clock()&&expires<=clock()+120000&&config.writeEnabled&&config.writerMode==="intelligence","approval");
   const pre=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,requireWriteback:true});
   requireProof(pre.ok&&pre.writerAuthorityProductionReady&&pre.administrativePause===false,"pause");
-  const fresh=async()=>requireProof(same(await stage(),rows)&&clock()<expires,"stage changed");
+  const fresh=async()=>requireProof(same(await stage(),rows)&&authorized()&&clock()<expires,"stage changed");
   await fresh();
   const digest=String(row[4]),rawPayload=JSON.stringify({command,digest});
   const intakeId=newIntakeId(payload.discoveryRunId,requestId);

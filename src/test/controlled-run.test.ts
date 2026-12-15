@@ -1,3 +1,5 @@
+import {handoff,dispatchInputs,type VerifiedLead} from "../lib/discovery-handoff";
+import {readFileSync as readReview} from "node:fs";
 import {SignJWT,generateKeyPair} from "jose";
 import {audience} from "../lib/dispatch-worker.server";
 const testKeys=await generateKeyPair("RS256");
@@ -204,7 +206,7 @@ function gridResponse(spreadsheetId:string, book:Book, names:string[]) {
 
 
 afterEach(()=>vi.unstubAllGlobals());
-function setup(fault=""){
+function setup(fault="",candidate?:VerifiedLead){
   const b=structuredClone(empty);
   const f=fixture("insert"),p=f.payload;
   const ts=new Date(Date.now()-3000).toISOString();
@@ -216,12 +218,15 @@ function setup(fault=""){
   bundle.opportunity[9]=bundle.evidence[1]="https://example.org/consulting";
   bundle.run[1]=ts.slice(0,10);
   bundle.qualification[1]=bundle.run[2]="LAB-US-01 v0.2";
-  const requestId=p.requestId;
+  const produced=candidate?handoff(candidate):null;
+  const requestId=produced?.requestId??p.requestId;
   const manifest={discoveryRunId:p.discoveryRunId,expectedSubmissionCount:1,manifestRequestIds:[requestId],
     submissionComplete:true,zeroEligibleDeclared:false,submissionCompletedAt:ts,updatedAt:ts,notes:"",
     verifiedAt:ts,deadlineUtc:deadline,deadlineRaw:deadline,issuerVerified:true,amendmentsChecked:true,inScope:true};
   const row:unknown[]=[1,"stage-001",p.discoveryRunId,requestId,intakePayloadDigest(p),ts,"insert",JSON.stringify(p),
     bundle.opportunity[9],JSON.stringify(manifest),ts,"PENDING"];
+  if(produced)row.splice(0,row.length,...produced.row);
+  const claimId=produced?String(row[2])+":"+requestId:f.id;
   const rows:unknown[][]=[[...discoveryStagingQueueHeaders],row];
   const q=b["Discovery intake"]!;
   let claims=0,mutations=0;
@@ -238,8 +243,8 @@ function setup(fault=""){
     if(u.includes("release_writer"))return json({released:true});
     if(u.includes("verify_writer"))return json({valid:true});
     if(u.includes("intake_claim"))return json(++claims===1?
-      {claimed:true,intake_id:f.id,status:"CLAIMED",disposition:"execution_grant",sheets_projection:"grant",fence:1}:
-      {already_completed:true,status:"COMPLETED",intake_id:f.id});
+      {claimed:true,intake_id:claimId,status:"CLAIMED",disposition:"execution_grant",sheets_projection:"grant",fence:1}:
+      {already_completed:true,status:"COMPLETED",intake_id:claimId});
     if(u.includes("intake_transition"))return json({ok:true});
     if(u.includes(":append")){
       q.push(body.values[0].slice(0,9));
@@ -342,8 +347,8 @@ it("accepts the reviewed recovery shape with historical staging and stops at evi
 
 const sha="a".repeat(40);
 const repository="the-dudeabides/rfp-intelligence-lab";
-async function runner(fault=""){
- const t=setup(fault);
+async function runner(fault="",candidate?:VerifiedLead){
+ const t=setup(fault,candidate);
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(t.row)));
  const rowHash=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
  const job={requestId:t.requestId,rowHash,mode:"commit" as const};
@@ -401,3 +406,49 @@ it("requires the precise deadline from the issuer",()=>{
  expect(()=>selectCandidate(t.rows,t.b,t.requestId,Date.now())).toThrow(/cutoff/);
 });
 
+
+const review:VerifiedLead=JSON.parse(readReview("docs/rfp-activation/ACT-06G-REVIEW.json","utf8"));
+it("projects the exact reviewed handoff at the verification instant",()=>{
+ const when=Date.parse(review.verifiedAt);
+ const {row,requestId,rowHash}=handoff(review,when);
+ expect(rowHash).toBe("e4f83889a72fd6223fc3ee9333fe59c348832052cb2c52891ab84f7968d47464");
+ expect(selectCandidate([[...discoveryStagingQueueHeaders],row],empty,requestId,when).projected.plan.status).toBe("INSERT");
+ expect(dispatchInputs(review,[row],when)).toEqual({mode:"preview",requestId,rowHash});
+ for(const rows of [[],[row,row],[row.slice(1)],[row,[...row.slice(0,11),"ACKED"]]])
+   expect(()=>dispatchInputs(review,rows,when)).toThrow();
+ for(const bad of [{usd:0},{issuerVerified:false},{amendmentsChecked:false},{inScope:false},{deadline:"Unknown"},{source:"http://example.org"}])
+   expect(()=>handoff({...review,...bad},when)).toThrow();
+ expect(()=>handoff(review,when+86400000)).toThrow();
+});
+function syntheticLead(){
+ return {...review,issuer:"Synthetic district",source:"https://example.org/fixture",id:"RFP-TEST-06G",
+   deadline:new Date(Date.now()+86400000).toISOString(),verifiedAt:new Date(Date.now()-5000).toISOString()};
+}
+it("runs exactly one supervised handoff with recurring disabled and rejects replay",async()=>{
+ const lead=syntheticLead(),t=await runner("",lead);
+ const inputs=dispatchInputs(lead,t.rows.slice(1));
+ const job={...inputs,mode:"supervised" as const},owner={event_name:"workflow_dispatch"};
+ const binding=job.requestId+":"+job.rowHash+":"+Date.now();
+ const flags={RFP_RECURRING_INGESTION_ENABLED:"false",RFP_SUPERVISED_INGESTION:binding};
+ expect((await t.send(inputs,owner,flags)).status).toBe(200);
+ expect((await t.send(job,{},flags)).status).toBe(401);
+ expect((await t.send(t.job,owner,flags)).status).toBe(423);
+ expect((await t.send(job,owner,{...flags,RFP_RECURRING_INGESTION_ENABLED:"true"})).status).toBe(423);
+ for(const bad of ["",binding+"x","wrong"+binding,binding.replace(job.rowHash,"0".repeat(64)),binding.slice(0,-13)+(Date.now()-900001),binding.slice(0,-13)+(Date.now()+900000)])
+   expect((await t.send(job,owner,{...flags,RFP_SUPERVISED_INGESTION:bad})).status).toBe(423);
+ expect((await t.post({mode:"preview",requestId:t.requestId},"mock-coordinator",flags)).status).toBe(423);
+ expect(t.counts()).toEqual([0,0]);
+ expect((await t.send(job,owner,flags)).data).toMatchObject({receipt:true,committed:1,mode:"supervised"});
+ expect(t.row[11]).toBe("ACKED");
+ const snapshot=JSON.stringify([t.b,t.rows]);
+ expect((await t.send(job,owner,flags)).status).toBe(409);
+ expect(t.counts()).toEqual([2,1]);
+ expect(JSON.stringify([t.b,t.rows])).toBe(snapshot);
+});
+it("blocks supervised submission under pause",async()=>{
+ const t=await runner("pause",syntheticLead());
+ const r=await t.send({...t.job,mode:"supervised"},{event_name:"workflow_dispatch"},
+   {RFP_RECURRING_INGESTION_ENABLED:"false",RFP_SUPERVISED_INGESTION:t.job.requestId+":"+t.job.rowHash+":"+Date.now()});
+ expect(r.status).toBe(409);
+ expect(t.counts()).toEqual([0,0]);
+});

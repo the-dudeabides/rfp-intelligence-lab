@@ -11,7 +11,7 @@ const ref="refs/heads/main";
 const input=z.object({
  requestId:z.string().regex(/^[a-zA-Z0-9_-]{8,128}$/),
  rowHash:z.string().regex(/^[a-f0-9]{64}$/),
- mode:z.enum(["preview","commit","audit"])
+ mode:z.enum(["preview","commit","audit","supervised"])
 }).strict();
 type Job=z.infer<typeof input>;
 export function audience(job:Job){
@@ -23,7 +23,7 @@ export async function verifyWorker(jwt:string,job:Job,sha:string,getKey:JWTVerif
  const {payload:p}=await jwtVerify(jwt,getKey,{issuer,audience:audience(job),algorithms:["RS256"],maxTokenAge:"120s",
    requiredClaims:["exp","iat","jti","run_id","sub"]});
  // Pin the workflow and its source. Never accept an arbitrary branch, caller or rerun.
- if(p.aud!==audience(job)||p["repository"]!==repo||p["repository_id"]!=="1489507662"||
+ if((job.mode==="supervised"&&p["event_name"]!=="workflow_dispatch")||p.aud!==audience(job)||p["repository"]!==repo||p["repository_id"]!=="1489507662"||
     p["repository_owner_id"]!=="121118587"||p["actor_id"]!=="121118587"||
     p["repository_visibility"]!=="public"||p["ref"]!==ref||p["ref_type"]!=="branch"||
     p["sha"]!==sha||p["workflow_sha"]!==sha||p["run_attempt"]!=="1"||
@@ -53,8 +53,18 @@ export async function dispatchWorker(req:Request,env:unknown,config:RegistryConf
  const {requestId,rowHash,mode}=job.data;
  try{await verifyWorker(bearer,job.data,String(setting(env,"VERCEL_GIT_COMMIT_SHA")));}
  catch{return respond(401,{error:"Workflow rejected"});}
- if(mode==="commit"&&(!config.writeEnabled||config.writerMode!=="intelligence"||
-   ["RFP_RECURRING_INGESTION_ENABLED","RFP_CONTROLLED_INGESTION_ENABLED","RFP_DISCOVERY_STAGING_DRAIN_ENABLED"]
+ const binding=setting(env,"RFP_SUPERVISED_INGESTION");
+ const supervised=mode==="supervised";
+ const recurring=setting(env,"RFP_RECURRING_INGESTION_ENABLED");
+ const authorized=()=>{
+   if(!supervised)return recurring==="true"&&!binding;
+   const issued=binding.split(":")[2]??"";
+   const age=Date.now()-Number(issued);
+   return (recurring===""||recurring==="false")&&/^\d{13}$/.test(issued)&&
+      binding===requestId+":"+rowHash+":"+issued&&age>=0&&age<900000;
+ };
+ if((supervised||mode==="commit")&&(!authorized()||!config.writeEnabled||config.writerMode!=="intelligence"||
+   ["RFP_CONTROLLED_INGESTION_ENABLED","RFP_DISCOVERY_STAGING_DRAIN_ENABLED"]
    .some(k=>setting(env,k)!=="true")))return respond(423,{error:"Disabled"});
  let attempted=false;
  try{
@@ -65,8 +75,9 @@ export async function dispatchWorker(req:Request,env:unknown,config:RegistryConf
    const p=await controlledRun(config,env,{mode:"preview",requestId});
    if(!p.readOnly||p.rowHash!==rowHash)return respond(409,{error:"Staging mismatch"});
    if(mode==="preview")return respond(200,{ok:true,mode,requestId,readOnly:true});
+   if(!authorized()||(supervised&&!p.publishedBudget))return respond(423,{error:"Approval required"});
    attempted=true;
-   const result=await controlledRun(config,env,{mode,requestId,proof:p.proof,expires:p.expires});
+   const result=await controlledRun(config,env,{mode:"commit",requestId,proof:p.proof,expires:p.expires},Date.now,authorized);
    if(result.committed!==1)throw Error("Incomplete");
    const receipt=await lookupMutationReceipt(config,"coordinator",requestId,env);
    if(receipt?.status!=="COMMITTED")throw Error("Missing receipt");
