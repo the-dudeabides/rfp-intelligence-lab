@@ -170,7 +170,7 @@ async function main() {
       evidence.receipt={authorizedMissingReceipt:true,terminalReceipt:"NOT RUN — production writeback disabled"};
       // This gate is intentionally simulated, never live Gmail. Only attempt if operator separately
       // verified branch-specific authorization and live=false; otherwise record the denial.
-      const body={certificationRunId:RUN_TAG,idempotencyKey:"digest-"+RUN_TAG};
+      const body={certificationRunId:RUN_TAG,idempotencyKey:"digest-"+RUN_TAG,simulationOnly:true};
       const attempt=process.env.RFP_ACT03_SIMULATED_GMAIL_CONFIRMED==="true" ? await post("/api/digest/deliver-test/gmail",COORD,body) : {status:403};
       if(attempt.status===403){
         evidence.digest={status:"BLOCKED — simulated Gmail certification authorization disabled"};
