@@ -502,3 +502,32 @@ it.each(["pause","ack","moved","concurrent"])("stops daily processing after %s w
    expect(t.counts()).toEqual(before);
  }
 });
+
+import {closeout} from "../lib/daily-closeout";
+import {PRODUCTION_DIGEST_RECIPIENTS as group} from "../lib/registry-config.server";
+
+it("previews a complete signed daily insert, rejects tampering and keeps sends gated",async()=>{
+ const t=await runner("",syntheticLead(),true);
+ const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0],RFP_DIGEST_RECIPIENT_EMAILS:group.join(",")};
+ const preview={...closeout("digest",[t.requestId]),mode:"preview" as const};
+ const zero={...closeout("digest",[]),mode:"preview" as const};
+ expect((await t.send(preview,relay,flags)).status).toBe(409);
+ expect((await t.send({...t.job,mode:"daily"},relay,flags)).data).toMatchObject({committed:1});
+ const before=JSON.stringify([t.rows,t.b]);
+ expect((await t.send(preview,relay,flags)).data).toMatchObject({readOnly:true,outcome:"ready"});
+ expect((await t.send(zero,relay,flags)).status).toBe(409);
+ expect((await t.send(preview,{},flags)).status).toBe(423);
+ expect((await t.send({...preview,mode:"daily"},relay,flags)).status).toBe(409);
+ expect(JSON.stringify([t.rows,t.b])).toBe(before);
+ t.b["Mutation receipts"]![1]![4]="tampered";
+ expect((await t.send(preview,relay,flags)).status).toBe(409);
+});
+it("suppresses healthy zero and separates alerts from intake",async()=>{
+ const t=await runner();
+ t.rows.splice(1);
+ const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0]};
+ expect((await t.send({...closeout("digest",[]),mode:"preview"},relay,flags)).data).toMatchObject({outcome:"empty"});
+ expect((await t.send({...closeout("blocked",[]),mode:"preview"},relay,flags)).data).toMatchObject({outcome:"ready"});
+ expect((await t.send({...closeout("blocked",[]),mode:"daily"},relay,{...flags,RFP_DAILY_DIGEST_ENABLED:"true"})).status).toBe(409);
+ expect(t.counts()).toEqual([0,0]);
+});

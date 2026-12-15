@@ -79,7 +79,7 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
   return {row,index:rows.indexOf(row)+1,command,payload,projected};
 }
 
-async function productionReader(config:RegistryConfig,env:unknown){
+export async function productionReader(config:RegistryConfig,env:unknown){
   const deployment=(env as Record<string,unknown> | undefined)?.["VERCEL_ENV"]??process.env["VERCEL_ENV"];
   requireProof(deployment==="production","production runtime required");
   const auth=writerAuthorityConfigFromEnv(env);

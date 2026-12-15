@@ -76,7 +76,7 @@ export function infrastructureEnvPresence(env: unknown): Record<
   >;
 }
 
-const PRODUCTION_DIGEST_RECIPIENTS = ["josh.hirsch@gmail.com", "darian@helpingpeoplehelp.com"] as const;
+export const PRODUCTION_DIGEST_RECIPIENTS = ["josh.hirsch@gmail.com", "darian@helpingpeoplehelp.com"] as const;
 
 export function digestRecipientEmails(env: unknown): string[] {
   const configured = binding(env, "RFP_DIGEST_RECIPIENT_EMAILS")

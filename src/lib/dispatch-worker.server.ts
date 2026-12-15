@@ -1,3 +1,4 @@
+import {finalize} from "./daily-finalizer.server";
 import {createRemoteJWKSet,jwtVerify,type JWTVerifyGetKey} from "jose";
 import {z} from "zod";
 import {controlledRun,verifyAcknowledgement} from "./controlled-run.server";
@@ -74,6 +75,12 @@ export async function dispatchWorker(req:Request,env:unknown,config:RegistryConf
    .some(k=>setting(env,k)!=="true")))return respond(423,{error:"Disabled"});
  let attempted=false;
  try{
+   if(requestId.startsWith("mail-")){
+     if(!relay||!authorized()||!["preview","daily"].includes(mode))return respond(423,{error:"Invalid closeout route"});
+     const outcome=await finalize(config,env,job.data,key=>setting(env,key)).catch(()=>null);
+     if(!outcome)return respond(409,{ok:false,reconcile:true,mail:true});
+     return respond(200,{ok:true,mode,requestId,readOnly:mode==="preview",mail:true,outcome});
+   }
    if(mode==="audit"){
      if(await verifyAcknowledgement(config,env,requestId)!==rowHash)return respond(409,{error:"History mismatch"});
      return respond(200,{ok:true,mode,requestId,readOnly:true,receipt:true});
