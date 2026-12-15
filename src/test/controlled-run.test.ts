@@ -367,8 +367,16 @@ it("runs one authenticated dispatch, checks receipt and prevents duplicate write
  expect(t.counts()).toEqual([0,0]);
  expect((await t.send()).data).toMatchObject({ok:true,receipt:true,committed:1});
  expect(t.row[11]).toBe("ACKED");
+ expect(t.counts()).toEqual([2,1]);
+ const snapshot=JSON.stringify([t.rows,t.b]);
  expect((await t.send()).status).toBe(409);
- expect(t.counts()).toEqual([1,1]);
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(t.row)));
+ const audit={...t.job,mode:"audit" as const,rowHash:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join("")};
+ const paused={RFP_ENABLE_WRITEBACK:"false",RFP_WRITER_MODE:"paused",RFP_RECURRING_INGESTION_ENABLED:"false",RFP_CONTROLLED_INGESTION_ENABLED:"false",RFP_DISCOVERY_STAGING_DRAIN_ENABLED:"false"};
+ expect((await t.send(audit)).status).toBe(409);
+ expect((await t.send(audit,{},paused)).data).toMatchObject({ok:true,receipt:true,readOnly:true});
+ expect(JSON.stringify([t.rows,t.b])).toBe(snapshot);
+ expect(t.counts()).toEqual([2,1]);
 });
 it("rejects invalid identities, reruns and changed inputs before any claim",async()=>{
  const t=await runner();

@@ -1,6 +1,6 @@
 import {createRemoteJWKSet,jwtVerify,type JWTVerifyGetKey} from "jose";
 import {z} from "zod";
-import {controlledRun} from "./controlled-run.server";
+import {controlledRun,verifyAcknowledgement} from "./controlled-run.server";
 import {lookupMutationReceipt} from "./ingestion-coordinator.server";
 import type {RegistryConfig} from "./registry-config.server";
 
@@ -11,7 +11,7 @@ const ref="refs/heads/main";
 const input=z.object({
  requestId:z.string().regex(/^[a-zA-Z0-9_-]{8,128}$/),
  rowHash:z.string().regex(/^[a-f0-9]{64}$/),
- mode:z.enum(["preview","commit"])
+ mode:z.enum(["preview","commit","audit"])
 }).strict();
 type Job=z.infer<typeof input>;
 export function audience(job:Job){
@@ -57,6 +57,10 @@ export async function dispatchWorker(req:Request,env:unknown,config:RegistryConf
    .some(k=>setting(env,k)!=="true")))return respond(423,{error:"Disabled"});
  let attempted=false;
  try{
+   if(mode==="audit"){
+     if(await verifyAcknowledgement(config,env,requestId)!==rowHash)return respond(409,{error:"History mismatch"});
+     return respond(200,{ok:true,mode,requestId,readOnly:true,receipt:true});
+   }
    const p=await controlledRun(config,env,{mode:"preview",requestId});
    if(!p.readOnly||p.rowHash!==rowHash)return respond(409,{error:"Staging mismatch"});
    if(mode==="preview")return respond(200,{ok:true,mode,requestId,readOnly:true});

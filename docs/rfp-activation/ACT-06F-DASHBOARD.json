@@ -1,0 +1,58 @@
+{
+  "apply": {
+    "requests": [
+      {
+        "findReplace": {
+          "range": {
+            "sheetId": 803525819,
+            "startRowIndex": 16,
+            "endRowIndex": 17,
+            "startColumnIndex": 0,
+            "endColumnIndex": 1
+          },
+          "find": "=IFNA(SORT(FILTER({Opportunities!B2:C,Opportunities!E2:E,IF(REGEXMATCH(TO_TEXT(Opportunities!E2:E),\"^\\d{4}-\\d{2}-\\d{2}\"),IFERROR(DATE(VALUE(LEFT(Opportunities!E2:E,4)),VALUE(MID(Opportunities!E2:E,6,2)),VALUE(MID(Opportunities!E2:E,9,2))),-1)-TODAY(),\"\"),IF(Opportunities!F2:F=\"\",\"Unknown\",Opportunities!F2:F),Opportunities!H2:I,Opportunities!J2:J},Opportunities!A2:A<>\"\",REGEXMATCH(Opportunities!H2:H,\"^(Research|Verifying|Shortlisted|Pursuing|Qualified)$\")),4,TRUE),\"No review candidates\")",
+          "replacement": "=IFNA(SORT(FILTER({Opportunities!B2:C,Opportunities!E2:E,MAP(Opportunities!E2:E,LAMBDA(raw,IFERROR(LET(txt,TRIM(TO_TEXT(raw)),prefix,REGEXEXTRACT(txt,\"(?i)^(\\d{4}-\\d{2}-\\d{2}|(?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{1,2},? [0-9]{4})(?:[ ,]|$)\"),stamp,DATEVALUE(prefix),IF(OR(TEXT(stamp,\"yyyy-mm-dd\")=prefix,LOWER(TEXT(stamp,\"mmmm d yyyy\"))=LOWER(REGEXREPLACE(SUBSTITUTE(prefix,\",\",\"\"),\" 0([1-9]) \",\" $1 \"))),stamp-TODAY(),\"\")),\"\"))),IF(Opportunities!F2:F=\"\",\"Unknown\",Opportunities!F2:F),Opportunities!H2:I,Opportunities!J2:J},Opportunities!A2:A<>\"\",REGEXMATCH(Opportunities!H2:H,\"^(Research|Verifying|Shortlisted|Pursuing|Qualified)$\")),4,TRUE),\"No review candidates\")",
+          "matchCase": true,
+          "matchEntireCell": true,
+          "searchByRegex": false,
+          "includeFormulas": true
+        }
+      }
+    ]
+  },
+  "rollback": {
+    "requests": [
+      {
+        "findReplace": {
+          "range": {
+            "sheetId": 803525819,
+            "startRowIndex": 16,
+            "endRowIndex": 17,
+            "startColumnIndex": 0,
+            "endColumnIndex": 1
+          },
+          "find": "=IFNA(SORT(FILTER({Opportunities!B2:C,Opportunities!E2:E,MAP(Opportunities!E2:E,LAMBDA(raw,IFERROR(LET(txt,TRIM(TO_TEXT(raw)),prefix,REGEXEXTRACT(txt,\"(?i)^(\\d{4}-\\d{2}-\\d{2}|(?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{1,2},? [0-9]{4})(?:[ ,]|$)\"),stamp,DATEVALUE(prefix),IF(OR(TEXT(stamp,\"yyyy-mm-dd\")=prefix,LOWER(TEXT(stamp,\"mmmm d yyyy\"))=LOWER(REGEXREPLACE(SUBSTITUTE(prefix,\",\",\"\"),\" 0([1-9]) \",\" $1 \"))),stamp-TODAY(),\"\")),\"\"))),IF(Opportunities!F2:F=\"\",\"Unknown\",Opportunities!F2:F),Opportunities!H2:I,Opportunities!J2:J},Opportunities!A2:A<>\"\",REGEXMATCH(Opportunities!H2:H,\"^(Research|Verifying|Shortlisted|Pursuing|Qualified)$\")),4,TRUE),\"No review candidates\")",
+          "replacement": "=IFNA(SORT(FILTER({Opportunities!B2:C,Opportunities!E2:E,IF(REGEXMATCH(TO_TEXT(Opportunities!E2:E),\"^\\d{4}-\\d{2}-\\d{2}\"),IFERROR(DATE(VALUE(LEFT(Opportunities!E2:E,4)),VALUE(MID(Opportunities!E2:E,6,2)),VALUE(MID(Opportunities!E2:E,9,2))),-1)-TODAY(),\"\"),IF(Opportunities!F2:F=\"\",\"Unknown\",Opportunities!F2:F),Opportunities!H2:I,Opportunities!J2:J},Opportunities!A2:A<>\"\",REGEXMATCH(Opportunities!H2:H,\"^(Research|Verifying|Shortlisted|Pursuing|Qualified)$\")),4,TRUE),\"No review candidates\")",
+          "matchCase": true,
+          "matchEntireCell": true,
+          "searchByRegex": false,
+          "includeFormulas": true
+        }
+      }
+    ]
+  },
+  "fixtureInputs": [
+    "2027-01-12 14:00 PT",
+    "January 12, 2027, 2:00pm Pacific Time - Los Angeles",
+    "February 29, 2027",
+    "February 29, 2028",
+    "Rolling; review begins 2027-01-25",
+    "Not issuer-verified",
+    "2027-02-30",
+    "January 01 2027",
+    "December 15, 2026",
+    "February 1, 2027",
+    "2027-01-12x",
+    ""
+  ]
+}

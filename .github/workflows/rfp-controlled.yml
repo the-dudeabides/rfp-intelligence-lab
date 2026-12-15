@@ -9,13 +9,13 @@ on:
         required: true
         type: string
       rowHash:
-        description: Independently calculated pending row SHA-256
+        description: Independently calculated staging row SHA-256
         required: true
         type: string
       mode:
         description: Operation
         type: choice
-        options: [preview, commit]
+        options: [preview, audit, commit]
         default: preview
 permissions: {}
 concurrency:
@@ -41,7 +41,7 @@ jobs:
           const origin="https://rfp-intelligence-lab.vercel.app";
           const assert=value=>{if(!value)throw Error("Blocked")};
           try{
-            assert(/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)&&/^[a-f0-9]{64}$/.test(rowHash)&&["preview","commit"].includes(mode));
+            assert(/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)&&/^[a-f0-9]{64}$/.test(rowHash)&&["preview","audit","commit"].includes(mode));
             const oauth=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             oauth.searchParams.set("audience",origin+"/act06f/"+mode+"/"+requestId+"/"+rowHash);
             const response=await fetch(oauth,{redirect:"error",signal:AbortSignal.timeout(10000),
@@ -55,7 +55,7 @@ jobs:
             assert(result.ok);
             const r=await result.json();
             assert(r.ok===true&&r.requestId===requestId&&r.mode===mode);
-            assert(mode==="preview"?r.readOnly===true:r.receipt===true&&r.committed===1&&Number.isSafeInteger(r.fence)&&r.fence>0);
+            assert(mode==="audit"?r.readOnly===true&&r.receipt===true:mode==="preview"?r.readOnly===true:r.receipt===true&&r.committed===1&&Number.isSafeInteger(r.fence)&&r.fence>0);
             console.log(JSON.stringify({mode,confirmed:true}));
           }catch{
             console.error("Worker stopped. Check staging, authority and receipt before another dispatch.");
