@@ -13,7 +13,7 @@ Environment legend:
 |--------|------|---------|---------|------|------------|
 | LOCAL | 50 | 1 | 0 | 0 | 51 |
 | HOSTED | 0 | 0 | 5 | 0 | 5 |
-| ISOLATED | 8 | 1 | 2 | 0 | 11 |
+| ISOLATED | 11 | 1 | 2 | 0 | 14 |
 | SCHEDULED | 1 | 0 | 2 | 0 | 3 |
 
 Notes:
@@ -82,7 +82,7 @@ Notes:
 | ACT-01A-04 | Acceptance mode canonical registry guard | LOCAL | PASS | `acceptance-infrastructure.server.ts` |
 | ACT-01A-05 | UTF-8 digest MIME encoding | LOCAL | PASS | `activation-01a.acceptance.test.ts` |
 | ACT-01A-06 | Gmail synthetic test path authorization gate | LOCAL | PASS | `deliver-test/gmail` route |
-| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | ACT-03B verifies actual HTTP intake/replay and absent receipt; actual coordinator processing and terminal receipt not certified |
+| ACT-01A-07 | Hosted preview acceptance (noncanonical registry) | ISOLATED | PARTIAL | ACT-04 verifies fixed-fixture zero-run coordinator and terminal receipt; general opportunity mutation path not certified |
 | ACT-01A-08 | Scheduled runner HTTP intake (ChatGPT secret vault) | SCHEDULED | NOT RUN | Intake diagnostic + POST acceptance |
 | ACT-02B-01 | Independent-connection Postgres concurrency certification | ISOLATED | PASS | Recertified 6/6: `ACT-02B-2026-12-15T03-44-51-589Z`, PIDs 46811/46812; 3 new tagged claims independently read back |
 | ACT-02C-01 | Preview negative runtime auth (no bearer) | ISOLATED | PASS | Operator runner `ACT-02C02E-2026-12-15T03-59-35-583Z` HTTP/DB PASS; also intake-only drain rejected |
@@ -94,7 +94,15 @@ Notes:
 | ACT-03B | Hosted intake, identical replay, conflicting payload, absent mutation receipt | ISOLATED | PASS | ACT-03-2026-12-15T04-21-03-084Z and independently matched one DB claim / one Sheets row |
 | ACT-03C | Hosted simulated digest delivery and replay suppression | ISOLATED | PASS | Same run; exactly one SENT attempt with sim-provider ID; no real email |
 | ACT-03D | Actual isolated scheduled Sheets producer | SCHEDULED | PASS | ACT-03-SCHED-001, exact 14 cells, one row, PENDING; not direct HTTP or production scheduled end-to-end |
-| ACT-03E-01 | Actual guarded staging consumer and acknowledgement | ISOLATED | NOT RUN | Isolated coordinator commit path required |
-| ACT-03E-02 | Terminal coordinator mutation receipt | ISOLATED | NOT RUN | Isolated committed mutation and terminal readback required; production writeback remains off |
+| ACT-03E-01 / ACT-04B | Actual guarded staging consumer and acknowledgement (fixed zero-run) | ISOLATED | PASS | ACT-04 hosted run 04:34:00.853Z; ACKED readback |
+| ACT-03E-02 / ACT-04C | Terminal coordinator mutation receipt (fixed zero-run) | ISOLATED | PASS | Same run; one committed audit, one run, one receipt; correct order |
 
 ACT-03 evidence: [ACT-03-HOSTED-EVIDENCE.md](../rfp-activation/ACT-03-HOSTED-EVIDENCE.md). Production release remains NO-GO.
+
+| ID | Scenario | Env | Result | Evidence |
+|----|----------|-----|--------|----------|
+| ACT-04D | Hosted after-intake and after-commit checkpoint recovery and replay | ISOLATED | PASS | One authoritative begin and commit; no duplicate intake, run, or receipt |
+| ACT-04E-01 | Generic coordinator multi-table nonzero insert/revision with terminal receipt | ISOLATED | NOT RUN | Premature receipt projection defect; general-path remediation and acceptance required |
+| ACT-04E-02 | Actual ambiguous external mutation recovery | ISOLATED | NOT RUN | Local fail-closed quarantine test passes; hosted interrupted provider write not executed |
+
+ACT-04 evidence: [ACT-04-HOSTED-EVIDENCE.md](../rfp-activation/ACT-04-HOSTED-EVIDENCE.md). Production remains NO-GO.
