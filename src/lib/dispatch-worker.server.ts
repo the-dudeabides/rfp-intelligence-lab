@@ -33,7 +33,8 @@ export async function verifyWorker(jwt:string,job:Job,sha:string,getKey:JWTVerif
     (p["job_workflow_ref"]!==undefined&&(p["job_workflow_ref"]!==p["workflow_ref"]||p["job_workflow_sha"]!==sha))||p["environment"]!==undefined)throw Error("Untrusted workflow");
 }
 function setting(env:unknown,name:string){
- return (env as Record<string,unknown>|undefined)?.[name]??process.env[name];
+ const raw=(env as Record<string,unknown>|undefined)?.[name];
+ return (typeof raw==="string"?raw:process.env[name]??"").trim();
 }
 
 export async function dispatchWorker(req:Request,env:unknown,config:RegistryConfig){

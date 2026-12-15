@@ -13,6 +13,9 @@ it("groups written and ISO dates without altering source rows",()=>{
   expect(deadlineKind(shasta)).toBe("Fixed");
 });
 it.each([
+ ["January 11, 2027 by 5:00 p.m. PT","2027-01-12T01:00:00Z"],
+ ["2026-12-14 23:59 CET","2026-12-14T22:59:00Z"],
+ ["2027-01-12T22:00:00.000Z","2027-01-12T22:00:00Z"],
  [shasta,"2027-01-12T22:00:00Z"],
  ["2026-12-16 12:00 PM EST","2026-12-16T17:00:00Z"],
  ["July 2, 2027 at 12:00 am Pacific Time","2027-07-02T07:00:00Z"],

@@ -386,6 +386,8 @@ it("rejects invalid identities, reruns and changed inputs before any claim",asyn
  expect((await t.send({...t.job,rowHash:"0".repeat(64)})).status).toBe(409);
  for(const k of ["RFP_RUNNER_PREVIEW_ENABLED","RFP_RECURRING_INGESTION_ENABLED","RFP_CONTROLLED_INGESTION_ENABLED","RFP_DISCOVERY_STAGING_DRAIN_ENABLED","RFP_ENABLE_WRITEBACK"])
    expect((await t.send(t.job,{},{[k]:"false"})).status).toBe(423);
+ expect((await t.send(t.job,{},{RFP_DIGEST_TEST_GMAIL_LIVE:"true "})).status).toBe(423);
+ expect((await t.post({mode:"preview",requestId:t.requestId},"mock-coordinator",{RFP_RECURRING_INGESTION_ENABLED:"true"})).status).toBe(423);
  expect(t.counts()).toEqual([0,0]);
 });
 it("respects administrative pause",async()=>{

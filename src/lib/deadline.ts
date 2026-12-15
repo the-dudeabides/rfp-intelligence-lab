@@ -14,7 +14,7 @@ export function deadlineParts(raw:string){
  return {day,date,tail};
 }
 const zones:Record<string,string>={ET:"America/New_York",CT:"America/Chicago",MT:"America/Denver",PT:"America/Los_Angeles",AKT:"America/Anchorage"};
-const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7,AKST:9,AKDT:8,HST:10,UTC:0};
+const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7,AKST:9,AKDT:8,HST:10,UTC:0,CET:-1,CEST:-2};
 const cache=new Map<string,Intl.DateTimeFormat>();
 function wall(zone:string,t:number){
  let fmt=cache.get(zone);
@@ -34,7 +34,7 @@ export function deadlineInstant(raw:string):number|null{
   .replace(/\bPacific(?: Time)?(?: - Los Angeles)?$/i,"PT")
   .replace(/\bEastern(?: Time)?$/i,"ET")
   .replace(/\bCentral(?: Time)?$/i,"CT").replace(/\bMountain(?: Time)?$/i,"MT");
- const m=/^(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?\s+(ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|AKT|AKST|AKDT|HST|UTC)(?: as stated)?$/i.exec(tail);
+ const m=/^(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?\s+(ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|AKT|AKST|AKDT|HST|UTC|CET|CEST)(?: as stated)?$/i.exec(tail);
  if(!m)return null;
  let h=Number(m[1]);
  const min=Number(m[2]),ampm=m[3]?.toLowerCase(),key=m[4]!.toUpperCase();
