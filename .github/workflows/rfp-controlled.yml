@@ -35,6 +35,7 @@ jobs:
       id-token: write
     steps:
       - name: Verify and submit exactly one approved request
+        id: worker
         shell: bash
         env:
           REQUEST_ID: ${{ inputs.requestId || github.event.client_payload.requestId }}
@@ -75,7 +76,15 @@ jobs:
             assert(result.ok);
             const r=await result.json();
             assert(r.ok===true&&r.requestId===requestId&&r.mode===mode);
-            assert(mode==="audit"?r.readOnly===true&&r.receipt===true:mode==="preview"?r.readOnly===true:r.receipt===true&&r.committed===1&&Number.isSafeInteger(r.fence)&&r.fence>0);
+            if(requestId.startsWith("mail-")){
+              assert(r.mail===true&&r.readOnly===(mode==="preview"));
+              assert((mode==="preview"?["ready","empty"]:["sent","duplicate","empty"]).includes(r.outcome));
+              if(mode==="daily"&&/^mail-digest-\d{8}$/.test(requestId)){
+                const {appendFileSync}=await import("node:fs");
+                appendFileSync(process.env.GITHUB_OUTPUT,"closed=true\n");
+              }
+              console.log(JSON.stringify({mode,closeout:r.outcome}));
+            }else assert(mode==="audit"?r.readOnly===true&&r.receipt===true:mode==="preview"?r.readOnly===true:r.receipt===true&&r.committed===1&&Number.isSafeInteger(r.fence)&&r.fence>0);
             console.log(JSON.stringify({mode,confirmed:true}));
           }catch{
             console.error("Worker stopped. Check staging, authority and receipt before another dispatch.");
@@ -83,3 +92,7 @@ jobs:
           }
           NODE
 
+
+      - name: Verified daily closeout
+        if: steps.worker.outputs.closed == 'true'
+        run: echo "Daily mail check complete"

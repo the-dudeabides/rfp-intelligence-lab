@@ -1,0 +1,21 @@
+name: RFP closeout monitor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 15 * * *'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'the-dudeabides/rfp-intelligence-lab' && github.ref == 'refs/heads/main' && vars.RFP_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require one confirmed daily closeout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/act-06i-monitor.mjs
