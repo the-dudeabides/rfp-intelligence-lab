@@ -176,9 +176,9 @@ async function main() {
         evidence.digest={status:"BLOCKED — simulated Gmail certification authorization disabled"};
       } else {
         const first=json(attempt,200,"synthetic delivery");
-        assert(first.synthetic&&first.transport==="simulated"&&first.ok&&first.attempted===1&&first.sent===1&&first.syntheticGmail?.replayed!==true,"Expected simulated delivery only");
+        assert(first.synthetic&&first.transport==="simulated"&&first.ok&&first.attempted===1&&first.sent===1&&first.syntheticGmail?.replayed!==true&&first.syntheticGmail?.providerMessageId==="sim-"+body.idempotencyKey,"Expected simulated delivery only: "+JSON.stringify({transport:first.transport,ok:first.ok,attempted:first.attempted,sent:first.sent,ledgerUncertain:first.ledgerUncertain,blocked:first.blocked,notes:first.notes}));
         const second=json(await post("/api/digest/deliver-test/gmail",COORD,body),200,"synthetic replay");
-        assert(second.transport==="simulated"&&second.attempted===0&&second.sent===1&&second.syntheticGmail?.replayed===true,"Duplicate send not suppressed");
+        assert(second.transport==="simulated"&&second.attempted===0&&second.sent===1&&second.syntheticGmail?.replayed===true&&second.syntheticGmail?.providerMessageId==="sim-"+body.idempotencyKey,"Duplicate send not suppressed: "+JSON.stringify({transport:second.transport,attempted:second.attempted,sent:second.sent,notes:second.notes}));
         const {rows:[delivery]}=await c.query("select count(*)::int as attempts,count(*) filter(where status='SENT')::int as sent from rfp_authority.digest_delivery_attempt where digest_run_id=$1 and attempt_id=$2",["SYNTH-GMAIL:"+RUN_TAG,body.idempotencyKey]);
         assert(delivery.attempts===1&&delivery.sent===1,"Synthetic ledger mismatch");
         evidence.digest={status:"SIMULATED_PASS",attemptId:body.idempotencyKey,firstAttempted:first.attempted,replayAttempted:second.attempted,ledger:delivery};
