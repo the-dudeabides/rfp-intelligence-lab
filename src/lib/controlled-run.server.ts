@@ -1,3 +1,4 @@
+import {dailyPacket} from "./discovery-handoff";
 import {deadlineInstant} from "./deadline";
 import { z } from "zod";
 import { CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID } from "./acceptance-infrastructure.server";
@@ -129,7 +130,10 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   const amount=command.bundle.opportunity[5];
   const publishedBudget=typeof amount==="number"&&Number.isFinite(amount)&&amount>0&&
     /^(ceiling|fixed|range)\s/i.test(String(command.bundle.opportunity[6]));
-  if(request.mode==="preview")return {ok:true,publishedBudget,rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
+  if(request.mode==="preview")return {ok:true,publishedBudget,dailyEligible:dailyPacket(row,clock())&&
+    rows.slice(1).filter(r=>r[11]==="ACKED").length===b["Discovery intake"]!.length-1&&
+    rows.slice(1).every(r=>r===row||b["Discovery intake"]!.slice(1).some(i=>
+      i[1]===r[2]&&i[2]===r[3]&&decodeIntake(i).digest===r[4])),rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
   requireProof(request.proof===proof&&expires>clock()&&expires<=clock()+120000&&config.writeEnabled&&config.writerMode==="intelligence","approval");
   const pre=await runWriterSafetyPreflight(env,config,{requireOperationalSupabase:true,requireKnownAdministrativePause:true,requireWriteback:true});
   requireProof(pre.ok&&pre.writerAuthorityProductionReady&&pre.administrativePause===false,"pause");
