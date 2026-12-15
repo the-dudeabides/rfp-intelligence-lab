@@ -1,3 +1,4 @@
+import { enter, identity, clearFlow, denied } from './hub-oidc.server';
 import { registryIntegrity } from "./registry-integrity";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
@@ -53,24 +54,43 @@ async function coordinationMode(c:Config,auth:Record<string,string>,now:number,e
   if(authorityMode==="paused"||sheetsMode==="paused")return "paused";
   return authorityMode;
 }
+async function googleGrant(c:Config,returnTo:string,hubEmail?:string,silent=false){
+      const state=random(), verifier=random();
+      const challenge=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
+      const target=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      target.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",scope:"openid email https://www.googleapis.com/auth/"+(c.writeEnabled?"spreadsheets":"spreadsheets.readonly"),state,code_challenge:challenge,code_challenge_method:"S256",...(hubEmail?{login_hint:hubEmail,...(silent?{prompt:"none"}:{})}:{prompt:"select_account"})}).toString();
+      return redirect(target.toString(),[clearFlow,set("__Host-rfp-flow",await seal(c,{state,verifier,exp:Date.now()+600000,returnTo,hubEmail,silent}),600),set("__Host-rfp-session","",0)]);
+}
+
 export async function registryGateway(req:Request,env:unknown):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision"].includes(path))return null;
+  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision"].includes(path))return null;
   const c=config(env);
   if(!c)return json({error:"Registry configuration incomplete"},503);
   if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
   try{
+    if(path==="/api/hub/enter" || path==="/api/hub/callback"){
+      try {
+        if(path==="/api/hub/enter")return await enter(req);
+        const email=await identity(req);
+        if(!c.allowed.includes(email))return denied();
+        const prior=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
+        if(prior?.email===email && prior.token && prior.exp>Date.now()+30000 && (!c.writeEnabled||prior.writable))
+          return redirect("/",[clearFlow,set("__Host-rfp-flow","",0)]);
+        // The user's own Google grant is required. Never use the automation credential.
+        return await googleGrant(c,"/",email,true);
+      }catch{return denied()}
+    }
     if(path==="/api/auth/google" && req.method==="GET"){
       const targets=url.searchParams.getAll("returnTo");
       const returnTo=targets.length===1?digestReturnTo(targets[0]):"/";
-      const state=random(), verifier=random();
-      const challenge=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
-      const target=new URL("https://accounts.google.com/o/oauth2/v2/auth");
-      target.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",scope:"openid email https://www.googleapis.com/auth/"+(c.writeEnabled?"spreadsheets":"spreadsheets.readonly"),state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}).toString();
-      return redirect(target.toString(),[set("__Host-rfp-flow",await seal(c,{state,verifier,exp:Date.now()+600000,returnTo}),600),set("__Host-rfp-session","",0)]);
+      return await googleGrant(c,returnTo);
     }
     if(path==="/api/auth/google/callback" && req.method==="GET"){
       const flow=await open(c,cookie(req,"__Host-rfp-flow")), code=url.searchParams.get("code"), state=url.searchParams.get("state");
+      if(flow?.silent && flow.hubEmail && flow.state===state && flow.exp>Date.now() && c.allowed.includes(flow.hubEmail) &&
+         ["login_required","interaction_required","consent_required","account_selection_required","access_denied"].includes(url.searchParams.get("error")||""))
+        return await googleGrant(c,"/",flow.hubEmail,false);
       if(!flow || !code || !state || flow.state!==state || flow.exp<=Date.now())return json({error:"Invalid or expired sign-in"},400);
       const exchange=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:c.clientId,client_secret:c.secret,redirect_uri:c.redirect,grant_type:"authorization_code",code_verifier:flow.verifier})});
       if(!exchange.ok)return json({error:"Google authorization failed"},401);
@@ -80,7 +100,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!info.ok)return json({error:"Identity verification failed"},401);
       const user=await info.json() as {email?:string;email_verified?:boolean};
       const email=user.email?.trim().toLowerCase()||"";
-      if(user.email_verified!==true || !c.allowed.includes(email))return json({error:"Account not authorized"},403);
+      if(user.email_verified!==true || !c.allowed.includes(email) || (flow.hubEmail && flow.hubEmail!==email))return json({error:"Account not authorized"},403);
       const ttl=Math.min(3600,Math.floor(tokens.expires_in)-30);
       if(ttl<=0)return json({error:"Authorization expired"},401);
       return redirect(digestReturnTo(flow.returnTo),[set("__Host-rfp-flow","",0),set("__Host-rfp-session",await seal(c,{token:tokens.access_token,email,writable:c.writeEnabled&&tokens.scope?.split(" ").includes("https://www.googleapis.com/auth/spreadsheets")===true,exp:Date.now()+ttl*1000}),ttl)]);
