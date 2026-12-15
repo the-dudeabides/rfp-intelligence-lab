@@ -1,3 +1,4 @@
+import {deadlineParts,deadlineInstant} from "./deadline";
 export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string; version:number };
 export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][]; writable:boolean; evidence:string[][]; activity:string[][]; integrityIssues:string[]; writerMode:string };
 const str=(v:unknown)=>typeof v==="string"||typeof v==="number"?String(v):"";
@@ -19,9 +20,8 @@ export function parseRegistry(v:unknown):Registry {
  return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str)),writable:x["writable"]===true,integrityIssues:Array.isArray(x["integrityIssues"])?x["integrityIssues"].map(str):[],writerMode:str(x["writerMode"]),evidence:x["evidence"]===undefined?[]:rows(x["evidence"]).map(a=>a.map(str)),activity:x["activity"]===undefined?[]:rows(x["activity"]).map(a=>a.map(str))};
 }
 export function daysLeft(raw:string,now:Date):number|null{
- const m=/^(\d{4})-(\d{2})-(\d{2})(?:\s|$)/.exec(raw);if(!m)return null;
- const date=Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]));
- if(new Date(date).toISOString().slice(0,10)!==raw.slice(0,10))return null;
+ const d=deadlineParts(raw);if(!d)return null;
+ const date=d.date;
  const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(now);
  const part=(t:string)=>Number(p.find(x=>x.type===t)?.value);
  return Math.round((date-Date.UTC(part("year"),part("month")-1,part("day")))/86400000);
@@ -37,18 +37,12 @@ export function lifecycle(o:Opportunity,now:Date):"Active"|"Archive"|"Verificati
 }
 export function deadlineKind(raw:string):"Fixed"|"Rolling"|"Unknown"{if(/^rolling\b/i.test(raw.trim()))return "Rolling";return daysLeft(raw,new Date(0))===null?"Unknown":"Fixed";}
 export function deadlinePassed(raw:string,now:Date){
- const days=daysLeft(raw,now);if(days===null)return false;
- const match=/^\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) (ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT|AKT|AKST|AKDT|HST)(?:\s|$)/.exec(raw);
- if(match&&Number(match[1])<24&&Number(match[2])<60){
- const zones:Record<string,string>={ET:"America/New_York",CT:"America/Chicago",MT:"America/Denver",PT:"America/Los_Angeles",AKT:"America/Anchorage"};
- const offsets:Record<string,number>={EST:5,EDT:4,CST:6,CDT:5,MST:7,MDT:6,PST:8,PDT:7,AKST:9,AKDT:8,HST:10};
- const z=match[3]??"", offset=offsets[z], zone=zones[z];
- if(offset!==undefined)return now.getTime()>=Date.parse(raw.slice(0,10)+"T"+match[1]+":"+match[2]+":00Z")+offset*3600000;
- if(zone){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);const p=(t:string)=>parts.find(x=>x.type===t)?.value??"";return p("year")+"-"+p("month")+"-"+p("day")+" "+p("hour")+":"+p("minute")>=raw.slice(0,16);}
- }
+ const parsed=deadlineParts(raw);if(!parsed)return false;
+ const cutoff=deadlineInstant(raw);
+ if(cutoff!==null)return now.getTime()>=cutoff;
  // Unknown time or zone: retain through the last plausible US calendar day.
  const last=new Intl.DateTimeFormat("en-CA",{timeZone:"Pacific/Honolulu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);const p=(t:string)=>last.find(x=>x.type===t)?.value??"";
- return p("year")+"-"+p("month")+"-"+p("day")>raw.slice(0,10);
+ return p("year")+"-"+p("month")+"-"+p("day")>parsed.day;
 }
 export function qualificationRank(data:Registry,id:string){const r=data.qualification.slice(1).find(a=>a[0]===id&&a[1]==="LAB-US-01 v0.2");if(!r||[r[3],r[4],r[5]].some(v=>v===undefined||v.trim()===""))return null;const lower=Number(r[3]),upper=Number(r[4]),coverage=Number(r[5]);return [lower,upper,coverage].every(Number.isFinite)&&lower>=0&&upper>=lower&&upper<=100&&coverage>0&&coverage<=100?{lower,upper,coverage,gate:r[2]??"UNKNOWN",tier:r[6]??"RESEARCH"}:null;}
 export function metrics(data:Registry,now:Date){
@@ -61,6 +55,7 @@ export const pursuitActions=["Archive","Restore","Shortlist","Pursue","Decline"]
 export type PursuitAction=(typeof pursuitActions)[number];
 
 export function evidenceFor(data:Registry,id:string){return data.evidence.slice(1).filter(r=>r[0]===id).map(r=>({url:safeUrl(r[1]??""),origin:r[2]??"",status:r[3]??""}));}
-export function submissionGroups(items:Opportunity[],now:Date){const groups=new Map<string,Opportunity[]>();for(const o of items){if(lifecycle(o,now)!=="Active"&&lifecycle(o,now)!=="Verification")continue;const kind=deadlineKind(o.deadline),key=kind==="Fixed"?o.deadline.slice(0,10):kind==="Rolling"?"Rolling":"Unknown";groups.set(key,[...(groups.get(key)??[]),o]);}return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b));}
+export function submissionGroups(items:Opportunity[],now:Date){const groups=new Map<string,Opportunity[]>();for(const o of items){if(lifecycle(o,now)!=="Active"&&lifecycle(o,now)!=="Verification")continue;const kind=deadlineKind(o.deadline),key=kind==="Fixed"?deadlineParts(o.deadline)!.day:kind==="Rolling"?"Rolling":"Unknown";groups.set(key,[...(groups.get(key)??[]),o]);}return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b));}
 
 export function commercialMetrics(data:Registry,now:Date){const active=data.opportunities.filter(o=>lifecycle(o,now)==="Active");let rangeMin=0,rangeMax=0,rangeCount=0;for(const o of active){const match=/^range\s+(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/i.exec(o.basis.trim());if(match){const lo=Number(match[1]),hi=Number(match[2]);if(lo>=0&&hi>=lo&&o.budget===hi){rangeMin+=lo;rangeMax+=hi;rangeCount++;}}}const review=data.opportunities.filter(o=>["Active","Verification"].includes(lifecycle(o,now)));return {rangeMin,rangeMax,rangeCount,rolling:review.filter(o=>deadlineKind(o.deadline)==="Rolling").length,unknown:review.filter(o=>deadlineKind(o.deadline)==="Unknown").length};}
+

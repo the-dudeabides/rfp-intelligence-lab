@@ -1,3 +1,10 @@
+import {SignJWT,generateKeyPair} from "jose";
+import {audience} from "../lib/dispatch-worker.server";
+const testKeys=await generateKeyPair("RS256");
+vi.mock("jose",async importOriginal=>{
+  const real=await importOriginal<typeof import("jose")>();
+  return {...real,createRemoteJWKSet:()=>async()=>testKeys.publicKey};
+});
 import {it,expect,vi,afterEach} from "vitest";
 import {fixture} from "../lib/act05-fixture.server";
 import {titles,project,type Book} from "../lib/coordinator-book.server";
@@ -332,3 +339,65 @@ it("accepts the reviewed recovery shape with historical staging and stops at evi
   expect(selectCandidate(rows,empty,requestId,stamp).projected.plan.status).toBe("INSERT");
   expect(()=>selectCandidate(rows,empty,requestId,stamp+86400001)).toThrow(/stale/);
 });
+
+const sha="a".repeat(40);
+const repository="the-dudeabides/rfp-intelligence-lab";
+async function runner(fault=""){
+ const t=setup(fault);
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(t.row)));
+ const rowHash=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
+ const job={requestId:t.requestId,rowHash,mode:"commit" as const};
+ async function send(body:Parameters<typeof audience>[0]=job,claims={},flags={}){
+   const jwt=await new SignJWT({repository,repository_id:"1489507662",repository_owner_id:"121118587",actor_id:"121118587",
+     repository_visibility:"public",ref:"refs/heads/main",ref_type:"branch",sha,workflow_sha:sha,run_attempt:"1",
+     runner_environment:"github-hosted",run_id:"20",event_name:"repository_dispatch",
+     workflow_ref:repository+"/.github/workflows/rfp-controlled.yml@refs/heads/main",
+     iss:"https://token.actions.githubusercontent.com",aud:audience(body),exp:Math.floor(Date.now()/1000)+300,...claims})
+     .setSubject("repo:"+repository+":ref:refs/heads/main").setJti("fixture").setIssuedAt().setProtectedHeader({alg:"RS256"}).sign(testKeys.privateKey);
+   const r=await recoveryGateway(new Request(origin+"/api/coordinator/dispatch",{method:"POST",
+      headers:{Authorization:"Bearer "+jwt,"Content-Type":"application/json"},body:JSON.stringify(body)}),
+      {...env,VERCEL_GIT_COMMIT_SHA:sha,RFP_RUNNER_PREVIEW_ENABLED:"true",RFP_RECURRING_INGESTION_ENABLED:"true",...flags});
+   return {status:r!.status,data:await r!.json()};
+ }
+ return {...t,job,send};
+}
+it("runs one authenticated dispatch, checks receipt and prevents duplicate writes",async()=>{
+ const t=await runner();
+ expect((await t.send({...t.job,mode:"preview"},{},{RFP_ENABLE_WRITEBACK:"false",RFP_RECURRING_INGESTION_ENABLED:"false"})).data.readOnly).toBe(true);
+ expect(t.counts()).toEqual([0,0]);
+ expect((await t.send()).data).toMatchObject({ok:true,receipt:true,committed:1});
+ expect(t.row[11]).toBe("ACKED");
+ expect(t.counts()).toEqual([2,1]);
+ const snapshot=JSON.stringify([t.rows,t.b]);
+ expect((await t.send()).status).toBe(409);
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(t.row)));
+ const audit={...t.job,mode:"audit" as const,rowHash:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join("")};
+ const paused={RFP_ENABLE_WRITEBACK:"false",RFP_WRITER_MODE:"paused",RFP_RECURRING_INGESTION_ENABLED:"false",RFP_CONTROLLED_INGESTION_ENABLED:"false",RFP_DISCOVERY_STAGING_DRAIN_ENABLED:"false"};
+ expect((await t.send(audit)).status).toBe(409);
+ expect((await t.send(audit,{},paused)).data).toMatchObject({ok:true,receipt:true,readOnly:true});
+ expect(JSON.stringify([t.rows,t.b])).toBe(snapshot);
+ expect(t.counts()).toEqual([2,1]);
+});
+it("rejects invalid identities, reruns and changed inputs before any claim",async()=>{
+ const t=await runner();
+ for(const c of [{iss:"other"},{exp:1},{aud:audience({...t.job,mode:"preview"})},{actor_id:"1"},{workflow_sha:"b".repeat(40)},
+    {ref:"refs/heads/dev"},{workflow_ref:"other"},{run_attempt:"2"},{event_name:"push"},{runner_environment:"self-hosted"}])
+   expect((await t.send(t.job,c)).status).toBe(401);
+ expect((await t.send({...t.job,rowHash:"0".repeat(64)})).status).toBe(409);
+ for(const k of ["RFP_RUNNER_PREVIEW_ENABLED","RFP_RECURRING_INGESTION_ENABLED","RFP_CONTROLLED_INGESTION_ENABLED","RFP_DISCOVERY_STAGING_DRAIN_ENABLED","RFP_ENABLE_WRITEBACK"])
+   expect((await t.send(t.job,{},{[k]:"false"})).status).toBe(423);
+ expect((await t.send(t.job,{},{RFP_DIGEST_TEST_GMAIL_LIVE:"true "})).status).toBe(423);
+ expect((await t.post({mode:"preview",requestId:t.requestId},"mock-coordinator",{RFP_RECURRING_INGESTION_ENABLED:"true"})).status).toBe(423);
+ expect(t.counts()).toEqual([0,0]);
+});
+it("respects administrative pause",async()=>{
+ const t=await runner("pause");
+ expect((await t.send()).status).toBe(409);
+ expect(t.counts()).toEqual([0,0]);
+});
+it("requires the precise deadline from the issuer",()=>{
+ const t=setup();
+ t.row[9]=JSON.stringify({...t.manifest,deadlineUtc:new Date(Date.now()+172800000).toISOString()});
+ expect(()=>selectCandidate(t.rows,t.b,t.requestId,Date.now())).toThrow(/cutoff/);
+});
+

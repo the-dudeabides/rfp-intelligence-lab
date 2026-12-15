@@ -1,3 +1,4 @@
+import {deadlineInstant} from "./deadline";
 import { z } from "zod";
 import { CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID } from "./acceptance-infrastructure.server";
 import { bookRead, decodeIntake, project, receiptValid, requireProof, same, seal, validateBook, type Book } from "./coordinator-book.server";
@@ -56,6 +57,8 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
   requireProof(o[3]==="RFP"&&o[7]==="Research"&&q[2]!=="FAIL"&&q[1]==="LAB-US-01 v0.2"&&
     row[8]===o[9]&&row[8]===evidence[1]&&run[1]===payload.submittedAt.slice(0,10),"profile or source");
   requireProof(o[5]!=="" || /unverified|not stated|unknown|not published|not specified|no (fixed )?ceiling/i.test(String(o[6])),"budget uncertainty");
+  const exact=deadlineInstant(m.deadlineRaw);
+  requireProof(exact===deadline,"unresolved or mismatched cutoff");
   const url=source(row[8]);
   requireProof(new URL(url).hostname.includes(".") && !/\.(invalid|localhost|test|example)$/i.test(new URL(url).hostname),"non-public source");
   for(const old of b["Opportunities"]!.slice(1)){
@@ -75,9 +78,7 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
   return {row,index:rows.indexOf(row)+1,command,payload,projected};
 }
 
-export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now){
-  const request=input.parse(raw);
-  const {requestId}=request;
+async function productionReader(config:RegistryConfig,env:unknown){
   const deployment=(env as Record<string,unknown> | undefined)?.["VERCEL_ENV"]??process.env["VERCEL_ENV"];
   requireProof(deployment==="production","production runtime required");
   const auth=writerAuthorityConfigFromEnv(env);
@@ -89,6 +90,31 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   requireProof(token,"machine access");
   const read=()=>bookRead(config.sheet,token);
   const stage=()=>readDiscoveryStagingQueue(config,token);
+  return {stage,read,auth,token};
+}
+
+// Read-only certification against a historical ACK. Cannot generate a commit proof.
+export async function verifyAcknowledgement(config:RegistryConfig,env:unknown,requestId:string){
+  requireProof(!config.writeEnabled&&config.writerMode==="paused","paused deployment required");
+  const {stage,read,auth}=await productionReader(config,env);
+  const rows=await stage(),b=await read();
+  validateBook(b);
+  requireProof(same(rows[0],discoveryStagingQueueHeaders)&&rows.slice(1).every(r=>r[11]==="ACKED"),"unresolved staging");
+  const matches=rows.slice(1).filter(r=>r[3]===requestId);
+  const intakes=b["Discovery intake"]!.slice(1).filter(r=>r[2]===requestId);
+  const receipts=b["Mutation receipts"]!.slice(1).filter(r=>r[1]===requestId);
+  requireProof(matches.length===1&&intakes.length===1&&receipts.length===1,"missing or duplicate history");
+  const row=matches[0]!, intake=intakes[0]!, receipt=receipts[0]!;
+  requireProof(row[2]===intake[1]&&row[4]===decodeIntake(intake).digest&&intake[6]==="COMMITTED"&&
+    receipt[3]==="COMMITTED"&&await receiptValid(auth.supabaseServiceKey,config.sheet,intake,receipt),"invalid receipt");
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
+  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+}
+
+export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now){
+  const request=input.parse(raw);
+  const {requestId}=request;
+  const {stage,read,auth,token}=await productionReader(config,env);
   const rows=await stage();
   const b=await read();
   const {row,index,command,payload,projected}=selectCandidate(rows,b,requestId,clock());
@@ -125,3 +151,4 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   requireProof((await acknowledgeStagingRow(config,token,rows,index,JSON.stringify(row),"ACKED","",new Date(clock()).toISOString())).ok,"reconcile ack");
   return {ok:true,mode:"commit",requestId,committed:1,fence:result.leaseFence};
 }
+
