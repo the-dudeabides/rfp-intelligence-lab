@@ -112,10 +112,10 @@ export function createDigestDeliveryTransport(config: RegistryConfig, env: unkno
     mutatesLedger: () => mode === "gmail",
     async send(payload) {
       if (mode === "disabled") {
-        return { ok: false, error: "Digest delivery disabled" };
+        return { ok: false, error: "Digest delivery disabled", failureClass: "configuration" };
       }
       if (mode === "dry-run") {
-        return { ok: false, error: "Dry-run transport does not deliver email" };
+        return { ok: false, error: "Dry-run transport does not deliver email", failureClass: "configuration" };
       }
       const rendered = renderDigestEmailHtml({
         config,
@@ -125,12 +125,12 @@ export function createDigestDeliveryTransport(config: RegistryConfig, env: unkno
         discoveryRunId: payload.discoveryRunId,
         recipientEmail: payload.recipientEmail,
       });
-      if (!config.digestFromEmail) {
-        return { ok: false, error: "Digest delivery enabled but RFP_DIGEST_FROM_EMAIL missing" };
-      }
       if (mode === "simulated") {
         void rendered;
         return { ok: true, providerMessageId: `sim-${payload.attemptId}`, simulated: true };
+      }
+      if (!config.digestFromEmail) {
+        return { ok: false, error: "Digest delivery enabled but RFP_DIGEST_FROM_EMAIL missing", failureClass: "configuration" };
       }
       const scoped = await exchangeMachineTokenScopes(config);
       if (!scoped.token) {
