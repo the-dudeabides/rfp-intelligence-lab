@@ -268,17 +268,23 @@ export async function recoveryGateway(req: Request, env: unknown): Promise<Respo
       }
       let certificationRunId = req.headers.get("x-rfp-certification-run-id")?.trim() || "SYNTHETIC-GMAIL-CERT";
       let idempotencyKey = req.headers.get("x-rfp-idempotency-key")?.trim() || "";
+      let simulationOnly = false;
       if (req.headers.get("content-type")?.includes("application/json")) {
         try {
           const body = (await req.json()) as {
             certificationRunId?: string;
             idempotencyKey?: string;
+            simulationOnly?: boolean;
           };
+          simulationOnly = body.simulationOnly === true;
           if (body.certificationRunId?.trim()) certificationRunId = body.certificationRunId.trim();
           if (body.idempotencyKey?.trim()) idempotencyKey = body.idempotencyKey.trim();
         } catch {
           return jsonResponse({ error: "Invalid JSON" }, 400);
         }
+      }
+      if (simulationOnly && (!envFlag(env, "RFP_ACCEPTANCE_MODE") || acceptanceBlocked || envFlag(env, "RFP_DIGEST_TEST_GMAIL_LIVE"))) {
+        return jsonResponse({ error: "Simulation-only certification requires isolated acceptance mode with live Gmail disabled" }, 403);
       }
       if (!/^[-a-zA-Z0-9_]{8,128}$/.test(idempotencyKey)) {
         return jsonResponse({ error: "idempotencyKey required (8-128 chars) in body or X-RFP-Idempotency-Key" }, 400);
