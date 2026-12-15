@@ -9,7 +9,7 @@ it("has no timer or checkout",()=>{
  expect(workflow).toContain("id-token: write");
 });
 it.each(["audit","preview","supervised","commit","mismatch","timeout","no-receipt","invalid"])("exercises actual workflow JS with isolated transport %s",scenario=>{
- const mode=["audit","preview","invalid"].includes(scenario)?scenario:"commit";
+ const mode=["audit","preview","supervised","invalid"].includes(scenario)?scenario:"commit";
  const mock=`
  const scenario=process.env.SCENARIO;
  let calls=0;
