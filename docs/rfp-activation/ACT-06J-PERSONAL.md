@@ -1,0 +1,9 @@
+# ACT-06J | Temporary operator-only delivery
+
+Release approval required. The personal signal uses the existing controlled worker and discovery task. It does not grant the second account access or change dashboard permissions.
+
+1. Verify candidate checks and unchanged production. Deploy the approved release with mail off, repin the existing task to the merge SHA and preserve its 07:00 Eastern schedule. Leave all intake controls intact.
+2. Set production RFP_DIGEST_RECIPIENT_EMAILS to the fixed operator alone. Require RFP_DAILY_DIGEST_ENABLED=false and RFP_DIGEST_DELIVERY_ENABLED=false. Keep canary and all tests disabled. Verify a personal preview with the independently reconciled current-day IDs, including [] on a healthy empty day. Never replay old leads.
+3. After authorization enable only RFP_PERSONAL_DIGEST_ENABLED and RFP_DAILY_ALERTS_ENABLED for mail. Redeploy the same SHA. Require both releases and the task pin to match. In the existing task use kind personal for every healthy closeout, including zero. Never request kind digest during this phase. Use the ACT-06I relay, incident and readback procedure. Check a single operator recipient and no copies. The personal request has its own hash and consumes the shared mail-digest-YYYYMMDD authority slot. A mode change cannot issue another delivery for that day.
+4. Enable the independent read-only monitor for the first scheduled cycle. Reconcile the first real result. A preview, canary or alert cannot substitute for a verified daily closeout.
+5. To stop, restore ingestion-only instructions with the current pin, disable personal mail, alerts and monitor and redeploy. Keep existing claims. After access confirmation and group approval, switch on a new Eastern day outside a run. Disable personal mode, verify both approved accounts, restore the exact pair, change the task to digest and validate before group enablement. Never enable both flags.

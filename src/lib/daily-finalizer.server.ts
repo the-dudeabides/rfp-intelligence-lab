@@ -35,19 +35,33 @@ export async function batch(rows:unknown[][],book:Book,secret:string,sheet:strin
   return {registry,opportunities,requests};
 }
 
+// The signal pins the audience. The server independently checks configuration.
+// Both audiences consume the same daily claim even across a deployment change.
+export function mailSlot(kind:Kind,day:string){
+  if(kind==="personal"||kind==="digest")return "mail-digest-"+day;
+  return (kind==="canary"?"mail-canary-":"mail-alert-")+day;
+}
+function audience(config:RegistryConfig,kind:"digest"|"personal"){
+  const [from]=PRODUCTION_DIGEST_RECIPIENTS;
+  const to=kind==="personal"?[from]:[...PRODUCTION_DIGEST_RECIPIENTS];
+  requireProof(config.digestFromEmail.toLowerCase()===from&&same([...config.digestRecipients].sort(),[...to].sort())&&
+    to.every(x=>config.allowed.includes(x)),"digest audience");
+  return to;
+}
+
 export function envelope(config:RegistryConfig,kind:Kind,run:string,data?:Awaited<ReturnType<typeof batch>>):Letter{
   const [from]=PRODUCTION_DIGEST_RECIPIENTS;
   requireProof(config.digestFromEmail.toLowerCase()===from&&config.allowed.includes(from),"operator mismatch");
-  if(kind!=="digest"){
+  if(kind!=="digest"&&kind!=="personal"){
     const text=notices[kind];
     return {from,to:[from],subject:"RFP Lab / "+run,text,html:"<p>"+text+"</p>"};
   }
-  requireProof(data?.opportunities.length&&same([...config.digestRecipients].sort(),[...PRODUCTION_DIGEST_RECIPIENTS].sort())&&
-    PRODUCTION_DIGEST_RECIPIENTS.every(x=>config.allowed.includes(x)),"digest audience");
+  const to=audience(config,kind);
+  requireProof(data?.opportunities.length,"empty digest");
   const {html,text}=renderDigestEmailHtml({config,registry:data.registry,opportunities:data.opportunities,
     recipientEmail:from,digestRunId:run,discoveryRunId:"Verified daily inserts"});
   requireProof(new TextEncoder().encode(html).length<95000,"oversize digest");
-  return {from,to:[...PRODUCTION_DIGEST_RECIPIENTS],subject:"RFP Lab / "+run+" / "+data.opportunities.length+" new",html,text};
+  return {from,to,subject:"RFP Lab / "+run+" / "+data.opportunities.length+" new",html,text};
 }
 
 export async function finalize(config:RegistryConfig,env:unknown,job:{requestId:string;rowHash:string;mode:string},get:(key:string)=>string){
@@ -55,8 +69,13 @@ export async function finalize(config:RegistryConfig,env:unknown,job:{requestId:
   const kind=job.requestId.split("-")[1] as Kind;
   requireProof(Object.hasOwn(notices,kind)&&job.requestId==="mail-"+kind+"-"+day,"invalid closeout");
   const preview=job.mode==="preview";
-  const gate=kind==="canary"?"RFP_MAIL_CANARY_DAY":kind==="digest"?"RFP_DAILY_DIGEST_ENABLED":"RFP_DAILY_ALERTS_ENABLED";
-  const current=()=>dayET(Date.now())===day&&get(gate)===(kind==="canary"?day:"true");
+  const isDigest=kind==="digest"||kind==="personal";
+  const other=kind==="personal"?"RFP_DAILY_DIGEST_ENABLED":"RFP_PERSONAL_DIGEST_ENABLED";
+  const isolated=()=>!isDigest||["","false"].includes(get(other));
+  requireProof(isolated(),"conflicting digest modes");
+  if(isDigest)audience(config,kind);
+  const gate=kind==="personal"?"RFP_PERSONAL_DIGEST_ENABLED":kind==="canary"?"RFP_MAIL_CANARY_DAY":kind==="digest"?"RFP_DAILY_DIGEST_ENABLED":"RFP_DAILY_ALERTS_ENABLED";
+  const current=()=>isolated()&&dayET(Date.now())===day&&get(gate)===(kind==="canary"?day:"true");
   requireProof(preview||job.mode==="daily"&&current(),"mail disabled");
   const auth=writerAuthorityConfigFromEnv(env);
   requireProof(auth.supabaseUrl.replace(/\/$/,"")==="https://knlbupzwcehswsuaffpj.supabase.co"&&auth.supabaseServiceKey&&
@@ -65,16 +84,16 @@ export async function finalize(config:RegistryConfig,env:unknown,job:{requestId:
     const reader=await productionReader(config,env);
     return batch(await reader.stage(),await reader.read(),reader.auth.supabaseServiceKey,config.sheet,Date.now());
   }
-  const data=kind==="digest"?await read():undefined;
+  const data=isDigest?await read():undefined;
   requireProof(closeout(kind,data?.requests??[],now).rowHash===job.rowHash,"closeout mismatch");
   if(data&&!data.requests.length)return "empty";
-  const run=kind==="digest"||kind==="canary"?job.requestId:"mail-alert-"+day;
+  const run=mailSlot(kind,day);
   const letter=envelope(config,kind,job.requestId,data);
   if(preview)return "ready";
   const provider=await gmail(config,get("RFP_MAIL_REFRESH_TOKEN"),letter.from);
   if(data){
     const fresh=await read();
-    requireProof(closeout(kind,fresh.requests,now).rowHash===job.rowHash&&same(letter,envelope(config,kind,run,fresh)),"changed before delivery");
+    requireProof(closeout(kind,fresh.requests,now).rowHash===job.rowHash&&same(letter,envelope(config,kind,job.requestId,fresh)),"changed before delivery");
   }
   return deliver(createSupabaseDigestDeliveryAuthorityStore(auth),provider,letter,run,job.rowHash,
     data?.opportunities.map(o=>o.id)??[],current);

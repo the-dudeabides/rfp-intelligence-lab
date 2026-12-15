@@ -1,7 +1,8 @@
 import {it,expect,vi,afterEach} from "vitest";
 import {dayET,closeout} from "../lib/daily-closeout";
 import {deliver,gmail} from "../lib/daily-mail.server";
-import {envelope} from "../lib/daily-finalizer.server";
+import {SYNTHETIC_DIGEST_OPPORTUNITIES} from "../lib/digest-email-html.server";
+import {envelope,mailSlot} from "../lib/daily-finalizer.server";
 import {createMemoryDigestDeliveryAuthorityStore as memory} from "../lib/digest-delivery-authority.server";
 import {PRODUCTION_DIGEST_RECIPIENTS as group,type RegistryConfig} from "../lib/registry-config.server";
 
@@ -69,4 +70,22 @@ it("requires matching Sent metadata with the exact envelope",async()=>{
  msg.labelIds=[];
  await expect(p.confirm(id,letter,tag)).rejects.toThrow();
  expect(mock.mock.calls.filter(([url])=>url.endsWith("send"))).toHaveLength(1);
+});
+
+it("binds a single operator without exposing the other account or opening another send slot",async()=>{
+ const config={origin:"https://example.invalid",allowed:[group[0]],digestFromEmail:group[0],digestRecipients:[group[0]]} as RegistryConfig;
+ const data={opportunities:SYNTHETIC_DIGEST_OPPORTUNITIES,registry:{qualification:[]}} as unknown as NonNullable<Parameters<typeof envelope>[3]>;
+ const one=envelope(config,"personal","test",data);
+ expect(one.to).toEqual([group[0]]);
+ expect(JSON.stringify(one)).not.toContain(group[1]);
+ expect(one.html).toContain("emailAction=explore");
+ for(const recipients of [[],[...group],[group[1]],["unknown@example.invalid"]]){
+   expect(()=>envelope({...config,digestRecipients:recipients},"personal","test",data)).toThrow();
+ }
+ const db=memory(),p=provider(),ids=["req-daily-"+"a".repeat(32)],day="20261215";
+ const run=(kind:"personal"|"digest")=>deliver(db,p,kind==="personal"?one:{...one,to:[...group]},mailSlot(kind,day),closeout(kind,ids).rowHash,["one"],()=>true);
+ await expect(run("personal")).resolves.toBe("sent");
+ await expect(run("personal")).resolves.toBe("duplicate");
+ await expect(run("digest")).rejects.toThrow();
+ expect(p.send).toHaveBeenCalledTimes(1);
 });
