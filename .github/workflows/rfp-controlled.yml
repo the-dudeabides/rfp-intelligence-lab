@@ -1,5 +1,10 @@
 name: RFP controlled worker
+run-name: ${{ github.event_name == 'workflow_run' && format('Discovery signal {0}', github.event.workflow_run.id) || 'RFP controlled worker' }}
 on:
+  workflow_run:
+    workflows: [RFP discovery signal]
+    types: [completed]
+    branches: [rfp-intake-signal]
   repository_dispatch:
     types: [rfp-reviewed-v1]
   workflow_dispatch:
@@ -23,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   dispatch:
-    if: github.repository == 'the-dudeabides/rfp-intelligence-lab' && github.ref == 'refs/heads/main' && github.actor_id == '121118587' && github.run_attempt == '1'
+    if: github.repository == 'the-dudeabides/rfp-intelligence-lab' && github.ref == 'refs/heads/main' && github.actor_id == '121118587' && github.run_attempt == '1' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && startsWith(github.event.workflow_run.head_commit.message, 'rfph1 ')))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -37,11 +42,25 @@ jobs:
           OPERATION: ${{ inputs.mode || github.event.client_payload.mode || 'preview' }}
         run: |
           node --input-type=module <<'NODE'
-          const {REQUEST_ID:requestId,ROW_HASH:rowHash,OPERATION:mode}=process.env;
+          let {REQUEST_ID:requestId,ROW_HASH:rowHash,OPERATION:mode}=process.env;
           const origin="https://rfp-intelligence-lab.vercel.app";
           const assert=value=>{if(!value)throw Error("Blocked")};
           try{
-            assert(/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)&&/^[a-f0-9]{64}$/.test(rowHash)&&["preview","audit","supervised","commit"].includes(mode));
+            if(process.env.GITHUB_EVENT_NAME==="workflow_run"){
+              const {readFileSync}=await import("node:fs");
+              const {workflow_run:w,action}=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
+              const repo="the-dudeabides/rfp-intelligence-lab";
+              assert(action==="completed"&&w.conclusion==="success"&&w.event==="push"&&w.run_attempt===1&&
+                w.head_repository.full_name===repo&&w.head_repository.id===1489507662&&
+                w.actor.id===121118587&&w.triggering_actor.id===121118587&&w.head_branch==="rfp-intake-signal"&&
+                w.path===".github/workflows/rfp-signal.yml"&&w.head_commit.id===w.head_sha);
+              const age=Date.now()-Date.parse(w.created_at);
+              assert(age>=0&&age<900000);
+              const parts=w.head_commit.message.split(" ");
+              assert(parts.length===5&&parts[0]==="rfph1"&&parts[2]===process.env.GITHUB_SHA&&["audit","preview","daily"].includes(parts[1]));
+              [,mode,,requestId,rowHash]=parts;
+            }else assert(mode!=="daily");
+            assert(/^[a-zA-Z0-9_-]{8,128}$/.test(requestId)&&/^[a-f0-9]{64}$/.test(rowHash)&&["preview","audit","supervised","commit","daily"].includes(mode));
             assert(mode!=="supervised"||process.env.GITHUB_EVENT_NAME==="workflow_dispatch");
             const oauth=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             oauth.searchParams.set("audience",origin+"/act06f/"+mode+"/"+requestId+"/"+rowHash);

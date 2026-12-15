@@ -1,4 +1,4 @@
-import { registryHeaders, registryIntegrity } from "./registry-integrity";
+import { registryHeaders, registryIntegrity } from "./registry-integrity.ts";
 export type Snapshot=Parameters<typeof registryIntegrity>[0];
 type Cell=string|number;
 export type InsertBundle={opportunity:Cell[];qualification:Cell[];evidence:Cell[];activity:Cell[];run:Cell[]};

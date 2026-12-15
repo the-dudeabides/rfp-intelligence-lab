@@ -1,4 +1,4 @@
-import {handoff,dispatchInputs,type VerifiedLead} from "../lib/discovery-handoff";
+import {handoff,dailyPacket,dailySignal,dispatchInputs,type VerifiedLead} from "../lib/discovery-handoff";
 import {readFileSync as readReview} from "node:fs";
 import {SignJWT,generateKeyPair} from "jose";
 import {audience} from "../lib/dispatch-worker.server";
@@ -206,7 +206,7 @@ function gridResponse(spreadsheetId:string, book:Book, names:string[]) {
 
 
 afterEach(()=>vi.unstubAllGlobals());
-function setup(fault="",candidate?:VerifiedLead){
+function setup(fault="",candidate?:VerifiedLead,daily=false){
   const b=structuredClone(empty);
   const f=fixture("insert"),p=f.payload;
   const ts=new Date(Date.now()-3000).toISOString();
@@ -218,7 +218,7 @@ function setup(fault="",candidate?:VerifiedLead){
   bundle.opportunity[9]=bundle.evidence[1]="https://example.org/consulting";
   bundle.run[1]=ts.slice(0,10);
   bundle.qualification[1]=bundle.run[2]="LAB-US-01 v0.2";
-  const produced=candidate?handoff(candidate):null;
+  const produced=candidate?handoff(candidate,Date.now(),daily):null;
   const requestId=produced?.requestId??p.requestId;
   const manifest={discoveryRunId:p.discoveryRunId,expectedSubmissionCount:1,manifestRequestIds:[requestId],
     submissionComplete:true,zeroEligibleDeclared:false,submissionCompletedAt:ts,updatedAt:ts,notes:"",
@@ -347,8 +347,8 @@ it("accepts the reviewed recovery shape with historical staging and stops at evi
 
 const sha="a".repeat(40);
 const repository="the-dudeabides/rfp-intelligence-lab";
-async function runner(fault="",candidate?:VerifiedLead){
- const t=setup(fault,candidate);
+async function runner(fault="",candidate?:VerifiedLead,daily=false){
+ const t=setup(fault,candidate,daily);
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(t.row)));
  const rowHash=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
  const job={requestId:t.requestId,rowHash,mode:"commit" as const};
@@ -451,4 +451,54 @@ it("blocks supervised submission under pause",async()=>{
    {RFP_RECURRING_INGESTION_ENABLED:"false",RFP_SUPERVISED_INGESTION:t.job.requestId+":"+t.job.rowHash+":"+Date.now()});
  expect(r.status).toBe(409);
  expect(t.counts()).toEqual([0,0]);
+});
+
+const relay={event_name:"workflow_run"},activated={RFP_DAILY_HANDOFF_ENABLED:"true"};
+it("routes a fresh daily review through the controlled writer and refuses a duplicate",async()=>{
+ const lead=syntheticLead(),t=await runner("",lead,true);
+ const job={...t.job,mode:"daily" as const};
+ const signal=dailySignal(lead,t.rows.slice(1),sha,"daily");
+ expect(signal).toBe(["rfph1","daily",sha,job.requestId,job.rowHash].join(" "));
+ expect(signal).not.toContain(lead.issuer);
+ expect((await t.send(job,relay)).status).toBe(423);
+ expect((await t.send(job,{},activated)).status).toBe(401);
+ expect((await t.send(t.job,relay,activated)).status).toBe(401);
+ expect((await t.send(t.job,{},activated)).status).toBe(423);
+ expect((await t.send(job,relay,{...activated,RFP_RECURRING_INGESTION_ENABLED:"false"})).status).toBe(423);
+ expect((await t.send({...job,mode:"preview"},relay,{...activated,RFP_ENABLE_WRITEBACK:"false",RFP_RECURRING_INGESTION_ENABLED:"false"})).data.readOnly).toBe(true);
+ expect(t.counts()).toEqual([0,0]);
+ expect((await t.send(job,relay,activated)).data).toMatchObject({receipt:true,committed:1,mode:"daily"});
+ expect(t.row[11]).toBe("ACKED");
+ const snapshot=JSON.stringify([t.b,t.rows]);
+ expect((await t.send(job,relay,activated)).status).toBe(409);
+ expect(t.counts()).toEqual([2,1]);
+ expect(JSON.stringify([t.b,t.rows])).toBe(snapshot);
+ expect(()=>dailySignal(lead,t.rows.slice(1),sha,"daily")).toThrow();
+});
+it("checks exact packet identity, attestation, release and freshness",async()=>{
+ const lead=syntheticLead(),now=Date.now(),{row}=handoff(lead,now,true);
+ expect(dailyPacket(row,now)).toBe(true);
+ expect(dailyPacket(row,now+3600000)).toBe(false);
+ expect(dailyPacket(row.map((x,i)=>i===8?"https://example.org/changed":x),now)).toBe(false);
+ expect(()=>dailySignal(lead,[row,row],sha,"daily")).toThrow();
+ expect(()=>dailySignal(lead,[row],"main","daily")).toThrow();
+ for(const bad of [{usd:0},{source:"https://example.org/?token=secret"},{verifiedAt:"invalid"},{amendmentsChecked:false}])
+   expect(()=>handoff({...lead,...bad},now,true)).toThrow();
+ const t=await runner("",lead);
+ expect((await t.send({...t.job,mode:"daily"},relay,activated)).status).toBe(409);
+ expect(t.counts()).toEqual([0,0]);
+});
+it.each(["pause","ack","moved","concurrent"])("stops daily processing after %s without a second write",async fault=>{
+ const t=await runner(fault,syntheticLead(),true);
+ const job={...t.job,mode:"daily" as const};
+ expect((await t.send(job,relay,activated)).data).toMatchObject({reconcile:true});
+ expect(t.row[11]).toBe("PENDING");
+ expect(t.counts()[1]).toBe(fault==="ack"?1:0);
+ if(fault==="pause")expect(t.counts()).toEqual([0,0]);
+ if(fault==="ack"){
+   expect(t.b["Mutation receipts"]![1]![3]).toBe("COMMITTED");
+   const before=t.counts();
+   expect((await t.send(job,relay,activated)).status).toBe(409);
+   expect(t.counts()).toEqual(before);
+ }
 });
