@@ -542,3 +542,55 @@ it("suppresses healthy zero and separates alerts from intake",async()=>{
  expect((await t.send({...closeout("blocked",[]),mode:"daily"},relay,{...flags,RFP_DAILY_DIGEST_ENABLED:"true"})).status).toBe(409);
  expect(t.counts()).toEqual([0,0]);
 });
+
+it.each(["partial","blocked","delivery","missing"] as const)("requires signed, reconciled history for %s alert preview",async kind=>{
+ const t=await runner("",syntheticLead(),true);
+ const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0],RFP_DIGEST_RECIPIENT_EMAILS:group[0]};
+ const preview={...closeout(kind,[]),mode:"preview" as const};
+ expect((await t.send(preview,relay,flags)).status).toBe(409);
+ expect((await t.send({...t.job,mode:"daily"},relay,flags)).data).toMatchObject({committed:1});
+ const before=JSON.stringify([t.rows,t.b]);
+ expect((await t.send(preview,relay,flags)).data).toMatchObject({readOnly:true,outcome:"ready"});
+ expect(JSON.stringify([t.rows,t.b])).toBe(before);
+ const receipts=t.b["Mutation receipts"]!;
+ const receipt=receipts.pop()!;
+ expect((await t.send(preview,relay,flags)).status).toBe(409);
+ receipts.push(receipt);
+ t.row[11]="PENDING";
+ expect((await t.send(preview,relay,flags)).status).toBe(409);
+ t.row[11]="ACKED";
+ receipt[4]="tampered";
+ expect((await t.send(preview,relay,flags)).status).toBe(409);
+ expect(t.counts()).toEqual([2,1]);
+});
+it("rechecks alert receipts after Gmail authentication and before claiming or sending",async()=>{
+ const t=await runner("",syntheticLead(),true);
+ const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0],RFP_DIGEST_RECIPIENT_EMAILS:group[0],
+   RFP_DAILY_ALERTS_ENABLED:"true",RFP_MAIL_REFRESH_TOKEN:"mock-mail"};
+ const job={...closeout("partial",[]),mode:"daily" as const};
+ const fetchMock=globalThis.fetch;
+ let oauth=0,profile=0,send=0;
+ vi.stubGlobal("fetch",async(input:URL|string,init:RequestInit={})=>{
+   const url=String(input);
+   if(url.includes("oauth2.")&&String(init.body).includes("refresh_token=mock-mail")){
+     oauth++;
+     return Response.json({access_token:"mock-mail",scope:"https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.metadata"});
+   }
+   if(url.includes("gmail.googleapis.com")){
+     if(url.endsWith("/profile")){
+       profile++;
+       t.b["Mutation receipts"]![1]![4]="tampered";
+       return Response.json({emailAddress:group[0]});
+     }
+     send++;
+     throw Error("Unexpected Gmail delivery");
+   }
+   return fetchMock(input,init);
+ });
+ expect((await t.send(job,relay,flags)).status).toBe(409);
+ expect([oauth,profile,send]).toEqual([0,0,0]);
+ expect((await t.send({...t.job,mode:"daily"},relay,flags)).data).toMatchObject({committed:1});
+ expect((await t.send(job,relay,flags)).status).toBe(409);
+ expect([oauth,profile,send]).toEqual([1,1,0]);
+ expect(t.counts()).toEqual([2,1]);
+});
