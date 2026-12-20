@@ -39,6 +39,8 @@ export type DigestEmailRenderInput = {
 export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject: string; html: string; text: string } {
   const { config, registry, opportunities, digestRunId, discoveryRunId } = input;
   const count = opportunities.length;
+  if(count===0)return renderDigestStatusHtml(config,digestRunId,"Complete","No new eligible opportunities",
+    "The completed discovery run found no new opportunities eligible for ingestion. Existing registry opportunities are not repeated.");
   const subject = count === 1 ? `RFP digest · ${opportunities[0]?.issuer ?? "New opportunity"}` : `RFP digest · ${count} opportunities`;
   const cards = opportunities
     .map((o) => {
@@ -63,13 +65,7 @@ export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject:
     })
     .join("\n");
 
-  const html = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#020617;">
-<header style="max-width:640px;margin:0 auto 16px;font-family:Segoe UI,system-ui,sans-serif;color:#e2e8f0;">
-  <h1 style="margin:0;font-size:20px;">RFP Intelligence Lab · Daily digest</h1>
-  <p style="margin:8px 0 0;font-size:13px;color:#94a3b8;">Run ${escapeHtml(digestRunId)} · Discovery ${escapeHtml(discoveryRunId)}</p>
-</header>
-<main style="max-width:640px;margin:0 auto;">${cards}</main>
-</body></html>`;
+  const html = digestFrame(digestRunId,discoveryRunId,cards);
 
   const text = opportunities
     .map(
@@ -79,6 +75,26 @@ export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject:
     .join("\n---\n");
 
   return { subject, html, text };
+}
+
+function digestFrame(digestRunId:string,discoveryRunId:string,cards:string):string {
+  return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#020617;">
+<header style="max-width:640px;margin:0 auto 16px;font-family:Segoe UI,system-ui,sans-serif;color:#e2e8f0;">
+  <h1 style="margin:0;font-size:20px;">RFP Intelligence Lab · Daily digest</h1>
+  <p style="margin:8px 0 0;font-size:13px;color:#94a3b8;">Run ${escapeHtml(digestRunId)} · Discovery ${escapeHtml(discoveryRunId)}</p>
+</header>
+<main style="max-width:640px;margin:0 auto;">${cards}</main>
+</body></html>`;
+}
+
+export function renderDigestStatusHtml(config:RegistryConfig,run:string,status:string,heading:string,message:string){
+  const card=`<section style="margin:0 0 24px;padding:16px;border:1px solid #1e293b;border-radius:12px;background:#0f172a;color:#e2e8f0;font-family:Segoe UI,system-ui,sans-serif;">
+  <h2 style="margin:0 0 8px;font-size:18px;color:#f8fafc;">${escapeHtml(heading)}</h2>
+  <p style="margin:0 0 14px;font-size:14px;line-height:1.45;">${escapeHtml(message)}</p>
+  <p style="margin:0;font-size:13px;"><a href="${escapeAttr(appOrigin(config))}" style="color:#38bdf8;">Open dashboard</a></p>
+</section>`;
+  return {subject:"RFP digest · "+heading,html:digestFrame(run,status,card),
+    text:heading+"\n"+message+"\nDashboard: "+appOrigin(config)};
 }
 
 export function escapeHtml(value: string): string {
