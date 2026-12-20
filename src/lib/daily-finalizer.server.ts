@@ -5,7 +5,7 @@ import { decodeIntake, project, receiptValid, requireProof, same, validateBook, 
 import { productionReader } from "./controlled-run.server";
 import { PRODUCTION_DIGEST_RECIPIENTS, type RegistryConfig } from "./registry-config.server";
 import { parseRegistry } from "./registry-model";
-import { renderDigestEmailHtml } from "./digest-email-html.server";
+import { renderDigestEmailHtml, renderDigestStatusHtml } from "./digest-email-html.server";
 import { createSupabaseDigestDeliveryAuthorityStore } from "./digest-delivery-authority.server";
 import { deliver, gmail, type Letter } from "./daily-mail.server";
 import { writerAuthorityConfigFromEnv } from "./writer-authority.server";
@@ -54,10 +54,14 @@ export function envelope(config:RegistryConfig,kind:Kind,run:string,data?:Awaite
   requireProof(config.digestFromEmail.toLowerCase()===from&&config.allowed.includes(from),"operator mismatch");
   if(kind!=="digest"&&kind!=="personal"){
     const text=notices[kind];
-    return {from,to:[from],subject:"RFP Lab / "+run,text,html:"<p>"+text+"</p>"};
+    if(kind==="canary")return {from,to:[from],subject:"RFP Lab / "+run,text,html:"<p>"+text+"</p>"};
+    const headings={partial:"Discovery incomplete",blocked:"Ingestion blocked",delivery:"Delivery uncertain",missing:"Scheduled closeout overdue"};
+    const formatted=renderDigestStatusHtml(config,run,"Incomplete or blocked",headings[kind],
+      text+" No new-opportunity digest is issued. This is not a confirmed zero-result search.");
+    return {from,to:[from],subject:"RFP Lab / "+run+" / "+headings[kind],text:formatted.text,html:formatted.html};
   }
   const to=audience(config,kind);
-  requireProof(data?.opportunities.length,"empty digest");
+  requireProof(data&&(kind==="personal"||data.opportunities.length),"empty digest");
   const {html,text}=renderDigestEmailHtml({config,registry:data.registry,opportunities:data.opportunities,
     recipientEmail:from,digestRunId:run,discoveryRunId:"Verified daily inserts"});
   requireProof(new TextEncoder().encode(html).length<95000,"oversize digest");
@@ -89,7 +93,7 @@ export async function finalize(config:RegistryConfig,env:unknown,job:{requestId:
   const checked=kind==="canary"?undefined:await read();
   const data=isDigest?checked:undefined;
   requireProof(closeout(kind,data?.requests??[],now).rowHash===job.rowHash,"closeout mismatch");
-  if(data&&!data.requests.length)return "empty";
+  if(kind==="digest"&&data&&!data.requests.length)return "empty";
   const run=mailSlot(kind,day);
   const letter=envelope(config,kind,job.requestId,data);
   if(preview)return "ready";
