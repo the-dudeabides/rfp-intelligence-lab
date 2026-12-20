@@ -528,13 +528,14 @@ it("previews a complete signed daily insert, rejects tampering and keeps sends g
  t.b["Mutation receipts"]![1]![4]="tampered";
  expect((await t.send(preview,relay,flags)).status).toBe(409);
 });
-it("suppresses healthy zero and separates alerts from intake",async()=>{
+it("previews healthy zero personal mail and preserves group suppression and alert isolation",async()=>{
  const t=await runner();
  t.rows.splice(1);
  const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0],RFP_DIGEST_RECIPIENT_EMAILS:group.join(",")};
  const single={...flags,RFP_DIGEST_RECIPIENT_EMAILS:group[0],RFP_PERSONAL_DIGEST_ENABLED:"true"};
  const personal={...closeout("personal",[]),mode:"daily" as const};
- expect((await t.send(personal,relay,single)).data).toMatchObject({outcome:"empty"});
+ expect((await t.send({...personal,mode:"preview"},relay,single)).data).toMatchObject({readOnly:true,outcome:"ready"});
+ expect((await t.send(personal,relay,single)).status).toBe(409); // No mail credential
  expect((await t.send(personal,relay,{...single,RFP_DAILY_DIGEST_ENABLED:"true"})).status).toBe(409);
  expect((await t.send({...closeout("digest",[]),mode:"daily"},relay,{...flags,RFP_DAILY_DIGEST_ENABLED:"true",RFP_PERSONAL_DIGEST_ENABLED:"true"})).status).toBe(409);
  expect((await t.send({...closeout("digest",[]),mode:"preview"},relay,flags)).data).toMatchObject({outcome:"empty"});
@@ -593,4 +594,48 @@ it("rechecks alert receipts after Gmail authentication and before claiming or se
  expect((await t.send(job,relay,flags)).status).toBe(409);
  expect([oauth,profile,send]).toEqual([1,1,0]);
  expect(t.counts()).toEqual([2,1]);
+});
+
+it("sends a complete zero-result personal digest exactly once with no registry writes",async()=>{
+ const t=await runner();
+ t.rows.splice(1);
+ const flags={...activated,GOOGLE_ALLOWED_EMAILS:group.join(","),RFP_DIGEST_FROM_EMAIL:group[0],RFP_DIGEST_RECIPIENT_EMAILS:group[0],
+   RFP_PERSONAL_DIGEST_ENABLED:"true",RFP_MAIL_REFRESH_TOKEN:"mock-mail"};
+ const job={...closeout("personal",[]),mode:"daily" as const};
+ const fetchMock=globalThis.fetch;
+ let claims=0,sends=0,terminal=false;
+ const headers=Object.entries({From:group[0],To:group[0],Subject:"RFP Lab / "+job.requestId+" / 0 new","X-RFP-Closeout":job.rowHash}).map(([name,value])=>({name,value}));
+ vi.stubGlobal("fetch",async(input:URL|string,init:RequestInit={})=>{
+   const url=String(input);
+   if(url.includes("oauth2.")&&String(init.body).includes("refresh_token=mock-mail"))
+     return Response.json({access_token:"mock-mail",scope:"https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.metadata"});
+   if(url.includes("gmail.googleapis.com")){
+     if(url.endsWith("/profile"))return Response.json({emailAddress:group[0]});
+     if(url.endsWith("/messages/send")){sends++;return Response.json({id:"msg-zero"});}
+     return Response.json({id:"msg-zero",labelIds:["SENT"],payload:{headers}});
+   }
+   if(url.includes("rfp_digest_delivery_claim")){
+     claims++;
+     const body=JSON.parse(String(init.body));
+     expect(body.p_opportunity_ids).toEqual([]);
+     expect(body.p_recipient_email).toBe(group[0]);
+     return Response.json(terminal?{already_delivered:true,provider_message_id:"msg-zero",discovery_run_id:job.rowHash,opportunity_ids:[]}:
+       {claimed:true,fence:1,status:"CLAIMED"});
+   }
+   if(url.includes("rfp_digest_delivery_verify"))return Response.json({valid:true});
+   if(url.includes("rfp_digest_delivery_transition")){
+     const body=JSON.parse(String(init.body));
+     if(body.p_to_status==="SENT")terminal=true;
+     return Response.json({ok:true,status:body.p_to_status});
+   }
+   return fetchMock(input,init);
+ });
+ const before=JSON.stringify([t.b,t.rows]);
+ expect((await t.send({...job,mode:"preview"},relay,flags)).data).toMatchObject({outcome:"ready",readOnly:true});
+ expect([claims,sends]).toEqual([0,0]);
+ expect((await t.send(job,relay,flags)).data).toMatchObject({outcome:"sent"});
+ expect((await t.send(job,relay,flags)).data).toMatchObject({outcome:"duplicate"});
+ expect([claims,sends,terminal]).toEqual([2,1,true]);
+ expect(t.counts()).toEqual([0,0]);
+ expect(JSON.stringify([t.b,t.rows])).toBe(before);
 });
