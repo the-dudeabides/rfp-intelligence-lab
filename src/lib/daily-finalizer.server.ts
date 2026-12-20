@@ -10,7 +10,7 @@ import { createSupabaseDigestDeliveryAuthorityStore } from "./digest-delivery-au
 import { deliver, gmail, type Letter } from "./daily-mail.server";
 import { writerAuthorityConfigFromEnv } from "./writer-authority.server";
 
-export async function batch(rows:unknown[][],book:Book,secret:string,sheet:string,now:number){
+export async function batch(rows:unknown[][],book:Book,secret:string,sheet:string,now:number,includeDaily=true){
   const snapshot=validateBook(book);
   const registry=parseRegistry({...snapshot,retrievedAt:new Date(now).toISOString()});
   const stages=rows.slice(1), intake=book["Discovery intake"]!.slice(1), receipts=book["Mutation receipts"]!.slice(1);
@@ -24,7 +24,7 @@ export async function batch(rows:unknown[][],book:Book,secret:string,sheet:strin
     if(!id.startsWith("req-daily-"))continue;
     const parsed=decodeIntake(item), submitted=Date.parse(parsed.submittedAt), ack=Date.parse(String(row[12]));
     requireProof(ack>=submitted&&ack<=now&&submitted<=now&&row[5]===parsed.submittedAt,"clock mismatch");
-    if(dayET(submitted)!==dayET(now))continue;
+    if(!includeDaily||dayET(submitted)!==dayET(now))continue;
     requireProof(dailyPacket([...row.slice(0,11),"PENDING"],now)&&parsed.command.kind==="insert"&&
       project(book,parsed.command).plan.status==="IDENTICAL_NOOP","stale or changed insert");
     requests.push(id);
@@ -82,18 +82,22 @@ export async function finalize(config:RegistryConfig,env:unknown,job:{requestId:
     config.origin==="https://rfp-intelligence-lab.vercel.app","deployment");
   async function read(){
     const reader=await productionReader(config,env);
-    return batch(await reader.stage(),await reader.read(),reader.auth.supabaseServiceKey,config.sheet,Date.now());
+    return batch(await reader.stage(),await reader.read(),reader.auth.supabaseServiceKey,config.sheet,Date.now(),isDigest);
   }
-  const data=isDigest?await read():undefined;
+  // Alerts carry no opportunity data, but must independently verify historical receipts.
+  // The dedicated canary remains isolated from registry processing.
+  const checked=kind==="canary"?undefined:await read();
+  const data=isDigest?checked:undefined;
   requireProof(closeout(kind,data?.requests??[],now).rowHash===job.rowHash,"closeout mismatch");
   if(data&&!data.requests.length)return "empty";
   const run=mailSlot(kind,day);
   const letter=envelope(config,kind,job.requestId,data);
   if(preview)return "ready";
   const provider=await gmail(config,get("RFP_MAIL_REFRESH_TOKEN"),letter.from);
-  if(data){
+  if(kind!=="canary"){
     const fresh=await read();
-    requireProof(closeout(kind,fresh.requests,now).rowHash===job.rowHash&&same(letter,envelope(config,kind,job.requestId,fresh)),"changed before delivery");
+    const freshData=isDigest?fresh:undefined;
+    requireProof(closeout(kind,freshData?.requests??[],now).rowHash===job.rowHash&&same(letter,envelope(config,kind,job.requestId,freshData)),"changed before delivery");
   }
   return deliver(createSupabaseDigestDeliveryAuthorityStore(auth),provider,letter,run,job.rowHash,
     data?.opportunities.map(o=>o.id)??[],current);
