@@ -21,7 +21,7 @@ it("pins the Eastern day and independent complete set",()=>{
  expect(()=>closeout("digest",["req-insert-123"])).toThrow();
 });
 it("isolates alerts and rejects audience drift",()=>{
- const config={digestFromEmail:group[0],allowed:[...group],digestRecipients:[...group]} as RegistryConfig;
+ const config={origin:"https://example.invalid",digestFromEmail:group[0],allowed:[...group],digestRecipients:[...group]} as RegistryConfig;
  for(const kind of ["partial","blocked","delivery","missing","canary"] as const)
    expect(envelope(config,kind,"test").to).toEqual([group[0]]);
  expect(()=>envelope({...config,digestFromEmail:group[1]},"partial","test")).toThrow();
@@ -88,4 +88,21 @@ it("binds a single operator without exposing the other account or opening anothe
  await expect(run("personal")).resolves.toBe("duplicate");
  await expect(run("digest")).rejects.toThrow();
  expect(p.send).toHaveBeenCalledTimes(1);
+});
+
+it("formats healthy zero and incomplete reports without recycled opportunity cards",()=>{
+ const config={origin:"https://example.invalid",allowed:[group[0]],digestFromEmail:group[0],digestRecipients:[group[0]]} as RegistryConfig;
+ const data={opportunities:[],registry:{qualification:[],opportunities:SYNTHETIC_DIGEST_OPPORTUNITIES}} as unknown as NonNullable<Parameters<typeof envelope>[3]>;
+ const zero=envelope(config,"personal","test",data);
+ expect(zero.subject).toContain("0 new");
+ expect(zero.html).toContain("RFP Intelligence Lab · Daily digest");
+ expect(zero.html).toContain("No new eligible opportunities");
+ expect(zero.html).not.toContain("Synthetic Certification Issuer");
+ expect(zero.html).not.toContain("emailAction=");
+ const partial=envelope(config,"partial","test");
+ expect(partial.html).toContain("RFP Intelligence Lab · Daily digest");
+ expect(partial.html).toContain("Discovery incomplete");
+ expect(partial.html).toContain("not a confirmed zero-result search");
+ expect(partial.html).not.toContain("emailAction=");
+ expect(partial.to).toEqual([group[0]]);
 });
