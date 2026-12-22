@@ -27,7 +27,7 @@ const opHeader=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Bud
 const opRow=["RFP-X","Example","AI","RFP","2027-01-01","","unknown","Research","","",1];
 const activityHeader=["ID","Version","Event","Run"];
 async function decision(writable:boolean, config:Record<string,string>=writeEnv, body:unknown={id:"RFP-X",action:"Archive",requestId,expectedVersion:1},email="test@example.com",exp=Date.now()+60000){
- return registryGateway(new Request(origin+"/api/registry/decision",{method:"POST",headers:{origin,"content-type":"application/json",cookie:await sessionCookie(writable,email,exp)},body:JSON.stringify(body)}),config);
+ return registryGateway(new Request(origin+"/api/registry/decision",{method:"POST",headers:{origin,"content-type":"application/json",cookie:await sessionCookie(writable,email,exp)},body:JSON.stringify(body&&typeof body==="object"?{expectedDecisionRun:null,...body}:body)}),config);
 }
 const baselineActivity=["RFP-X",1,"Imported","RUN-1"];
 function batch(activity:unknown[][]=[baselineActivity],opportunities:unknown[][]=[opRow]){return Response.json({valueRanges:[{values:[opHeader,...opportunities]},{values:[["ID","Profile","Gate status","Lower","Upper","Coverage %","Tier","Notes"]]},{values:[["Run ID","Date","Profile","Count","Notes"],["RUN-1","2026-12-09","LAB-US-01 v0.2",1,""]]},{values:[["Source ID","Category","Coverage"]]},{values:[activityHeader,...activity]},{values:[["ID","URL","Evidence origin","Verification status"]]}]});}
@@ -47,7 +47,37 @@ describe("authenticated decision tests",()=>{
 
 });
 
-it("pauses writes unless manual writer mode is explicitly configured",async()=>{expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"intelligence"}))?.status).toBe(423);expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"paused"}))?.status).toBe(423);});
+it("pauses writes when writer mode is paused",async()=>{expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"paused"}))?.status).toBe(423);});
+
+it.each([["Shortlist","intelligence"],["Decline","intelligence"],["Archive","manual"]])(
+  "records a confirmed %s decision in %s mode",async(action,mode)=>{
+    const f=registryFetch(()=>batch(),()=>Response.json({}),()=>{
+      const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));
+      if(!call)throw new Error("Expected append");
+      return Response.json({values:[activityHeader,baselineActivity,JSON.parse(call[1].body).values[0]]});
+    });
+    vi.stubGlobal("fetch",f);
+    const r=await decision(true,{...writeEnv,RFP_WRITER_MODE:mode},{id:"RFP-X",action,requestId,expectedVersion:1});
+    expect(r?.status).toBe(200);
+    expect(JSON.parse(f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"))![1].body).values[0][2]).toBe("APP:"+action);
+  }
+);
+it("blocks manual decisions while the advisory coordination lease is active",async()=>{
+  const f=vi.fn().mockResolvedValue(Response.json({values:[["Mode","Owner","Window ID","Fence","Expires at ms","Updated at","Notes"],["intelligence","coordinator","run",1,Date.now()+60000,"",""]]}));
+  vi.stubGlobal("fetch",f);
+  expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"intelligence"}))?.status).toBe(423);
+  expect(f).toHaveBeenCalledTimes(1);
+});
+it("fails closed when coordination cannot be read",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(null,{status:503})));
+  expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"intelligence"}))?.status).toBe(423);
+});
+it("reports decision availability in intelligence mode for authorized clean reads",async()=>{
+  const f=registryFetch(()=>batch());
+  vi.stubGlobal("fetch",f);
+  const r=await registryGateway(new Request(origin+"/api/registry",{headers:{cookie:await sessionCookie(true)}}),{...writeEnv,RFP_WRITER_MODE:"intelligence"});
+  expect(await r?.json()).toMatchObject({writerMode:"intelligence",writable:true,integrityIssues:[]});
+});
 
 describe("merged Google allowlists", () => {
   const mergedEnv = {
@@ -114,4 +144,11 @@ describe("merged Google allowlists", () => {
     expect((await decision(true, { ...mergedEnv, RFP_ENABLE_WRITEBACK: "true", RFP_WRITER_MODE: "paused", RFP_WRITER_AUTHORITY_MODE: "memory", RFP_WRITER_AUTHORITY_ALLOW_MEMORY: "true" }, undefined, "additional@example.com"))?.status).toBe(423);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+});
+
+it("rejects a stale manual decision even when the opportunity version is unchanged",async()=>{
+  const f=registryFetch(()=>batch([baselineActivity,["RFP-X",1,"APP:Shortlist","APP-newer"]]));
+  vi.stubGlobal("fetch",f);
+  expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"intelligence"},{id:"RFP-X",action:"Decline",requestId,expectedVersion:1,expectedDecisionRun:null}))?.status).toBe(409);
+  expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
 });
