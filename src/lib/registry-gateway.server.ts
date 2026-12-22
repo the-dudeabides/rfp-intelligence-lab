@@ -1,6 +1,7 @@
 import { enter, identity, clearFlow, denied } from './hub-oidc.server';
 import { registryIntegrity } from "./registry-integrity";
 import { latestDecisionRun } from "./decision-state";
+import { allowedDecisionActions, parseRegistry, type PursuitAction } from "./registry-model";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
 import { createWriterAuthorityStore } from "./writer-authority.server";
@@ -158,6 +159,15 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
       if(matches[0]?.[10]!==body.expectedVersion)return json({error:"Opportunity changed; refresh before retrying"},409);
       if(latestDecisionRun(snap.activity,body.id)!==body.expectedDecisionRun)return json({error:"Decision changed; refresh before retrying"},409);
+      // Lifecycle/action compatibility is enforced here, not only by hidden UI buttons.
+      // It uses the same parser and lifecycle rules as the dashboard, on the snapshot just read.
+      const transitionAt=new Date();
+      let permitted:PursuitAction[]=[];
+      try{
+        const current=parseRegistry({...snap,retrievedAt:transitionAt.toISOString()}).opportunities.filter(o=>o.id===body.id);
+        if(current.length===1&&current[0])permitted=allowedDecisionActions(current[0],transitionAt);
+      }catch{return json({error:"Registry schema unavailable"},409);}
+      if(!permitted.some(action=>action===body.action))return json({error:"Decision not available for this record's current lifecycle; refresh before retrying"},409);
       const run="APP-"+new Date().toISOString()+suffix;
       const opportunityVersion=matches[0]?.[10];
       releaseSafe=false;

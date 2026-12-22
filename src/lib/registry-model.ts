@@ -53,6 +53,13 @@ export function safeUrl(raw:string){try{const u=new URL(raw);return ["https:","h
 
 export const pursuitActions=["Archive","Restore","Shortlist","Pursue","Decline"] as const;
 export type PursuitAction=(typeof pursuitActions)[number];
+// Single source of truth for which manual decisions a record's current lifecycle permits.
+// Archived records allow only Restore, and only when a manual Archive/Decline put them there;
+// records archived by review state or a passed deadline accept no manual decision.
+export function allowedDecisionActions(o:Opportunity,now:Date):PursuitAction[]{
+ if(lifecycle(o,now)==="Archive")return ["Archive","Decline"].includes(o.decision??"")?["Restore"]:[];
+ return ["Archive","Shortlist","Pursue","Decline"];
+}
 
 export function evidenceFor(data:Registry,id:string){return data.evidence.slice(1).filter(r=>r[0]===id).map(r=>({url:safeUrl(r[1]??""),origin:r[2]??"",status:r[3]??""}));}
 export function submissionGroups(items:Opportunity[],now:Date){const groups=new Map<string,Opportunity[]>();for(const o of items){if(lifecycle(o,now)!=="Active"&&lifecycle(o,now)!=="Verification")continue;const kind=deadlineKind(o.deadline),key=kind==="Fixed"?deadlineParts(o.deadline)!.day:kind==="Rolling"?"Rolling":"Unknown";groups.set(key,[...(groups.get(key)??[]),o]);}return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b));}

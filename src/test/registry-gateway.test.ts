@@ -2,7 +2,9 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { registryGateway } from "@/lib/registry-gateway.server";
 import { hostingTestEnv, TEST_APPLICATION_ORIGIN } from "./fixtures/hosting-env";
 const origin=TEST_APPLICATION_ORIGIN;
-const env=hostingTestEnv();
+// Writer authority is pinned to the isolated in-memory store for every request in this file,
+// so no test falls back to process-level authority configuration or makes an authority fetch.
+const env=hostingTestEnv({RFP_WRITER_AUTHORITY_MODE:"memory",RFP_WRITER_AUTHORITY_ALLOW_MEMORY:"true"});
 describe("registry gateway",()=>{
  it("fails closed without allowlist",async()=>{const r=await registryGateway(new Request(origin+"/api/registry"),{...env,GOOGLE_ALLOWED_EMAILS:""});expect(r?.status).toBe(503);});
  it("denies unauthenticated reads",async()=>{const r=await registryGateway(new Request(origin+"/api/registry"),env);expect(r?.status).toBe(401);expect(r?.headers.get("cache-control")).toBe("no-store");});
@@ -151,4 +153,136 @@ it("rejects a stale manual decision even when the opportunity version is unchang
   vi.stubGlobal("fetch",f);
   expect((await decision(true,{...writeEnv,RFP_WRITER_MODE:"intelligence"},{id:"RFP-X",action:"Decline",requestId,expectedVersion:1,expectedDecisionRun:null}))?.status).toBe(409);
   expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+});
+
+describe("server-side lifecycle and action compatibility", () => {
+  const archiveRun = "APP-2026-12-10T00:00:00.000Z-archive";
+  const declineRun = "APP-2026-12-10T00:00:00.000Z-decline";
+  const shortlistRun = "APP-2026-12-10T00:00:00.000Z-shortlist";
+  const appended = (f: ReturnType<typeof registryFetch>) => f.mock.calls.some(c => String(c[0]).includes(":append"));
+  async function rejected(activity: unknown[][], action: string, expectedDecisionRun: string | null, opportunity: unknown[] = opRow) {
+    const f = registryFetch(() => batch(activity, [opportunity]));
+    vi.stubGlobal("fetch", f);
+    const r = await decision(true, writeEnv, { id: "RFP-X", action, requestId, expectedVersion: 1, expectedDecisionRun });
+    expect(r?.status).toBe(409);
+    expect(((await r?.json()) as { error?: string } | undefined)?.error).toContain("current lifecycle");
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(appended(f)).toBe(false);
+  }
+
+  it("rejects Restore for an active record with no manual decision", async () => {
+    await rejected([baselineActivity], "Restore", null);
+  });
+  it("rejects Restore for an active record whose latest decision is Shortlist", async () => {
+    await rejected([baselineActivity, ["RFP-X", 1, "APP:Shortlist", shortlistRun]], "Restore", shortlistRun);
+  });
+  it.each(["Archive", "Shortlist", "Pursue", "Decline"])("rejects %s on a manually archived record", async action => {
+    await rejected([baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]], action, archiveRun);
+  });
+  it.each(["Archive", "Shortlist", "Pursue", "Decline"])("rejects %s on a manually declined record", async action => {
+    await rejected([baselineActivity, ["RFP-X", 1, "APP:Decline", declineRun]], action, declineRun);
+  });
+  it.each(["Restore", "Archive", "Shortlist", "Pursue", "Decline"])("rejects %s on a record archived by its review state", async action => {
+    await rejected([baselineActivity], action, null, opRow.map((v, i) => (i === 7 ? "Past deadline" : v)));
+  });
+  it.each(["Restore", "Shortlist"])("rejects %s on a record archived by a passed deadline", async action => {
+    await rejected([baselineActivity, ["RFP-X", 1, "APP:Shortlist", shortlistRun]], action, shortlistRun, opRow.map((v, i) => (i === 4 ? "2020-01-01" : v)));
+  });
+  it("still checks the expected version before the lifecycle", async () => {
+    const f = registryFetch(() => batch([baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]]));
+    vi.stubGlobal("fetch", f);
+    const r = await decision(true, writeEnv, { id: "RFP-X", action: "Restore", requestId, expectedVersion: 2, expectedDecisionRun: archiveRun });
+    expect(r?.status).toBe(409);
+    expect(((await r?.json()) as { error?: string } | undefined)?.error).toBe("Opportunity changed; refresh before retrying");
+    expect(appended(f)).toBe(false);
+  });
+  it("still checks the expected decision run before the lifecycle", async () => {
+    const f = registryFetch(() => batch([baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]]));
+    vi.stubGlobal("fetch", f);
+    const r = await decision(true, writeEnv, { id: "RFP-X", action: "Restore", requestId, expectedVersion: 1, expectedDecisionRun: null });
+    expect(r?.status).toBe(409);
+    expect(((await r?.json()) as { error?: string } | undefined)?.error).toBe("Decision changed; refresh before retrying");
+    expect(appended(f)).toBe(false);
+  });
+
+  // In-memory registry double: every append is recorded and every read returns the full history.
+  function ledger() {
+    const activity: unknown[][] = [baselineActivity];
+    const appends: unknown[][] = [];
+    const f = vi.fn().mockImplementation(async (url: string | URL, options?: { method?: string; body?: string }) => {
+      const target = String(url);
+      if (target.includes("Writer%20coordination")) return coordinationPaused();
+      if (target.includes("values:batchGet")) return batch(activity.map(row => [...row]));
+      if (target.includes("Activity!A%3AD:append")) {
+        if (options?.method !== "POST" || !options.body) throw new Error("Expected append POST");
+        const row = (JSON.parse(options.body) as { values: unknown[][] }).values[0];
+        if (!row) throw new Error("Expected one appended row");
+        activity.push(row);
+        appends.push(row);
+        return Response.json({ updates: { updatedRows: 1 } });
+      }
+      if (target.includes("Activity!A%3AD?")) return Response.json({ values: [activityHeader, ...activity] });
+      throw new Error("Unexpected fetch: " + target);
+    });
+    return { activity, appends, f };
+  }
+  const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+  async function step(action: string, n: number, expectedDecisionRun: string | null) {
+    const r = await decision(true, writeEnv, { id: "RFP-X", action, requestId: id(n), expectedVersion: 1, expectedDecisionRun });
+    return { status: r?.status, body: (await r?.json()) as { ok?: boolean; run?: string; error?: string } };
+  }
+
+  it("restores a manually archived record and keeps the full append-only history", async () => {
+    const { activity, appends, f } = ledger();
+    vi.stubGlobal("fetch", f);
+
+    const archived = await step("Archive", 101, null);
+    expect(archived.status).toBe(200);
+    const blocked = await step("Shortlist", 102, archived.body.run ?? null);
+    expect(blocked.status).toBe(409);
+    expect(appends).toHaveLength(1);
+
+    const restored = await step("Restore", 103, archived.body.run ?? null);
+    expect(restored.status).toBe(200);
+    expect(restored.body.run).toMatch(/^APP-.*-00000000-0000-4000-8000-000000000103$/);
+    const again = await step("Restore", 104, restored.body.run ?? null);
+    expect(again.status).toBe(409);
+
+    const shortlisted = await step("Shortlist", 105, restored.body.run ?? null);
+    expect(shortlisted.status).toBe(200);
+
+    expect(appends.map(row => row.slice(0, 3))).toEqual([
+      ["RFP-X", 1, "APP:Archive"],
+      ["RFP-X", 1, "APP:Restore"],
+      ["RFP-X", 1, "APP:Shortlist"],
+    ]);
+    expect(activity[0]).toEqual(baselineActivity);
+    expect(activity).toHaveLength(4);
+    expect(activity.map(row => row[3])).toEqual(["RUN-1", archived.body.run, restored.body.run, shortlisted.body.run]);
+    const writes = f.mock.calls.filter(c => (c[1] as { method?: string } | undefined)?.method === "POST");
+    expect(writes).toHaveLength(3);
+    expect(writes.every(c => String(c[0]).includes("/fixture/values/Activity!A%3AD:append"))).toBe(true);
+  });
+
+  it("restores a manually declined record with exact readback", async () => {
+    const { activity, appends, f } = ledger();
+    vi.stubGlobal("fetch", f);
+    const declined = await step("Decline", 201, null);
+    expect(declined.status).toBe(200);
+    const restored = await step("Restore", 202, declined.body.run ?? null);
+    expect(restored.status).toBe(200);
+    expect(appends.map(row => row[2])).toEqual(["APP:Decline", "APP:Restore"]);
+    expect(activity.at(-1)).toEqual(["RFP-X", 1, "APP:Restore", restored.body.run]);
+  });
+
+  it("does not confirm a Restore whose readback is missing", async () => {
+    const f = registryFetch(
+      () => batch([baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]]),
+      () => Response.json({}),
+      () => Response.json({ values: [activityHeader, baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]] }),
+    );
+    vi.stubGlobal("fetch", f);
+    const r = await decision(true, writeEnv, { id: "RFP-X", action: "Restore", requestId: id(301), expectedVersion: 1, expectedDecisionRun: archiveRun });
+    expect(r?.status).toBe(502);
+  });
 });
