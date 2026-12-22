@@ -61,3 +61,26 @@ export function displayReviewDeadline(raw: string): string {
   if(h>23||min>59)return raw;
   return label+" "+(h%12||12)+":"+minute+" "+(h<12?"AM":"PM")+" "+zone.toUpperCase();
 }
+
+// Extract a short excerpt from the recorded scope without adding claims.
+export function scopeSynopsis(scope: string): string {
+  const clean=scope.replace(/\s+/g," ").trim();
+  if(!clean)return "No scope recorded.";
+  const sentences=clean.split(/(?<=[.!?])\s+/);
+  const excerpt=(sentences?.slice(0,2).join(" ").trim()||clean);
+  if(excerpt.length<=360)return excerpt+(excerpt.length<clean.length&&!/[.!?]$/.test(excerpt)?"…":"");
+  const cut=excerpt.lastIndexOf(" ",357);
+  return excerpt.slice(0,cut>200?cut:357).trimEnd()+"…";
+}
+const responsibilities: Record<string,string> = {
+  "Project lead":"Coordinate delivery, schedule and client communication.",
+  "AI strategy and governance lead":"Review AI strategy and governance requirements.",
+  "Data and research specialist":"Plan evidence collection and analysis.",
+  "Organizational development and learning specialist":"Assess organizational learning and change needs.",
+  "Stakeholder engagement facilitator":"Plan stakeholder engagement and facilitation.",
+  "Technology and integration lead":"Review technical requirements and integration needs.",
+  "Strategy and planning lead":"Develop strategic planning activities and deliverables.",
+};
+export function suggestedResponsibility(role:string):string {
+  return responsibilities[role]??"Confirm responsibilities against the RFP.";
+}

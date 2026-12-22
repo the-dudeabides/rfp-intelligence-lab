@@ -31,6 +31,7 @@ const fixture = {
 };
 const now = new Date(fixture.retrievedAt);
 const nav = (name: string) => {
+  if (["Deadlines","Qualification","Verification","Market intelligence","Evidence","Activity","Sources"].includes(name)) fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name: "More" }));
   fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name }));
   const advanced=screen.queryByRole("button",{name:"Show all opportunities and advanced fields"});
   if(name==="Opportunities"&&advanced) fireEvent.click(advanced);

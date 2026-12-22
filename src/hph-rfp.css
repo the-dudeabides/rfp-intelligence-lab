@@ -32,3 +32,12 @@
 @media(min-width:1024px){
   .hph-rfp .hph-nav{flex-wrap:wrap;gap:0 12px;padding-inline:max(24px,calc((100% - 1376px)/2))}
 }
+
+/* Keep the review workflow visible and supporting views one click away. */
+.hph-rfp .hph-nav{overflow:visible;flex-wrap:wrap}
+.hph-rfp .hph-more{position:relative;display:flex;align-items:stretch}
+.hph-rfp .hph-more-panel{position:absolute;top:100%;right:0;z-index:30;display:grid;min-width:210px;padding:6px;background:white;border:1px solid var(--hph-line);border-radius:4px;box-shadow:0 6px 18px #0002}
+.hph-suite .hph-nav .hph-more-panel button{justify-content:flex-start;min-height:40px;padding:8px 12px;border:0;border-radius:3px}
+.hph-suite .hph-nav .hph-more-panel button:is(:hover,[aria-pressed=true]){background:#f4efcf;color:var(--hph-ink)}
+@media(max-width:700px){.hph-rfp .hph-nav{gap:0 10px}.hph-rfp .hph-more-panel{left:0;right:auto}}
+@media(max-width:700px){.hph-rfp .hph-nav{position:relative}.hph-rfp .hph-more{position:static}.hph-rfp .hph-more-panel{left:16px;right:16px}}

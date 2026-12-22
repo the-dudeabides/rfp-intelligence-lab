@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
-import { displayReviewDeadline, latestBudgetReport, suggestedReviewRoles, validBudgetReport, type BudgetReport } from "@/lib/opportunity-review";
+import { displayReviewDeadline, latestBudgetReport, suggestedReviewRoles, scopeSynopsis, suggestedResponsibility, validBudgetReport, type BudgetReport } from "@/lib/opportunity-review";
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 const usd=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n);
@@ -63,12 +63,14 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,bu
   {message&&<p className="mt-2 text-sm" role="status">{message}</p>}
   <details className="mt-4 border-t border-slate-700 pt-3" open={expanded||undefined}>
    <summary className="cursor-pointer text-sm text-teal-300">Opportunity synopsis</summary>
-   <h4 className="mt-3 font-semibold">Scope</h4><p className="text-sm text-slate-300">{o.scope}</p>
+   <h4 className="mt-3 font-semibold">Scope summary</h4><p className="text-sm text-slate-300">{scopeSynopsis(o.scope)}</p>
+   <details className="mt-2"><summary className="cursor-pointer text-sm text-teal-300">Full recorded scope</summary><p className="text-sm text-slate-300">{o.scope||"No scope recorded."}</p></details>
    {o.notes&&<><h4 className="mt-3 font-semibold">Recorded notes</h4><p className="text-sm text-slate-300">{o.notes}</p></>}
-   <h4 className="mt-3 font-semibold">Suggested team roles</h4>
-   <ul className="list-disc pl-5 text-sm text-slate-300">{suggestedReviewRoles(o.scope).map(role=><li key={role}>{role}</li>)}</ul>
-   <p className="mt-1 text-xs text-slate-400">Scope-based suggestions. Confirm roles and candidate fit in Team Builder.</p>
+   <h4 className="mt-3 font-semibold">Suggested roles and responsibilities</h4>
+   <ul className="list-disc pl-5 text-sm text-slate-300">{suggestedReviewRoles(o.scope).map(role=><li key={role}><strong>{role}</strong> · {suggestedResponsibility(role)}</li>)}</ul>
+   <p className="mt-1 text-xs text-slate-400">Proposed responsibilities based on recorded scope. Confirm roles and candidate fit in Team Builder.</p>
    <a className={button+" mt-3 inline-block text-teal-300"} href="https://hph-command-hub.vercel.app/consultants/consultants.html">Open Team Builder</a>
+   <p className="mt-2 text-xs text-slate-400">Mission Control may require sign-in. Select or enter this opportunity in Team Builder. This link does not transfer the opportunity automatically.</p>
   </details>
  </article>;
 }
