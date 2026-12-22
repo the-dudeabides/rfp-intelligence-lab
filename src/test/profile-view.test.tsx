@@ -30,7 +30,11 @@ const fixture = {
   sources: [],
 };
 const now = new Date(fixture.retrievedAt);
-const nav = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name }));
+const nav = (name: string) => {
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name }));
+  const advanced=screen.queryByRole("button",{name:"Show all opportunities and advanced fields"});
+  if(name==="Opportunities"&&advanced) fireEvent.click(advanced);
+};
 const load = async (data: unknown = fixture) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
   render(<RfpWorkspace />);

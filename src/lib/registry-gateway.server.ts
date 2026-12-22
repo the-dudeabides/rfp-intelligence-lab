@@ -1,6 +1,7 @@
 import { enter, identity, clearFlow, denied } from './hub-oidc.server';
 import { registryIntegrity } from "./registry-integrity";
 import { latestDecisionRun } from "./decision-state";
+import { budgetEvent, latestBudgetReport, validBudgetReport } from "./opportunity-review";
 import { allowedDecisionActions, parseRegistry, type PursuitAction } from "./registry-model";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
@@ -83,7 +84,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
         const email=await identity(req);
         if(!c.allowed.includes(email))return denied();
         const prior=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
-        if(prior?.email===email && prior.token && prior.exp>Date.now()+30000 && (!c.writeEnabled||prior.writable))
+        if(prior && prior.email===email && prior.token && prior.exp>Date.now()+30000 && (!c.writeEnabled||prior.writable))
           return redirect("/",[clearFlow,set("__Host-rfp-flow","",0)]);
         // The user's own Google grant is required. Never use the automation credential.
         return await googleGrant(c,"/",email,true);
@@ -123,10 +124,12 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
-      let body:{id?:unknown;action?:unknown;requestId?:unknown;expectedVersion?:unknown;expectedDecisionRun?:unknown};
+      let body:{id?:unknown;action?:unknown;requestId?:unknown;expectedVersion?:unknown;expectedDecisionRun?:unknown;budgetReport?:unknown;expectedBudgetRun?:unknown};
       try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
       if(!body||typeof body!=="object"||typeof body.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.requestId)||typeof body.expectedVersion!=="number"||!Number.isInteger(body.expectedVersion)||body.expectedVersion<1)return json({error:"Invalid request ID"},400);
-      if(typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||typeof body.action!=="string"||!["Archive","Restore","Shortlist","Pursue","Decline"].includes(body.action))return json({error:"Invalid decision"},400);
+      if(typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||typeof body.action!=="string"||!["Archive","Restore","Shortlist","Pursue","Decline","Budget"].includes(body.action))return json({error:"Invalid decision"},400);
+      if(body.action==="Budget"&&(!validBudgetReport(body.budgetReport)||(body.expectedBudgetRun!==null&&(typeof body.expectedBudgetRun!=="string"||!body.expectedBudgetRun.startsWith("BUDGET-")))))return json({error:"Invalid budget report"},400);
+      const event=body.action==="Budget"&&validBudgetReport(body.budgetReport)?budgetEvent(body.budgetReport):"APP:"+body.action;
       if(body.expectedDecisionRun!==null && (typeof body.expectedDecisionRun!=="string"||!body.expectedDecisionRun.startsWith("APP-")))return json({error:"Refresh to review the current decision"},400);
       const allowMemory=String((env as Record<string,unknown>)?.["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??process.env["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??"")==="true";
       const registryCfg=fullRegistryConfig(env)??{origin:new URL(c.redirect).origin,...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false,digestTestGmailAuthorized:false,discoveryStagingSheet:""};
@@ -155,8 +158,8 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(matches.length!==1)return json({error:"Record missing or ambiguous"},409);
       const a=snap.activity;
       const suffix="-"+body.requestId;
-      const prior=a?.slice(1).filter(row=>typeof row[3]==="string"&&row[3].startsWith("APP-")&&row[3].endsWith(suffix))??[];
-      if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
+      const prior=a?.slice(1).filter(row=>typeof row[3]==="string"&&(row[3].startsWith("APP-")||row[3].startsWith("BUDGET-"))&&row[3].endsWith(suffix))??[];
+      if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]===event))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
       if(matches[0]?.[10]!==body.expectedVersion)return json({error:"Opportunity changed; refresh before retrying"},409);
       if(latestDecisionRun(snap.activity,body.id)!==body.expectedDecisionRun)return json({error:"Decision changed; refresh before retrying"},409);
       // Lifecycle/action compatibility is enforced here, not only by hidden UI buttons.
@@ -167,17 +170,19 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
         const current=parseRegistry({...snap,retrievedAt:transitionAt.toISOString()}).opportunities.filter(o=>o.id===body.id);
         if(current.length===1&&current[0])permitted=allowedDecisionActions(current[0],transitionAt);
       }catch{return json({error:"Registry schema unavailable"},409);}
-      if(!permitted.some(action=>action===body.action))return json({error:"Decision not available for this record's current lifecycle; refresh before retrying"},409);
-      const run="APP-"+new Date().toISOString()+suffix;
+      if(body.action==="Budget"){
+        if(!permitted.length||!permitted.some(a=>a==="Pursue")||(latestBudgetReport(a,body.id)?.run??null)!==body.expectedBudgetRun)return json({error:"Budget changed or unavailable; refresh before retrying"},409);
+      }else if(!permitted.some(action=>action===body.action))return json({error:"Decision not available for this record's current lifecycle; refresh before retrying"},409);
+      const run=(body.action==="Budget"?"BUDGET-":"APP-")+new Date().toISOString()+suffix;
       const opportunityVersion=matches[0]?.[10];
       releaseSafe=false;
       const canonical=await withAuthoritativeCanonicalMutation(authority,acquired.session,body.requestId,()=>Date.now(),async()=>{
         if(opportunityVersion===undefined)return false;
-        const result=await fetch(root+encodeURIComponent("Activity!A:D")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{...auth,"Content-Type":"application/json"},body:JSON.stringify({values:[[body.id,opportunityVersion,"APP:"+body.action,run]]})});
+        const result=await fetch(root+encodeURIComponent("Activity!A:D")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{...auth,"Content-Type":"application/json"},body:JSON.stringify({values:[[body.id,opportunityVersion,event,run]]})});
         if(!result.ok)return false;
         const check=await fetch(root+encodeURIComponent("Activity!A:D")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
         if(!check.ok)return false;
-        const verified=(await check.json() as {values?:unknown[][]}).values?.filter(row=>row[3]===run&&row[0]===body.id&&row[1]===body.expectedVersion&&row[2]==="APP:"+body.action)??[];
+        const verified=(await check.json() as {values?:unknown[][]}).values?.filter(row=>row[3]===run&&row[0]===body.id&&row[1]===body.expectedVersion&&row[2]===event)??[];
         return verified.length===1;
       });
       releaseSafe=canonical.outcome!=="uncertain"&&canonical.outcome!=="in_flight";
@@ -187,7 +192,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
         if(!replayCheck.ok)return json({error:"Registry unavailable"},502);
         const replayActivity=(await replayCheck.json() as {values?:unknown[][]}).values;
         const replayRows=replayActivity?.slice(1).filter(row=>typeof row[3]==="string"&&row[3].endsWith(suffix))??[];
-        if(replayRows.length&&replayRows.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:replayRows[0]?.[3],replayed:true});
+        if(replayRows.length&&replayRows.every(row=>row[0]===body.id&&row[2]===event))return json({ok:true,run:replayRows[0]?.[3],replayed:true});
         return json({error:"Committed authority replay without registry confirmation; reconcile before retrying"},502);
       }
       if(canonical.outcome==="blocked")return json({error:canonical.reason||"Registry writes paused for coordination"},423);

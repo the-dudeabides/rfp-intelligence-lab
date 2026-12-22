@@ -37,6 +37,22 @@ function coordinationPaused(){return Response.json({values:[["Mode","Owner","Win
 function registryFetch(...steps:Array<()=>Response>){return vi.fn().mockImplementation(async(url:string)=>{if(String(url).includes("Writer%20coordination"))return coordinationPaused();const step=steps.shift();if(!step)throw new Error("Unexpected fetch: "+url);return step();});}
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 describe("authenticated decision tests",()=>{
+ it("records a reported budget as an audited activity without changing published budget",async()=>{
+  const report={amount:80000,note:"Issuer conversation"};
+  const f=registryFetch(()=>batch(),()=>Response.json({}),()=>{const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));if(!call)throw Error("Expected append");return Response.json({values:[activityHeader,baselineActivity,JSON.parse(call[1].body).values[0]]});});
+  vi.stubGlobal("fetch",f);
+  expect((await decision(true,writeEnv,{id:"RFP-X",action:"Budget",requestId,expectedVersion:1,expectedBudgetRun:null,budgetReport:report}))?.status).toBe(200);
+  const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));
+  expect(JSON.parse(call![1].body).values[0].slice(0,3)).toEqual(["RFP-X",1,'Budget report:{"amount":80000,"note":"Issuer conversation"}']);
+ });
+ it("rejects invalid and stale budget reports without writing",async()=>{
+  const f=registryFetch(()=>batch([baselineActivity,["RFP-X",1,'Budget report:{"amount":12,"note":"Prior"}',"BUDGET-previous"]]));
+  vi.stubGlobal("fetch",f);
+  const body={id:"RFP-X",action:"Budget",requestId,expectedVersion:1,expectedBudgetRun:null,budgetReport:{amount:15,note:"New"}};
+  expect((await decision(true,writeEnv,{...body,budgetReport:{amount:-1,note:"Bad"}}))?.status).toBe(400);
+  expect((await decision(true,writeEnv,body))?.status).toBe(409);
+  expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+ });
  it("denies read-only session",async()=>{expect((await decision(false))?.status).toBe(403);});
  it("denies disabled feature even with writable session",async()=>{expect((await decision(true,{...env,RFP_ENABLE_WRITEBACK:"false"}))?.status).toBe(403);});
  it("rejects expired session and unapproved account",async()=>{expect((await decision(true,writeEnv,undefined,"test@example.com",Date.now()-1000))?.status).toBe(401);expect((await decision(true,writeEnv,undefined,"other@example.com"))?.status).toBe(401);});
