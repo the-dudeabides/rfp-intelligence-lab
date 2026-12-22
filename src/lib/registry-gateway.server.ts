@@ -1,11 +1,12 @@
 import { enter, identity, clearFlow, denied } from './hub-oidc.server';
 import { registryIntegrity } from "./registry-integrity";
+import { latestDecisionRun } from "./decision-state";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
 import { createWriterAuthorityStore } from "./writer-authority.server";
 import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
 import { registryConfig as fullRegistryConfig } from "./registry-config.server";
-import { effectiveWriterMode, parseWriterCoordinationRows } from "./sheets-registry.server";
+import { parseWriterCoordinationRows } from "./sheets-registry.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
 type Session = { token: string; email: string; exp: number; writable?:boolean };
@@ -45,15 +46,21 @@ function set(name:string,value:string,max:number){return name+"="+value+"; Path=
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"};
 function json(value:unknown,status=200){return Response.json(value,{status,headers});}
 function redirect(url:string,cookies:string[]=[]){const h=new Headers({...headers,Location:url});for(const c of cookies)h.append("Set-Cookie",c);return new Response(null,{status:303,headers:h});}
+// The durable authority serializes mutations. An active advisory Sheets lease or
+// an unavailable coordination row also blocks manual decisions.
 async function coordinationMode(c:Config,auth:Record<string,string>,now:number,env:unknown){
   const authority=createWriterAuthorityStore(env);
   const authorityMode=await authority.effectiveAppWriterMode(c.writerMode,now);
   const row=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values/"+encodeURIComponent("Writer coordination!A:G")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
-  const sheetsMode=!row.ok?authorityMode:effectiveWriterMode(c.writerMode,parseWriterCoordinationRows((await row.json() as {values?:unknown[][]}).values||[]),now);
-  if(authorityMode==="intelligence"||sheetsMode==="intelligence")return "intelligence";
-  if(authorityMode==="paused"||sheetsMode==="paused")return "paused";
+  if(!row.ok)return "paused";
+  const coordination=parseWriterCoordinationRows((await row.json() as {values?:unknown[][]}).values||[]);
+  if(!coordination || !["paused","manual","intelligence"].includes(coordination.mode))return "paused";
+  if(coordination.expiresAtMs>now)return "paused";
   return authorityMode;
 }
+// Intelligence is the normal configured mode for discovery. Manual decisions
+// still need their own exclusive authority session before reading or writing.
+function permitsDecisionMode(mode:string){return mode==="manual"||mode==="intelligence";}
 async function googleGrant(c:Config,returnTo:string,hubEmail?:string,silent=false){
       const state=random(), verifier=random();
       const challenge=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
@@ -114,18 +121,25 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
       if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
       if(!c.writeEnabled||s.writable!==true)return json({error:"Write authorization required"},403);
+      if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
+      let body:{id?:unknown;action?:unknown;requestId?:unknown;expectedVersion?:unknown;expectedDecisionRun?:unknown};
+      try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
+      if(!body||typeof body!=="object"||typeof body.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.requestId)||typeof body.expectedVersion!=="number"||!Number.isInteger(body.expectedVersion)||body.expectedVersion<1)return json({error:"Invalid request ID"},400);
+      if(typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||typeof body.action!=="string"||!["Archive","Restore","Shortlist","Pursue","Decline"].includes(body.action))return json({error:"Invalid decision"},400);
+      if(body.expectedDecisionRun!==null && (typeof body.expectedDecisionRun!=="string"||!body.expectedDecisionRun.startsWith("APP-")))return json({error:"Refresh to review the current decision"},400);
       const allowMemory=String((env as Record<string,unknown>)?.["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??process.env["RFP_WRITER_AUTHORITY_ALLOW_MEMORY"]??"")==="true";
       const registryCfg=fullRegistryConfig(env)??{origin:new URL(c.redirect).origin,...c,digestRecipients:[],intakeSecret:"",coordinatorSecret:"",machineRefreshToken:"",digestDeliveryEnabled:false,digestFromEmail:"",digestTestRecipient:"",digestTestSendAuthorized:false,digestTestGmailAuthorized:false,discoveryStagingSheet:""};
       const decisionPreflight=await runWriterSafetyPreflight(env,registryCfg,{requireOperationalSupabase:true,requireWriteback:true,allowIsolatedMemoryAuthority:allowMemory});
       if(!decisionPreflight.ok)return json({error:decisionPreflight.reasons.join("; ")||"Writer safety preflight failed"},423);
       const auth={Authorization:"Bearer "+s.token};
       const writerMode=await coordinationMode(c,auth,Date.now(),env);
-      if(writerMode!=="manual")return json({error:"Registry writes paused for coordination"},423);
-      if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
-      let body:{id?:unknown;action?:unknown;requestId?:unknown;expectedVersion?:unknown};
-      try{body=await req.json();}catch{return json({error:"Invalid JSON"},400);}
-      if(!body||typeof body!=="object"||typeof body.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(body.requestId)||typeof body.expectedVersion!=="number"||!Number.isInteger(body.expectedVersion)||body.expectedVersion<1)return json({error:"Invalid request ID"},400);
-      if(typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||typeof body.action!=="string"||!["Archive","Restore","Shortlist","Pursue","Decline"].includes(body.action))return json({error:"Invalid decision"},400);
+      if(!permitsDecisionMode(writerMode))return json({error:"Registry writes paused for coordination"},423);
+      const authority=decisionPreflight.authority;
+      const acquired=await authority.tryAcquire({owner:"manual:"+s.email+":"+crypto.randomUUID(),windowId:body.requestId,mode:"manual",ttlMs:120000,now:Date.now()});
+      if(!acquired.ok)return json({error:"Writer busy or paused. Refresh before retrying."},423);
+      // A possibly committed mutation must remain quarantined until reconciled.
+      let releaseSafe=true;
+      try {
       const root="https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values/";
       const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
       for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D","Evidence!A:D"])target.searchParams.append("ranges",range);
@@ -143,11 +157,10 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const prior=a?.slice(1).filter(row=>typeof row[3]==="string"&&row[3].startsWith("APP-")&&row[3].endsWith(suffix))??[];
       if(prior.length){if(prior.every(row=>row[0]===body.id&&row[2]==="APP:"+body.action))return json({ok:true,run:prior[0]?.[3],replayed:true});return json({error:"Request ID conflict"},409);}
       if(matches[0]?.[10]!==body.expectedVersion)return json({error:"Opportunity changed; refresh before retrying"},409);
+      if(latestDecisionRun(snap.activity,body.id)!==body.expectedDecisionRun)return json({error:"Decision changed; refresh before retrying"},409);
       const run="APP-"+new Date().toISOString()+suffix;
-      const authority=decisionPreflight.authority;
-      const acquired=await authority.tryAcquire({owner:s.email,windowId:body.requestId,mode:"manual",ttlMs:120000,now:Date.now()});
-      if(!acquired.ok)return json({error:"Registry writes paused for coordination"},423);
       const opportunityVersion=matches[0]?.[10];
+      releaseSafe=false;
       const canonical=await withAuthoritativeCanonicalMutation(authority,acquired.session,body.requestId,()=>Date.now(),async()=>{
         if(opportunityVersion===undefined)return false;
         const result=await fetch(root+encodeURIComponent("Activity!A:D")+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",{method:"POST",headers:{...auth,"Content-Type":"application/json"},body:JSON.stringify({values:[[body.id,opportunityVersion,"APP:"+body.action,run]]})});
@@ -157,6 +170,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
         const verified=(await check.json() as {values?:unknown[][]}).values?.filter(row=>row[3]===run&&row[0]===body.id&&row[1]===body.expectedVersion&&row[2]==="APP:"+body.action)??[];
         return verified.length===1;
       });
+      releaseSafe=canonical.outcome!=="uncertain"&&canonical.outcome!=="in_flight";
       if(canonical.outcome==="in_flight")return json({error:canonical.reason||"Decision still in flight; retry after completion"},409);
       if(canonical.outcome==="committed_replay"){
         const replayCheck=await fetch(root+encodeURIComponent("Activity!A:D")+"?valueRenderOption=UNFORMATTED_VALUE",{headers:auth});
@@ -169,8 +183,12 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       if(canonical.outcome==="blocked")return json({error:canonical.reason||"Registry writes paused for coordination"},423);
       if(canonical.outcome==="uncertain")return json({error:canonical.reason||"Decision not confirmed; reconcile before retrying"},502);
       const released=await authority.release(acquired.session,Date.now());
+      releaseSafe=false;
       if(!released.ok)return json({error:"Decision committed but writer release failed; reconcile before retrying"},502);
       return json({ok:true,run});
+      } finally {
+        if(releaseSafe)await authority.release(acquired.session,Date.now()).catch(()=>{});
+      }
     }
     if(path==="/api/registry" && req.method==="GET"){
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
@@ -186,7 +204,7 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const snapshot={opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[]};
       const issues=registryIntegrity(snapshot);
       const viewerName=s.email.replace(/[+@].*$/,"").replace(/[._-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
-      return json({viewerName,retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&writerMode==="manual"&&issues.length===0});
+      return json({viewerName,retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&permitsDecisionMode(writerMode)&&issues.length===0});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}
