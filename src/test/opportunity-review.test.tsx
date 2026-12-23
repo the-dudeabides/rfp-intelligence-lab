@@ -7,8 +7,8 @@ afterEach(cleanup);
 const opportunity:Opportunity={id:"RFP-X",issuer:"Example",scope:"AI data strategy",type:"RFP",deadline:"2027-01-01",budget:null,basis:"unknown",state:"Research",notes:"",url:"https://example.org/rfp",version:1};
 const data:Registry={retrievedAt:"2026-12-22T00:00:00Z",opportunities:[opportunity],qualification:[],runs:[],sources:[],evidence:[],activity:[],writable:true,integrityIssues:[],writerMode:"intelligence"};
 describe("opportunity review",()=>{
- it("formats known deadlines without changing the stated timezone",()=>{
-  expect(displayReviewDeadline("2027-01-08 18:00 ET")).toBe("1/8/27 6:00 PM ET");
+ it("converts known deadlines to Pacific Time",()=>{
+  expect(displayReviewDeadline("2027-01-08 18:00 ET")).toBe("1/8/27 3:00 PM PT");
   expect(displayReviewDeadline("Rolling until filled")).toBe("Rolling until filled");
   expect(displayReviewDeadline("2027-02-31")).toBe("2027-02-31");
  });
@@ -23,7 +23,7 @@ describe("opportunity review",()=>{
  it("suggests roles from scope and presents direct source and deferred automation",()=>{
   expect(suggestedReviewRoles(opportunity.scope)).toContain("AI strategy and governance lead");
   const onBudget=vi.fn().mockResolvedValue(true);
-  render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onDecision={vi.fn()} busy={false}/>);
+  render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onNote={vi.fn()} onDecision={vi.fn()} busy={false}/>);
   expect(screen.getByRole("link",{name:"RFP Review"}).getAttribute("href")).toBe(opportunity.url);
   expect((screen.getByRole("button",{name:"Auto-Pursue"}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button",{name:"Edit budget"}));
@@ -33,3 +33,4 @@ describe("opportunity review",()=>{
   expect(onBudget).toHaveBeenCalledWith("RFP-X",{amount:80000,note:"Issuer call"});
  });
 });
+
