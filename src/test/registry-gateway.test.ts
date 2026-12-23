@@ -302,3 +302,21 @@ describe("server-side lifecycle and action compatibility", () => {
     expect(r?.status).toBe(502);
   });
 });
+
+
+it("persists a manual note to activity and rejects stale edits",async()=>{
+ const f=registryFetch(()=>batch(),()=>Response.json({updates:{updatedRows:1}}),()=>{
+  const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));
+  if(!call)throw Error("Expected note append");
+  return Response.json({values:[activityHeader,baselineActivity,JSON.parse(call[1].body).values[0]]});
+ });
+ vi.stubGlobal("fetch",f);
+ const body={id:"RFP-X",action:"Note",requestId,expectedVersion:1,expectedNoteRun:null,manualNote:{text:"Review staffing"}};
+ expect((await decision(true,writeEnv,body))?.status).toBe(200);
+ const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));
+ expect(JSON.parse(call![1].body).values[0][2]).toBe('NOTE:{"text":"Review staffing"}');
+ const stale=registryFetch(()=>batch([baselineActivity,["RFP-X",1,'NOTE:{"text":"Existing"}',"NOTE-prior"]]));
+ vi.stubGlobal("fetch",stale);
+ expect((await decision(true,writeEnv,body))?.status).toBe(409);
+ expect(stale.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+});
