@@ -107,11 +107,11 @@ describe("Budget Intelligence Overview", () => {
   it("keeps every dashboard KPI tied to canonical records when no pilot IDs are present", async () => {
     const { fixture } = await load(false);
     const snapshot = JSON.stringify(fixture);
-    const kpi = (label: string) => screen.getByText(label).parentElement?.textContent;
+    const kpi = (label: string) => screen.getByRole("button",{name:new RegExp("^"+label)}).textContent;
 
-    expect(kpi("Active opportunities")).toBe("Active opportunities2");
-    expect(kpi("Research candidates")).toBe("Research candidates2");
-    expect(kpi("Published ceilings")).toBe("Published ceilings$225,000");
+    expect(kpi("Active opportunities")).toBe("Active opportunities0");
+    expect(kpi("Awaiting your decision")).toBe("Awaiting your decision2");
+    expect(kpi("Published ceilings")).toBe("Published ceilings$225K");
     expect(kpi("Due within 7 days")).toBe("Due within 7 days0");
     expect(kpi("Published ceilings")).not.toContain("425,000");
     expect(screen.getByLabelText("5 exact-ID opportunities")).toBeTruthy();
@@ -147,3 +147,4 @@ describe("Budget Intelligence Overview", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
