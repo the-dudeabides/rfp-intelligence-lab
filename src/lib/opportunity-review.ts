@@ -90,6 +90,11 @@ export function scopeDetail(o: Opportunity): ScopeDetail {
     components: ["Validate user needs and design the first release with partners.", "Build conversational guidance and tailored resource referrals.", "Integrate regional workforce data and maintain resource information.", "Provide hosting, support, privacy controls and outcome analytics."],
     source: "https://www.charlotteworks.com/wp-content/uploads/2026/11/Request-for-Proposals-%E2%80%94-AI-Enabled-Workforce-Ecosystem-Navigator.pdf"
   };
+  if (/lawyering project/i.test(o.issuer) && /strategic|planning/i.test(o.scope)) return {
+    overview: "The Lawyering Project seeks a strategic planning partner to guide development of its next five-year plan. The consultant will design and facilitate a process that engages the board, staff and external stakeholders, including clients, partners and funders. The work includes assessing current programs and organizational operations, with periodic feedback from the executive team. The consultant will synthesize findings into the plan and help the executive team define progress measures.",
+    components: ["Design the planning process and stakeholder engagement approach.", "Facilitate meetings and collect input from internal and external stakeholders.", "Assess program impact and operational strengths and weaknesses.", "Develop the five-year plan and progress metrics with the executive team."],
+    source: "https://jobs.workable.com/view/4EGyyNK78kLEeZpKu6FZYe/remote-strategic-planning-consultant-%28request-for-proposals%29-in-united-states-at-the-lawyering-project"
+  };
   const clean=o.scope.replace(/\s+/g," ").trim();
   const components=o.scope.split(/[;\n]+/).map(s=>s.trim()).filter(Boolean);
   return {overview: clean || "Scope has not been recorded.", components: components.length>1?components:[],};
@@ -125,3 +130,35 @@ export function suggestedResponsibility(role:string):string {
   return responsibilities[role]??"Confirm responsibilities against the RFP.";
 }
 
+
+// Shared presentation rules for the overview and registry views.
+export function reviewDisposition(o: Opportunity): "Active opportunities" | "Awaiting your decision" | "Other" {
+  if (["Archive", "Decline"].includes(o.decision ?? "")) return "Other";
+  if (["Pursue", "Shortlist"].includes(o.decision ?? "") ||
+      (!o.decision && ["Pursuing", "Shortlisted"].includes(o.state))) return "Active opportunities";
+  return awaitingDecision(o) ? "Awaiting your decision" : "Other";
+}
+export function budgetDisplay(o: Opportunity, activity: unknown[][]): string {
+  const report = latestBudgetReport(activity, o.id);
+  if (report) return compactBudget(report.report.amount) + " (reported)";
+  if (o.budget === null) return "Unknown";
+  const published = /^(ceiling|range|fixed|published)\b/i.test(o.basis.trim());
+  return compactBudget(o.budget) + (published ? " (published)" : " (basis unverified)");
+}
+export function publishedCeiling(o: Opportunity): number {
+  return /^ceiling\s/i.test(o.basis.trim()) && o.budget !== null ? o.budget : 0;
+}
+export function reviewDeadlineDay(raw: string): string {
+  const instant = deadlineInstant(raw);
+  if (instant !== null) {
+    const parts = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(instant);
+    const p = (type: string) => parts.find(x => x.type === type)!.value;
+    return p("year") + "-" + p("month") + "-" + p("day");
+  }
+  return deadlineParts(raw)?.day ?? (/^rolling\b/i.test(raw.trim()) ? "Rolling" : "Unknown");
+}
+
+export function reviewRoles(o: Opportunity): string[] {
+  const scope=scopeDetail(o);
+  return suggestedReviewRoles([o.scope,scope.overview,...scope.components].join(" "));
+}

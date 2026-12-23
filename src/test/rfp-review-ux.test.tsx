@@ -31,7 +31,7 @@ describe("review experience",()=>{
   render(<RfpWorkspace/>);
   await screen.findByText("Connected");
   const card=screen.getByRole("article",{name:"Review City of Alpharetta"});
-  expect(within(card).getByText("$125K")).toBeTruthy();
+  expect(within(card).getByText("$125K (published)")).toBeTruthy();
   expect(within(card).getByText("1/7/27 7:00 AM PT")).toBeTruthy();
   fireEvent.click(within(card).getByRole("button",{name:"Pursue"}));
   await waitFor(()=>expect(fetcher).toHaveBeenCalledWith("/api/registry/decision",expect.anything()));

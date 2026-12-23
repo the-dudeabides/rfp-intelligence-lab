@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
-import { displayReviewDeadline, compactBudget, latestBudgetReport, latestManualNote, scopeDetail, suggestedReviewRoles, suggestedResponsibility, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, reviewRoles, suggestedResponsibility, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 type Decision="Pursue"|"Decline"|"Archive";
 function teamBuilderLink(o:Opportunity){
  const url=new URL("https://hph-command-hub.vercel.app/consultants/consultants.html");
  url.searchParams.set("opportunity",o.id);
- url.hash=new URLSearchParams({context:JSON.stringify({id:o.id,issuer:o.issuer.slice(0,200),scope:o.scope.slice(0,2000)})}).toString();
+ url.hash=new URLSearchParams({context:JSON.stringify({id:o.id,issuer:o.issuer.slice(0,200),scope:o.scope.slice(0,2000),version:2,roles:reviewRoles(o).map(label=>({label,duties:suggestedResponsibility(label)}))})}).toString();
  return url.href;
 }
 export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,busy,expanded=false}:{
@@ -50,7 +50,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}</h3><p className="mt-1 text-sm text-slate-300">{o.scope}</p>
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
      <p><span className="text-slate-400">Deadline </span>{displayReviewDeadline(o.deadline)}</p>
-     <p><span className="text-slate-400">Budget </span>{reported?compactBudget(reported.amount)+" (reported)":o.budget===null?"Unknown":compactBudget(o.budget)}</p>
+     <p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p>
      {canWrite&&<><button className="text-teal-300 underline" onClick={startEdit}>Edit budget</button>
       <button className="text-teal-300 underline" onClick={()=>{setNote(savedNote??"");setEditingNote(true);setMessage("");}}>{savedNote?"Edit notes":"Add Notes"}</button></>}
     </div>
@@ -82,7 +82,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {!scope.source&&<p className="mt-2 text-xs text-slate-400">Recorded scope may be incomplete. Review the RFP for details.</p>}
    {savedNote&&<><h4 className="mt-3 font-semibold">Recorded notes</h4><p className="whitespace-pre-wrap text-sm text-slate-300">{savedNote}</p></>}
    <h4 className="mt-3 font-semibold"><a className="text-teal-300 underline" href={teamBuilderLink(o)}>Suggested roles and responsibilities</a></h4>
-   <ul className="list-disc pl-5 text-sm text-slate-300">{suggestedReviewRoles(o.scope).map(role=><li key={role}><strong>{role}</strong> · {suggestedResponsibility(role)}</li>)}</ul>
+   <ul className="list-disc pl-5 text-sm text-slate-300">{reviewRoles(o).map(role=><li key={role}><strong>{role}</strong> · {suggestedResponsibility(role)}</li>)}</ul>
    <a className={button+" mt-3 inline-block text-teal-300"} href={teamBuilderLink(o)}>Open Team Builder</a>
    </>}
   </details>
