@@ -9,6 +9,7 @@ import { createWriterAuthorityStore } from "./writer-authority.server";
 import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
 import { registryConfig as fullRegistryConfig } from "./registry-config.server";
 import { parseWriterCoordinationRows } from "./sheets-registry.server";
+import { sharingAvailable, shareOpportunity } from "./opportunity-share.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
 type Session = { token: string; email: string; exp: number; writable?:boolean };
@@ -73,7 +74,7 @@ async function googleGrant(c:Config,returnTo:string,hubEmail?:string,silent=fals
 
 export async function registryGateway(req:Request,env:unknown):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision"].includes(path))return null;
+  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share"].includes(path))return null;
   const c=config(env);
   if(!c)return json({error:"Registry configuration incomplete"},503);
   if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
@@ -117,6 +118,17 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
     if(path==="/api/auth/logout" && req.method==="POST"){
       if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
       return redirect("/",[set("__Host-rfp-session","",0),set("__Host-rfp-flow","",0)]);
+    }
+    if(path==="/api/registry/share" && req.method==="POST"){
+      if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
+      const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
+      if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
+      const full=fullRegistryConfig(env);
+      if(!full||!sharingAvailable(full,env,s.email))return json({error:"Opportunity sharing unavailable for this account"},403);
+      if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
+      let body:unknown;
+      try{const raw=await req.text();if(raw.length>16000)return json({error:"Share request too large"},413);body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+      return await shareOpportunity(full,env,s,body,{seal:value=>seal(c,value),open:value=>open(c,value)});
     }
     if(path==="/api/registry/decision" && req.method==="POST"){
       if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
@@ -222,7 +234,8 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       const snapshot={opportunities:data.valueRanges[0]?.values||[],qualification:data.valueRanges[1]?.values||[],runs:data.valueRanges[2]?.values||[],sources:data.valueRanges[3]?.values||[],activity:data.valueRanges[4]?.values||[],evidence:data.valueRanges[5]?.values||[]};
       const issues=registryIntegrity(snapshot);
       const viewerName=s.email.replace(/[+@].*$/,"").replace(/[._-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
-      return json({viewerName,retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&permitsDecisionMode(writerMode)&&issues.length===0});
+      const full=fullRegistryConfig(env);
+      return json({viewerName,shareEnabled:!!full&&sharingAvailable(full,env,s.email)&&issues.length===0,retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&permitsDecisionMode(writerMode)&&issues.length===0});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}
