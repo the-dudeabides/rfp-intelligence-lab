@@ -685,9 +685,9 @@ it("resumes only one exact reviewed pending reservation, without queue reinsert"
   const rowHash=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,"0")).join("");
   const binding={requestId:t.requestId,rowHash},request={mode:"preview",requestId:t.requestId};
   expect(()=>selectCandidate(t.rows,t.b,t.requestId,Date.now())).toThrow(/unresolved intake/);
-  pending[6]="PROCESSING";
+  pending.splice(6,3,"PROCESSING","","coordinator",p.submittedAt);
   expect(()=>selectCandidate(t.rows,t.b,t.requestId,Date.now(),t.requestId)).toThrow(/unresolved intake/);
-  pending[6]="PENDING";
+  pending.splice(6,4,"PENDING","","discovery");
   const config=registryConfig(env)!;
   await expect(controlledRun(config,env,request,Date.now,()=>true,{...binding,rowHash:"0".repeat(64)})).rejects.toThrow(/unreviewed pending recovery/);
   const preview=await controlledRun(config,env,request,Date.now,()=>true,binding);
