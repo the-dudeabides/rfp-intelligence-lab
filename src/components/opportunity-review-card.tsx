@@ -25,7 +25,9 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  const [note,setNote]=useState("");
  const [message,setMessage]=useState("");
  const scope=scopeDetail(o);
- const source=(o.id==="RFP-LAWYERING-202611-STRATEGY"?scope.source:undefined)??evidenceFor(data,o.id).find(e=>e.url&&/\b(rfp|solicitation|request for proposals|original procurement)\b/i.test(e.origin)&&/\.pdf(?:$|[?#])/i.test(e.url))?.url??safeUrl(o.url);
+ const source=o.id==="RFP-SHASTA-27-12"?"https://procurement.opengov.com/portal/shastaca/projects/317025":evidenceFor(data,o.id).find(e=>e.url&&/\b(rfp|solicitation|request for proposals|original procurement)\b/i.test(e.origin)&&/\.pdf(?:$|[?#])/i.test(e.url))?.url??safeUrl(o.url);
+ const unavailable=o.id==="RFP-LAWYERING-202611-STRATEGY";
+ const unverified=o.id==="RFP-CFO-2026-DIGITALADVOCACY";
  const canWrite=data.writable&&!busy;
  function startEdit(){setAmount(reported?String(reported.amount):o.budget===null?"":String(o.budget));setBudgetNote(reported?.note??"");setMessage("");setEditing(true);}
  async function saveBudget(){
@@ -56,11 +58,13 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
     </div>
    </div>
    <div className="flex flex-wrap justify-end gap-2">
-    {source?<a className={button} href={source} target="_blank" rel="noopener noreferrer">RFP Review</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
+    {unavailable?<span className="text-sm text-amber-200">Solicitation unavailable · recorded deadline passed</span>:source?<a className={button} href={source} target="_blank" rel="noopener noreferrer">{o.id==="RFP-SHASTA-27-12"?"Issuer portal":"RFP Review"}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
     <button className={button} disabled={!canWrite} onClick={()=>void decide("Pursue")}>Pursue</button>
     <button className={button} disabled title="Automated pursuit is deferred pending approval controls">Auto-Pursue</button>
     <button className={button} disabled={!canWrite} onClick={()=>void decide("Decline")}>Decline</button>
     <button className={button} disabled={!canWrite} onClick={()=>void decide("Archive")}>Archive</button>
+    {o.id==="RFP-SHASTA-27-12"&&<span className="text-xs text-amber-200">Portal and annual ceiling require issuer verification</span>}
+    {unverified&&<span className="text-xs text-amber-200">Recorded PDF · issuer provenance unverified</span>}
    </div>
   </div>
   {editing&&<form className="mt-3 grid gap-2 border-t border-slate-700 pt-3" onSubmit={e=>{e.preventDefault();void saveBudget();}}>
@@ -79,6 +83,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {detailsOpen&&<>
    <h4 className="mt-3 font-semibold">Scope summary</h4><p className="text-sm text-slate-300">{scope.overview}</p>
    {scope.components.length>0&&<ul className="mt-2 list-disc pl-5 text-sm text-slate-300">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}
+   {unavailable&&<p className="mt-2 text-xs text-amber-200">Historical scope summary. The original posting is unavailable for verification.</p>}
    {!scope.source&&<p className="mt-2 text-xs text-slate-400">Recorded scope may be incomplete. Review the RFP for details.</p>}
    {savedNote&&<><h4 className="mt-3 font-semibold">Recorded notes</h4><p className="whitespace-pre-wrap text-sm text-slate-300">{savedNote}</p></>}
    <h4 className="mt-3 font-semibold"><a className="text-teal-300 underline" href={teamBuilderLink(o,data)}>Suggested roles and responsibilities</a></h4>

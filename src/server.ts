@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { hubSnapshotGateway } from "./lib/rfp-hub-snapshot.server";
 import { registryGateway } from "./lib/registry-gateway.server";
 import { recoveryGateway } from "./lib/recovery-gateway.server";
 
@@ -52,6 +53,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const snapshot = await hubSnapshotGateway(request, env);
+      if (snapshot) return snapshot;
       const recovery = await recoveryGateway(request, env);
       if (recovery) return recovery;
       const gateway = await registryGateway(request, env);
