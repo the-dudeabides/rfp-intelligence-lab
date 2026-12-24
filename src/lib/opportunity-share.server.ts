@@ -17,9 +17,16 @@ const getEnv = (env: unknown, name: string) => {
   return typeof value === "string" ? value.trim() : (typeof process!=="undefined" ? process.env[name] || "" : "").trim();
 };
 
-export function shareRecipient(config: RegistryConfig, sender: string) {
-  const recipient = sender === josh ? darian : sender === darian ? josh : "";
-  return recipient && config.allowed.includes(sender) && config.allowed.includes(recipient) ? recipient : null;
+// Only the two existing HPH collaborators may share. Each may select their own
+// verified address for a delivery test, or the other collaborator for normal use.
+// Never treat an arbitrary form value as permission to send outside this audience.
+export function shareRecipient(config: RegistryConfig, sender: string, requested?: unknown) {
+  const other = sender === josh ? darian : sender === darian ? josh : "";
+  if (!other || !config.allowed.includes(sender) || !config.allowed.includes(other)) return null;
+  if (requested === undefined) return other;
+  if (typeof requested !== "string" || requested.length > 254) return null;
+  const recipient = requested.trim().toLowerCase();
+  return recipient === sender || recipient === other ? recipient : null;
 }
 export function sharingAvailable(config: RegistryConfig, env: unknown, sender: string) {
   const authority = writerAuthorityConfigFromEnv(env);
@@ -29,8 +36,8 @@ export function sharingAvailable(config: RegistryConfig, env: unknown, sender: s
     authority.mode === "supabase" && authority.supabaseUrl.replace(/\/$/,"")==="https://knlbupzwcehswsuaffpj.supabase.co" && !!authority.supabaseServiceKey;
 }
 
-export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opportunity, sender: string, note: string): Letter {
-  const recipient = shareRecipient(config, sender);
+export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opportunity, sender: string, note: string, requestedRecipient?: string): Letter {
+  const recipient = shareRecipient(config, sender, requestedRecipient);
   if (!recipient) throw Error("Share audience unavailable");
   const name = sender === josh ? "Josh" : "Darian";
   const subject = "RFP Lab | Opportunity shared by " + name + " | " + o.id;
@@ -63,7 +70,7 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
   return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
 }
 
-type Approval = { purpose: "opportunity-share-v1"; nonce: string; id: string; sender: string; note: string; exp: number; hash: string };
+type Approval = { purpose: "opportunity-share-v2"; nonce: string; id: string; sender: string; recipient: string; note: string; exp: number; hash: string };
 type Codec = { seal(value: unknown): Promise<string>; open(value: string): Promise<unknown> };
 type Provider = Awaited<ReturnType<typeof gmail>>;
 type Session = { email: string; token: string; exp: number };
@@ -72,10 +79,11 @@ async function letterHash(letter: Letter) {
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
 }
 
-function validApproval(value: unknown, sender: string): value is Approval {
+function validApproval(value: unknown, config: RegistryConfig, sender: string): value is Approval {
   if (!value || typeof value !== "object") return false;
   const a = value as Partial<Approval>;
-  return a.purpose === "opportunity-share-v1" && a.sender === sender &&
+  return a.purpose === "opportunity-share-v2" && a.sender === sender &&
+    typeof a.recipient === "string" && shareRecipient(config, sender, a.recipient) === a.recipient &&
     typeof a.id === "string" && idPattern.test(a.id) &&
     typeof a.nonce === "string" && /^[a-f0-9-]{36}$/i.test(a.nonce) &&
     validNote(a.note) && typeof a.exp === "number" && Number.isFinite(a.exp) &&
@@ -91,7 +99,7 @@ export async function deliverShare(store: DigestDeliveryAuthorityStore, provider
   const attemptId = "attempt-" + slot;
   const tag = approval.hash;
   const recipient=letter.to[0];
-  if (!recipient || letter.to.length!==1) return "uncertain";
+  if (!recipient || letter.to.length!==1 || recipient!==approval.recipient) return "uncertain";
   const result = await store.claim({ attemptId, digestRunId:slot, discoveryRunId:tag,
     recipientEmail:recipient, opportunityIds:[approval.id], workerOwner:"share:"+approval.sender, now:Date.now() });
   if (!result.ok) {
@@ -122,17 +130,19 @@ export async function deliverShare(store: DigestDeliveryAuthorityStore, provider
 export async function shareOpportunity(config: RegistryConfig, env: unknown, session: Session, body: unknown, codec: Codec): Promise<Response> {
   if (!sharingAvailable(config,env,session.email)) return jsonResponse({error:"Sharing unavailable"},403);
   if (!body || typeof body !== "object") return jsonResponse({error:"Invalid share request"},400);
-  const input = body as { phase?: unknown; id?: unknown; note?: unknown; approval?: unknown };
+  const input = body as { phase?: unknown; id?: unknown; note?: unknown; recipient?: unknown; approval?: unknown };
   let approval: Approval | undefined;
-  let id:string, note:string;
+  let id:string, note:string, recipient:string;
   if (input.phase === "preview") {
     if (typeof input.id!=="string" || !idPattern.test(input.id) || !validNote(input.note)) return jsonResponse({error:"Invalid opportunity or note"},400);
-    id=input.id;note=input.note.trim();
+    const selected=shareRecipient(config,session.email,input.recipient);
+    if(!selected) return jsonResponse({error:"Enter your own or the other approved HPH email address."},400);
+    id=input.id;note=input.note.trim();recipient=selected;
   } else if (input.phase === "send") {
-    if (typeof input.approval!=="string" || input.approval.length>12000) return jsonResponse({error:"Approval required"},400);
+    if (typeof input.approval!=="string" || input.approval.length>12000 || input.recipient!==undefined) return jsonResponse({error:"Approval required. Review the exact recipient in the preview."},400);
     const decoded = await codec.open(input.approval);
-    if (!validApproval(decoded,session.email)) return jsonResponse({error:"Preview expired or invalid. Open a new preview."},409);
-    approval=decoded;id=approval.id;note=approval.note;
+    if (!validApproval(decoded,config,session.email)) return jsonResponse({error:"Preview expired or invalid. Open a new preview."},409);
+    approval=decoded;id=approval.id;note=approval.note;recipient=approval.recipient;
   } else return jsonResponse({error:"Preview and approval required"},400);
 
   const snapshot = await readRegistrySnapshot(config,session.token);
@@ -141,10 +151,10 @@ export async function shareOpportunity(config: RegistryConfig, env: unknown, ses
   const matches = registry.opportunities.filter(o=>o.id===id&&o.version>0);
   const match=matches[0];
   if (matches.length!==1 || !match) return jsonResponse({error:"Opportunity unavailable"},409);
-  const letter = renderShareLetter(config,registry,match,session.email,note);
+  const letter = renderShareLetter(config,registry,match,session.email,note,recipient);
   const hash = await letterHash(letter);
   if (!approval) {
-    const sealed = await codec.seal({purpose:"opportunity-share-v1",nonce:crypto.randomUUID(),id,sender:session.email,note,
+    const sealed = await codec.seal({purpose:"opportunity-share-v2",nonce:crypto.randomUUID(),id,sender:session.email,recipient,note,
       exp:Math.min(session.exp,Date.now()+300000),hash} satisfies Approval);
     return jsonResponse({from:letter.from,to:letter.to[0],subject:letter.subject,text:letter.text,approval:sealed});
   }

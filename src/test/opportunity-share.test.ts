@@ -18,12 +18,18 @@ const o:Opportunity={id:"RFP-FIXTURE",issuer:"Synthetic <issuer>",scope:"Plannin
  deadline:"2027-02-01",budget:10000,basis:"Published",state:"Research",notes:"Internal note should not be disclosed",url:"https://example.com/rfp",version:1};
 const data:Registry={retrievedAt:new Date().toISOString(),opportunities:[o],qualification:[],runs:[],sources:[],evidence:[],activity:[],writable:false,integrityIssues:[],writerMode:"paused"};
 const makeLetter=(sender:string=josh)=>renderShareLetter(config,data,o,sender,"Look at this <test>");
-const approval={purpose:"opportunity-share-v1" as const,nonce:"12345678-abcd-4321-abcd-123456789012",id:o.id,sender:josh,note:"Look at this <test>",exp:Date.now()+300000,hash:"a".repeat(64)};
+const approval={purpose:"opportunity-share-v2" as const,recipient:darian,nonce:"12345678-abcd-4321-abcd-123456789012",id:o.id,sender:josh,note:"Look at this <test>",exp:Date.now()+300000,hash:"a".repeat(64)};
 
 describe("two-way opportunity sharing",()=>{
- it("only permits the other verified HPH account, including read-only viewers",()=>{
+ it("defaults to the other verified HPH account and supports self-testing, including read-only viewers",()=>{
   expect(shareRecipient(config,josh)).toBe(darian);
   expect(shareRecipient(config,darian)).toBe(josh);
+  expect(shareRecipient(config,josh," "+josh.toUpperCase()+" ")).toBe(josh);
+  expect(shareRecipient(config,darian,darian)).toBe(darian);
+  for(const invalid of ["", "other@example.com", josh+","+darian, josh+"\r\nBcc: "+darian, null, [josh]]) {
+    expect(shareRecipient(config,josh,invalid)).toBeNull();
+  }
+  expect(shareRecipient(config,"other@example.com",josh)).toBeNull();
   expect(shareRecipient(config,"other@example.com")).toBeNull();
   expect(shareRecipient({...config,allowed:[josh]},josh)).toBeNull();
   expect(sharingAvailable(config,env,josh)).toBe(true);
@@ -34,6 +40,9 @@ describe("two-way opportunity sharing",()=>{
  it("shows actual sender, recipient, canonical explore link, budget, note and escaped content",()=>{
   const a=makeLetter(), b=makeLetter(darian);
   expect(a.to).toEqual([darian]);expect(b.to).toEqual([josh]);
+  expect(renderShareLetter(config,data,o,josh,"Self-test",josh).to).toEqual([josh]);
+  expect(renderShareLetter(config,data,o,darian,"Self-test",darian).to).toEqual([darian]);
+  expect(()=>renderShareLetter(config,data,o,josh,"","other@example.com")).toThrow("Share audience unavailable");
   expect(b.from).toBe(josh);expect(b.text).toContain("Darian ("+darian+")");
   expect(a.text).toContain("Look at this <test>");
   expect(a.text).toContain("opportunityId=RFP-FIXTURE&emailAction=explore");
@@ -48,6 +57,19 @@ describe("two-way opportunity sharing",()=>{
   expect(await deliverShare(store,provider,makeLetter(),approval,()=>true)).toBe("sent");
   expect(provider.send).toHaveBeenCalledTimes(1);
   expect(provider.confirm).toHaveBeenCalledTimes(2);
+ });
+ it("delivers the approved self-test destination and rejects an inconsistent envelope",async()=>{
+  const store=createMemoryDigestDeliveryAuthorityStore();
+  const provider={send:vi.fn(async()=>"self-test-id"),confirm:vi.fn(async()=>{})};
+  const self={...approval,recipient:josh};
+  const letter=renderShareLetter(config,data,o,josh,"Self-test",josh);
+  expect(await deliverShare(store,provider,makeLetter(),self,()=>true)).toBe("uncertain");
+  expect(provider.send).not.toHaveBeenCalled();
+  expect(await deliverShare(store,provider,letter,self,()=>true)).toBe("sent");
+  expect(provider.send).toHaveBeenCalledOnce();
+  expect(provider.send).toHaveBeenCalledWith(expect.objectContaining({to:[josh]}),self.hash);
+  expect(await deliverShare(store,provider,letter,self,()=>true)).toBe("sent");
+  expect(provider.send).toHaveBeenCalledOnce();
  });
  it("quarantines ambiguous delivery and never retries the same approval",async()=>{
   const store=createMemoryDigestDeliveryAuthorityStore();
@@ -78,6 +100,32 @@ describe("preview must precede approval",()=>{
   expect((await registryGateway(new Request(origin+"/api/registry/share",{method:"POST",headers:{origin}}),env))?.status).toBe(401);
   expect((await registryGateway(new Request(origin+"/api/registry/share",{method:"POST",headers:{origin:"https://example.com"}}),env))?.status).toBe(403);
   expect(spy).not.toHaveBeenCalled();
+ });
+ it("rejects invalid or unauthorized recipients and a send recipient override before registry read",async()=>{
+  const spy=vi.fn();vi.stubGlobal("fetch",spy);
+  const codec={seal:vi.fn(async()=>"sealed"),open:vi.fn(async()=>null)};
+  for (const recipient of ["", "not-an-email", "other@example.com", darian+","+josh, darian+"\r\nBcc: "+josh]) {
+    expect((await shareOpportunity(config,env,session,{...previewBody,recipient},codec)).status).toBe(400);
+  }
+  expect((await shareOpportunity(config,env,session,{phase:"send",approval:"sealed",recipient:josh},codec)).status).toBe(400);
+  expect(spy).not.toHaveBeenCalled();
+  expect(codec.seal).not.toHaveBeenCalled();
+  expect(codec.open).not.toHaveBeenCalled();
+ });
+ it("generates a self-test preview and seals its exact recipient; a changed sealed recipient cannot dispatch",async()=>{
+  const fetchMock=vi.fn().mockImplementation(async()=>snapshot());
+  vi.stubGlobal("fetch",fetchMock);
+  let captured: Record<string,unknown>={};
+  const codec={seal:async(v:unknown)=>{captured=v as Record<string,unknown>;return "sealed";},open:async()=>({...captured,recipient:darian})};
+  const result=await shareOpportunity(config,env,session,{...previewBody,recipient:" "+josh.toUpperCase()+" "},codec);
+  expect(result.status).toBe(200);
+  expect((await result.json()).to).toBe(josh);
+  expect(captured).toMatchObject({purpose:"opportunity-share-v2",sender:josh,recipient:josh});
+  expect((await shareOpportunity(config,env,session,{phase:"send",approval:"sealed"},codec)).status).toBe(409);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const darianPreview=await shareOpportunity(config,env,{...session,email:darian},{...previewBody,recipient:darian},codec);
+  expect((await darianPreview.json()).to).toBe(darian);
+  expect(captured).toMatchObject({sender:darian,recipient:darian});
  });
  it("preview is read-only and changed canonical content invalidates approval",async()=>{
   const fetchMock=vi.fn().mockImplementationOnce(async()=>snapshot()).mockImplementationOnce(async()=>snapshot("Changed scope"));
