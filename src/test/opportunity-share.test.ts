@@ -1,0 +1,96 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { registryConfig, PRODUCTION_DIGEST_RECIPIENTS } from "../lib/registry-config.server";
+import { createMemoryDigestDeliveryAuthorityStore } from "../lib/digest-delivery-authority.server";
+import { deliverShare, renderShareLetter, shareRecipient, sharingAvailable, shareOpportunity } from "../lib/opportunity-share.server";
+import { registryGateway } from "../lib/registry-gateway.server";
+import { registryHeaders } from "../lib/registry-integrity";
+import { type Opportunity, type Registry } from "../lib/registry-model";
+
+const origin="https://rfp-intelligence-lab.vercel.app";
+const [josh,darian]=PRODUCTION_DIGEST_RECIPIENTS;
+const env={RFP_APPLICATION_ORIGIN:origin,GOOGLE_REDIRECT_URI:origin+"/api/auth/google/callback",
+ GOOGLE_CLIENT_ID:"test",GOOGLE_CLIENT_SECRET:"fixture",GOOGLE_SPREADSHEET_ID:"fixture",
+ GOOGLE_ALLOWED_EMAILS:josh+","+darian+",other@example.com",RFP_DIGEST_FROM_EMAIL:josh,
+ RFP_MAIL_REFRESH_TOKEN:"mail-fixture",RFP_REGISTRY_REFRESH_TOKEN:"sheets-fixture",
+ RFP_SUPABASE_URL:"https://knlbupzwcehswsuaffpj.supabase.co",RFP_SUPABASE_SERVICE_ROLE_KEY:"fixture",RFP_WRITER_AUTHORITY_MODE:"supabase"};
+const config=registryConfig(env)!;
+const o:Opportunity={id:"RFP-FIXTURE",issuer:"Synthetic <issuer>",scope:"Planning & advisory",type:"RFP",
+ deadline:"2027-02-01",budget:10000,basis:"Published",state:"Research",notes:"Internal note should not be disclosed",url:"https://example.com/rfp",version:1};
+const data:Registry={retrievedAt:new Date().toISOString(),opportunities:[o],qualification:[],runs:[],sources:[],evidence:[],activity:[],writable:false,integrityIssues:[],writerMode:"paused"};
+const makeLetter=(sender:string=josh)=>renderShareLetter(config,data,o,sender,"Look at this <test>");
+const approval={purpose:"opportunity-share-v1" as const,nonce:"12345678-abcd-4321-abcd-123456789012",id:o.id,sender:josh,note:"Look at this <test>",exp:Date.now()+300000,hash:"a".repeat(64)};
+
+describe("two-way opportunity sharing",()=>{
+ it("only permits the other verified HPH account, including read-only viewers",()=>{
+  expect(shareRecipient(config,josh)).toBe(darian);
+  expect(shareRecipient(config,darian)).toBe(josh);
+  expect(shareRecipient(config,"other@example.com")).toBeNull();
+  expect(shareRecipient({...config,allowed:[josh]},josh)).toBeNull();
+  expect(sharingAvailable(config,env,josh)).toBe(true);
+  expect(sharingAvailable(config,env,darian)).toBe(true);
+  expect(sharingAvailable({...config,origin:"https://preview.example.com"},env,josh)).toBe(false);
+  expect(sharingAvailable(config,{...env,RFP_MAIL_REFRESH_TOKEN:"sheets-fixture"},josh)).toBe(false);
+ });
+ it("shows actual sender, recipient, canonical explore link, budget, note and escaped content",()=>{
+  const a=makeLetter(), b=makeLetter(darian);
+  expect(a.to).toEqual([darian]);expect(b.to).toEqual([josh]);
+  expect(b.from).toBe(josh);expect(b.text).toContain("Darian ("+darian+")");
+  expect(a.text).toContain("Look at this <test>");
+  expect(a.text).toContain("opportunityId=RFP-FIXTURE&emailAction=explore");
+  expect(a.html).toContain("&lt;test&gt;");expect(a.html).not.toContain("<test>");
+  expect(a.text).not.toContain(o.notes);
+  expect(a.text).toContain("Not scored");
+ });
+ it("records a verified share and suppresses replay in the isolated mail namespace",async()=>{
+  const store=createMemoryDigestDeliveryAuthorityStore();
+  const provider={send:vi.fn(async()=>"provider-id"),confirm:vi.fn(async()=>{})};
+  expect(await deliverShare(store,provider,makeLetter(),approval,()=>true)).toBe("sent");
+  expect(await deliverShare(store,provider,makeLetter(),approval,()=>true)).toBe("sent");
+  expect(provider.send).toHaveBeenCalledTimes(1);
+  expect(provider.confirm).toHaveBeenCalledTimes(2);
+ });
+ it("quarantines ambiguous delivery and never retries the same approval",async()=>{
+  const store=createMemoryDigestDeliveryAuthorityStore();
+  const provider={send:vi.fn(async()=>"provider-id"),confirm:vi.fn(async()=>{throw Error("unverified");})};
+  expect(await deliverShare(store,provider,makeLetter(),approval,()=>true)).toBe("uncertain");
+  expect(await deliverShare(store,provider,makeLetter(),approval,()=>true)).toBe("uncertain");
+  expect(provider.send).toHaveBeenCalledTimes(1);
+ });
+});
+
+afterEach(()=>vi.unstubAllGlobals());
+
+describe("preview must precede approval",()=>{
+ const session={email:josh,token:"viewer-fixture",exp:Date.now()+300000};
+ const previewBody={phase:"preview",id:o.id,note:"For review"};
+ function snapshot(scope=o.scope) {
+  return Response.json({valueRanges:[
+   {values:[registryHeaders.opportunities,[o.id,o.issuer,scope,o.type,o.deadline,o.budget,o.basis,o.state,o.notes,o.url,o.version]]},
+   {values:[registryHeaders.qualification]}, {values:[registryHeaders.runs]}, {values:[registryHeaders.sources]},
+   {values:[registryHeaders.activity,[o.id,1,"Imported","RUN-1"]]}, {values:[registryHeaders.evidence]}
+  ]});
+ }
+ it("rejects unsigned send, GET, unverified and cross-origin requests without network",async()=>{
+  const spy=vi.fn();vi.stubGlobal("fetch",spy);
+  const codec={seal:vi.fn(async()=>"sealed"),open:vi.fn(async()=>null)};
+  expect((await shareOpportunity(config,env,session,{phase:"send",approval:"forged"},codec)).status).toBe(409);
+  expect((await registryGateway(new Request(origin+"/api/registry/share"),env))?.status).toBe(405);
+  expect((await registryGateway(new Request(origin+"/api/registry/share",{method:"POST",headers:{origin}}),env))?.status).toBe(401);
+  expect((await registryGateway(new Request(origin+"/api/registry/share",{method:"POST",headers:{origin:"https://example.com"}}),env))?.status).toBe(403);
+  expect(spy).not.toHaveBeenCalled();
+ });
+ it("preview is read-only and changed canonical content invalidates approval",async()=>{
+  const fetchMock=vi.fn().mockImplementationOnce(async()=>snapshot()).mockImplementationOnce(async()=>snapshot("Changed scope"));
+  vi.stubGlobal("fetch",fetchMock);
+  let captured:unknown;
+  const codec={seal:async(v:unknown)=>{captured=v;return "sealed";},open:async()=>captured};
+  const result=await shareOpportunity(config,env,session,previewBody,codec);
+  expect(result.status).toBe(200);
+  const body=await result.json();
+  expect(body.to).toBe(darian);expect(body.approval).toBe("sealed");
+  expect(body.text).toContain("For review");expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0]![0])).toContain("values:batchGet");
+  expect((await shareOpportunity(config,env,session,{phase:"send",approval:body.approval},codec)).status).toBe(409);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+ });
+});

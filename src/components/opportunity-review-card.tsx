@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OpportunityShare } from "@/components/opportunity-share";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
 import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, reviewRoles, suggestedResponsibility, reviewDisposition, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
@@ -59,6 +60,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    </div>
    <div className="flex flex-wrap justify-end gap-2">
     {unavailable?<span className="text-sm text-amber-200">Solicitation unavailable · recorded deadline passed</span>:source?<a className={button} href={source} target="_blank" rel="noopener noreferrer">{o.id==="RFP-SHASTA-27-12"?"Issuer portal":"RFP Review"}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
+    {data.shareEnabled&&<OpportunityShare opportunity={o} className={button}/>}
     <button className={button} disabled={!canWrite} onClick={()=>void decide("Pursue")}>Pursue</button>
     <button className={button} disabled title="Automated pursuit is deferred pending approval controls">Auto-Pursue</button>
     <button className={button} disabled={!canWrite} onClick={()=>void decide("Decline")}>Decline</button>

@@ -1,0 +1,164 @@
+import { PRODUCTION_DIGEST_RECIPIENTS, jsonResponse, type RegistryConfig } from "./registry-config.server";
+import { readRegistrySnapshot } from "./sheets-registry.server";
+import { registryIntegrity } from "./registry-integrity";
+import { parseRegistry, qualificationRank, safeUrl, type Registry, type Opportunity } from "./registry-model";
+import { budgetDisplay, displayReviewDeadline } from "./opportunity-review";
+import { escapeHtml } from "./digest-email-html.server";
+import { gmail, type Letter } from "./daily-mail.server";
+import { createSupabaseDigestDeliveryAuthorityStore, type DigestDeliveryAuthorityStore } from "./digest-delivery-authority.server";
+import { writerAuthorityConfigFromEnv } from "./writer-authority.server";
+
+const productionOrigin = "https://rfp-intelligence-lab.vercel.app";
+const [josh, darian] = PRODUCTION_DIGEST_RECIPIENTS;
+const idPattern = /^RFP-[A-Za-z0-9_-]{1,180}$/;
+const validNote = (v: unknown): v is string => typeof v === "string" && v.length <= 1500;
+const getEnv = (env: unknown, name: string) => {
+  const value = (env as Record<string, unknown> | null)?.[name];
+  return typeof value === "string" ? value.trim() : (typeof process!=="undefined" ? process.env[name] || "" : "").trim();
+};
+
+export function shareRecipient(config: RegistryConfig, sender: string) {
+  const recipient = sender === josh ? darian : sender === darian ? josh : "";
+  return recipient && config.allowed.includes(sender) && config.allowed.includes(recipient) ? recipient : null;
+}
+export function sharingAvailable(config: RegistryConfig, env: unknown, sender: string) {
+  const authority = writerAuthorityConfigFromEnv(env);
+  const mail = getEnv(env, "RFP_MAIL_REFRESH_TOKEN");
+  return config.origin === productionOrigin && config.digestFromEmail.toLowerCase() === josh &&
+    !!shareRecipient(config, sender) && !!mail && mail !== config.machineRefreshToken &&
+    authority.mode === "supabase" && authority.supabaseUrl.replace(/\/$/,"")==="https://knlbupzwcehswsuaffpj.supabase.co" && !!authority.supabaseServiceKey;
+}
+
+export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opportunity, sender: string, note: string): Letter {
+  const recipient = shareRecipient(config, sender);
+  if (!recipient) throw Error("Share audience unavailable");
+  const name = sender === josh ? "Josh" : "Darian";
+  const subject = "RFP Lab | Opportunity shared by " + name + " | " + o.id;
+  const q = qualificationRank(data, o.id);
+  const link = new URL("/", productionOrigin);
+  link.searchParams.set("opportunityId", o.id);
+  link.searchParams.set("emailAction", "explore");
+  const url = safeUrl(o.url);
+  const rows: Array<[string,string]> = [
+    ["Shared by", name + " (" + sender + ")"],
+    ["Organization", o.issuer || "Not recorded"],
+    ["Opportunity", o.scope || "Not recorded"],
+    ["Deadline", displayReviewDeadline(o.deadline)],
+    ["Budget", budgetDisplay(o, data.activity)],
+    ["Stored fit", q ? q.tier + " · " + q.lower + "–" + q.upper + " · " + q.coverage + "% evidence coverage" : "Not scored"],
+    ["Review status", o.state || "Not recorded"],
+  ];
+  const text = ["RFP Intelligence Lab", ...rows.map(([k,v]) => k + ": " + v),
+    ...(note ? ["Personal note from " + name + ":\n" + note] : []),
+    "Open opportunity: " + link.href, ...(url ? ["Official source: " + url] : []),
+    "Recorded information, not fresh issuer verification. Opening this link does not change any decision.",
+  ].join("\n\n");
+  const html = '<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172436;padding:24px">' +
+    '<div style="background:#172436;color:white;padding:18px;border-radius:8px"><strong>Helping People Help</strong><h2 style="margin:8px 0 0">RFP opportunity shared</h2></div>' +
+    rows.map(([k,v])=>'<p style="margin:14px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
+    (note ? '<div style="padding:14px;background:#eef5f5;border-radius:8px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin-bottom:0">'+escapeHtml(note)+'</p></div>' : "") +
+    '<p><a style="background:#0e625c;color:white;padding:12px 18px;display:inline-block;border-radius:6px;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></p>' +
+    (url ? '<p><a href="'+escapeHtml(url)+'">Official source</a></p>' : "") +
+    '<p style="font-size:12px;color:#536175">Recorded information, not fresh issuer verification. Opening this link does not change any decision.</p></div>';
+  return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
+}
+
+type Approval = { purpose: "opportunity-share-v1"; nonce: string; id: string; sender: string; note: string; exp: number; hash: string };
+type Codec = { seal(value: unknown): Promise<string>; open(value: string): Promise<unknown> };
+type Provider = Awaited<ReturnType<typeof gmail>>;
+type Session = { email: string; token: string; exp: number };
+async function letterHash(letter: Letter) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(letter)));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
+}
+
+function validApproval(value: unknown, sender: string): value is Approval {
+  if (!value || typeof value !== "object") return false;
+  const a = value as Partial<Approval>;
+  return a.purpose === "opportunity-share-v1" && a.sender === sender &&
+    typeof a.id === "string" && idPattern.test(a.id) &&
+    typeof a.nonce === "string" && /^[a-f0-9-]{36}$/i.test(a.nonce) &&
+    validNote(a.note) && typeof a.exp === "number" && Number.isFinite(a.exp) &&
+    a.exp > Date.now() && a.exp <= Date.now() + 300000 &&
+    typeof a.hash === "string" && /^[a-f0-9]{64}$/.test(a.hash);
+}
+
+// Reuse the existing durable mail-attempt RPCs in a distinct share namespace.
+// Never touch the discovery or daily digest plan, registry activity or decision state.
+export async function deliverShare(store: DigestDeliveryAuthorityStore, provider: Provider,
+    letter: Letter, approval: Approval, current: () => boolean) {
+  const slot = "manual-share-" + approval.nonce;
+  const attemptId = "attempt-" + slot;
+  const tag = approval.hash;
+  const recipient=letter.to[0];
+  if (!recipient || letter.to.length!==1) return "uncertain";
+  const result = await store.claim({ attemptId, digestRunId:slot, discoveryRunId:tag,
+    recipientEmail:recipient, opportunityIds:[approval.id], workerOwner:"share:"+approval.sender, now:Date.now() });
+  if (!result.ok) {
+    if (result.alreadyDelivered && result.providerMessageId && result.discoveryRunId === tag &&
+        result.opportunityIds?.length === 1 && result.opportunityIds[0] === approval.id) {
+      await provider.confirm(result.providerMessageId, letter, tag);
+      return "sent";
+    }
+    return "uncertain";
+  }
+  if (result.replayed || result.status!=="CLAIMED" || !current() || !await store.verify(attemptId,result.fence,Date.now())) return "uncertain";
+  const start = await store.transition({attemptId,fence:result.fence,fromStatus:"CLAIMED",toStatus:"SENDING",now:Date.now()});
+  if (!start.ok || start.status!=="SENDING") return "uncertain";
+  let providerMessageId = "";
+  try {
+    if (!current()) throw Error("Expired");
+    providerMessageId = await provider.send(letter,tag);
+    await provider.confirm(providerMessageId,letter,tag);
+  } catch {
+    await store.transition({attemptId,fence:result.fence,fromStatus:"SENDING",toStatus:"QUARANTINED",
+      failureClass:"unverified_share",providerMessageId,now:Date.now()});
+    return "uncertain";
+  }
+  const done = await store.transition({attemptId,fence:result.fence,fromStatus:"SENDING",toStatus:"SENT",providerMessageId,now:Date.now()});
+  return done.ok && done.status==="SENT" ? "sent" : "uncertain";
+}
+
+export async function shareOpportunity(config: RegistryConfig, env: unknown, session: Session, body: unknown, codec: Codec): Promise<Response> {
+  if (!sharingAvailable(config,env,session.email)) return jsonResponse({error:"Sharing unavailable"},403);
+  if (!body || typeof body !== "object") return jsonResponse({error:"Invalid share request"},400);
+  const input = body as { phase?: unknown; id?: unknown; note?: unknown; approval?: unknown };
+  let approval: Approval | undefined;
+  let id:string, note:string;
+  if (input.phase === "preview") {
+    if (typeof input.id!=="string" || !idPattern.test(input.id) || !validNote(input.note)) return jsonResponse({error:"Invalid opportunity or note"},400);
+    id=input.id;note=input.note.trim();
+  } else if (input.phase === "send") {
+    if (typeof input.approval!=="string" || input.approval.length>12000) return jsonResponse({error:"Approval required"},400);
+    const decoded = await codec.open(input.approval);
+    if (!validApproval(decoded,session.email)) return jsonResponse({error:"Preview expired or invalid. Open a new preview."},409);
+    approval=decoded;id=approval.id;note=approval.note;
+  } else return jsonResponse({error:"Preview and approval required"},400);
+
+  const snapshot = await readRegistrySnapshot(config,session.token);
+  if (!snapshot || registryIntegrity(snapshot).length) return jsonResponse({error:"Registry unavailable or inconsistent. Refresh before sharing."},409);
+  const registry = parseRegistry({...snapshot,retrievedAt:new Date().toISOString()});
+  const matches = registry.opportunities.filter(o=>o.id===id&&o.version>0);
+  const match=matches[0];
+  if (matches.length!==1 || !match) return jsonResponse({error:"Opportunity unavailable"},409);
+  const letter = renderShareLetter(config,registry,match,session.email,note);
+  const hash = await letterHash(letter);
+  if (!approval) {
+    const sealed = await codec.seal({purpose:"opportunity-share-v1",nonce:crypto.randomUUID(),id,sender:session.email,note,
+      exp:Math.min(session.exp,Date.now()+300000),hash} satisfies Approval);
+    return jsonResponse({from:letter.from,to:letter.to[0],subject:letter.subject,text:letter.text,approval:sealed});
+  }
+  if (hash!==approval.hash) return jsonResponse({error:"Opportunity details changed. Refresh the preview before sending."},409);
+  if (session.exp<=Date.now() || approval.exp<=Date.now()) return jsonResponse({error:"Preview expired. Open it again."},409);
+
+  // Mailbox grant is independent of the user's Sheets OAuth session and scheduled-digest flags.
+  let provider:Provider;
+  try { provider=await gmail(config,getEnv(env,"RFP_MAIL_REFRESH_TOKEN"),letter.from); }
+  catch { return jsonResponse({error:"Email service unavailable. Nothing was sent."},503); }
+  try {
+    const store=createSupabaseDigestDeliveryAuthorityStore(writerAuthorityConfigFromEnv(env));
+    const result=await deliverShare(store,provider,letter,approval,()=>Date.now()<Math.min(session.exp,approval!.exp));
+    if (result==="sent") return jsonResponse({ok:true,to:letter.to[0]});
+  } catch { /* Uncertain delivery is never retried automatically. */ }
+  return jsonResponse({error:"Delivery could not be confirmed. Do not resend until the mailbox or delivery log is checked.",uncertain:true},502);
+}
