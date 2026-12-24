@@ -48,7 +48,7 @@ describe("Combined canonical registry read model", () => {
     const before = JSON.stringify(d);
     expect(d.opportunities).toHaveLength(30);
     expect(metrics(d, now)).toEqual({ total: 30, research: 19, ceiling: 90000, due: 0 });
-    expect(commercialMetrics(d, now)).toEqual({ rangeMin: 0, rangeMax: 0, rangeCount: 0, rolling: 1, unknown: 4 });
+    expect(commercialMetrics(d, now)).toEqual({ rangeMin: 0, rangeMax: 0, rangeCount: 0, qualifiedCeilings: 0, rolling: 1, unknown: 4 });
     const review = d.opportunities.filter((o) => ["Active", "Verification"].includes(lifecycle(o, now)));
     expect(deadlineDiagnostics(d, review)).toEqual({ rolling: 1, unknown: 4, withoutEvidence: 22, unverifiedEvidenceRows: 1 });
     expect(JSON.stringify(d)).toBe(before);
@@ -73,7 +73,7 @@ describe("Combined opportunity workflow UI", () => {
     expect(screen.queryByText("v0.3 website-led exclusions")).toBeNull();
     expect(screen.getByTestId("view-state-counts").textContent).toBe("All-registry states: Research 21 · Verifying 5 · Canonical records 30");
     expect(screen.getByTestId("registry-counts").textContent).toContain("Records (all registry): 30 canonical · Qualification rows (all registry): 1 · Evidence rows (all registry): 2 · Activity rows (all registry): 1 · Search runs (all registry): 0");
-    expect(screen.getByText(/Published ranges \(0\): \$0–\$0 · Rolling submissions: 1 · Unknown deadlines: 4/)).toBeTruthy();
+    expect(screen.getByText(/Published ranges across active and verification records \(0\): \$0–\$0 · Qualified ceilings excluded: 0 · Rolling submissions: 1 · Unknown deadlines: 4/)).toBeTruthy();
   });
 
   it("shows all 26 non-archived lifecycle records with row-level relevance and disabled actions", async () => {
@@ -158,12 +158,12 @@ describe("Canonical commercial metrics", () => {
   const data = { ...fixture, opportunities: [h, row(ex[0]!, "Research", "2099-01-02", 50000, "range 20000-50000"), row(ex[1]!, "Verifying", "Rolling until filled"), row(ex[2]!, "Verifying", "Not stated"), row("RFP-KEEP-A", "Research", "2099-01-03", 9000, "range 1000-9000"), row("RFP-KEEP-B", "Verifying", "Rolling until selected")] };
 
   it("uses the full registry for published ranges, rolling and unknown counts", () => {
-    expect(commercialMetrics(parseRegistry(data), now)).toEqual({ rangeMin: 21000, rangeMax: 59000, rangeCount: 2, rolling: 2, unknown: 1 });
+    expect(commercialMetrics(parseRegistry(data), now)).toEqual({ rangeMin: 21000, rangeMax: 59000, rangeCount: 2, qualifiedCeilings: 0, rolling: 2, unknown: 1 });
   });
 
   it("keeps the commercial line and counts all-registry", async () => {
     await load({ ...data, runs: [["Run ID", "Date", "Profile", "Count", "Notes"], ["RUN-1", "2026-12-09", "LAB-US-01 v0.2", 1, "x"]] });
-    expect(screen.getByText(/Published ranges/).textContent).toContain("Published ranges (2): $21,000–$59,000 · Rolling submissions: 2 · Unknown deadlines: 1");
+    expect(screen.getByText(/Published ranges/).textContent).toContain("Published ranges across active and verification records (2): $21,000–$59,000 · Qualified ceilings excluded: 0 · Rolling submissions: 2 · Unknown deadlines: 1");
     expect(screen.getByTestId("registry-counts").textContent).toContain("Records (all registry): 5 canonical");
     expect(screen.getByTestId("registry-counts").textContent).toContain("Search runs (all registry): 1");
   });
