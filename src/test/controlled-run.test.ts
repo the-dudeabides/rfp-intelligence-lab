@@ -13,8 +13,9 @@ import {titles,project,type Book} from "../lib/coordinator-book.server";
 import {discoveryStagingQueueHeaders} from "../lib/coordination-contract";
 import {CANONICAL_PRODUCTION_REGISTRY_SPREADSHEET_ID as sheet} from "../lib/acceptance-infrastructure.server";
 import {recoveryGateway} from "../lib/recovery-gateway.server";
-import {selectCandidate} from "../lib/controlled-run.server";
-import {intakePayloadDigest} from "../lib/discovery-intake";
+import {controlledRun,selectCandidate} from "../lib/controlled-run.server";
+import {intakePayloadDigest,newIntakeId} from "../lib/discovery-intake";
+import {registryConfig} from "../lib/registry-config.server";
 
 const stage="1m-oUdUJk_WdWO3G3YzewVD71dirY1VCPZ0nlKe8Gxbg";
 const origin="https://rfp-intelligence-lab.vercel.app";
@@ -242,7 +243,7 @@ function setup(fault="",candidate?:VerifiedLead,daily=false){
     if(u.includes("acquire_writer"))return json({acquired:true,fence:1,expires_at_ms:Date.now()+60000});
     if(u.includes("release_writer"))return json({released:true});
     if(u.includes("verify_writer"))return json({valid:true});
-    if(u.includes("intake_claim"))return json(++claims===1?
+    if(u.includes("intake_claim"))return json(++claims===1&&fault!=="resume"?
       {claimed:true,intake_id:claimId,status:"CLAIMED",disposition:"execution_grant",sheets_projection:"grant",fence:1}:
       {already_completed:true,status:"COMPLETED",intake_id:claimId});
     if(u.includes("intake_transition"))return json({ok:true});
@@ -671,4 +672,32 @@ it("routes an incomplete research lead through the authenticated daily coordinat
  expect(t.row[11]).toBe("ACKED");
  expect((await t.send(job,relay,activated)).status).toBe(409);
  expect(t.counts()).toEqual([2,1]);
+});
+
+it("resumes only one exact reviewed pending reservation, without queue reinsert",async()=>{
+  const t=setup("resume",syntheticLead(),true);
+  const p=JSON.parse(String(t.row[7]));
+  const cmd={kind:p.kind,bundle:p.bundle};
+  const pending=[newIntakeId(p.discoveryRunId,p.requestId),p.discoveryRunId,p.requestId,p.submittedAt,p.kind,
+    JSON.stringify({command:cmd,digest:String(t.row[4])}),"PENDING","","discovery"];
+  t.b["Discovery intake"]!.push(pending);
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(t.row)));
+  const rowHash=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,"0")).join("");
+  const binding={requestId:t.requestId,rowHash},request={mode:"preview",requestId:t.requestId};
+  expect(()=>selectCandidate(t.rows,t.b,t.requestId,Date.now())).toThrow(/unresolved intake/);
+  pending.splice(6,3,"PROCESSING","","coordinator",p.submittedAt);
+  expect(()=>selectCandidate(t.rows,t.b,t.requestId,Date.now(),t.requestId)).toThrow(/unresolved intake/);
+  pending.splice(6,4,"PENDING","","discovery");
+  const config=registryConfig(env)!;
+  await expect(controlledRun(config,env,request,Date.now,()=>true,{...binding,rowHash:"0".repeat(64)})).rejects.toThrow(/unreviewed pending recovery/);
+  const preview=await controlledRun(config,env,request,Date.now,()=>true,binding);
+  expect(preview).toMatchObject({dailyEligible:true,readOnly:true});
+  if(!("proof" in preview))throw Error("missing proof");
+  const approval={mode:"commit",requestId:t.requestId,expires:preview.expires,proof:preview.proof};
+  expect(await controlledRun(config,env,approval,Date.now,()=>true,binding)).toMatchObject({committed:1});
+  expect(t.counts()).toEqual([1,1]);
+  expect(t.b["Discovery intake"]!.length).toBe(2);
+  expect(t.b["Mutation receipts"]![1]![3]).toBe("COMMITTED");
+  expect(t.row[11]).toBe("ACKED");
+  await expect(controlledRun(config,env,approval,Date.now,()=>true,binding)).rejects.toThrow();
 });
