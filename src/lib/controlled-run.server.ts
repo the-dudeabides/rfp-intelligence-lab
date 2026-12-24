@@ -35,7 +35,11 @@ function source(value:unknown){
 }
 const normalized=(v:unknown)=>String(v).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g,"");
 
-export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:number){
+// One operator-reviewed, unmutated intake reservation. Never grant generic pending replay.
+const pendingRecovery={requestId:"req-daily-2dc1b48af704586a2e53be3acedb5aca",rowHash:"c48507a7127ab751f0cbfc9d5359154476caf9c37304294b03fbc03534af90c6"};
+type PendingRecovery=typeof pendingRecovery;
+
+export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:number,recoveryRequest?:string){
   validateBook(b);
   requireProof(same(rows[0],discoveryStagingQueueHeaders),"headers");
   const records=rows.slice(1);
@@ -76,14 +80,20 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
       requireProof(prior&&distinctFrom(prior),"evidence review");
     }
   }
-  const prior=b["Discovery intake"]!.slice(1);
+  const allIntakes=b["Discovery intake"]!.slice(1);
   const receipts=b["Mutation receipts"]!.slice(1);
+  const matching=allIntakes.filter(r=>r[2]===requestId||r[1]===row[2]);
+  const expectedPending=[newIntakeId(payload.discoveryRunId,requestId),payload.discoveryRunId,requestId,payload.submittedAt,
+    "insert",JSON.stringify({command,digest:String(row[4])}),"PENDING","","discovery"];
+  const resumePending=recoveryRequest===requestId&&matching.length===1&&
+    same(matching[0],expectedPending)&&matching[0]===allIntakes.at(-1)&&!receipts.some(r=>r[1]===requestId);
+  const prior=allIntakes.filter(r=>!resumePending||r!==matching[0]);
   requireProof(prior.length===receipts.length&&prior.every(r=>r[6]==="COMMITTED"&&r[1]!==row[2]&&r[2]!==requestId&&
     receipts.some(x=>x[1]===r[2]&&x[3]==="COMMITTED"&&x[2]===decodeIntake(r).digest)),"unresolved intake");
   requireProof(!b["Discovery run manifest"]!.slice(1).some(r=>r[0]===row[2]),"manifest collision");
   const projected=project(b,command);
   requireProof(projected.plan.status==="INSERT"&&projected.data.length===5,"projection");
-  return {row,index:rows.indexOf(row)+1,command,payload,projected,researchOnly:m.researchOnly===true};
+  return {row,index:rows.indexOf(row)+1,command,payload,projected,researchOnly:m.researchOnly===true,resumePending};
 }
 
 export async function productionReader(config:RegistryConfig,env:unknown){
@@ -119,26 +129,28 @@ export async function verifyAcknowledgement(config:RegistryConfig,env:unknown,re
   return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
 }
 
-export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now,authorized:()=>boolean=()=>true){
+export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknown,clock=Date.now,authorized:()=>boolean=()=>true,recovery:PendingRecovery=pendingRecovery){
   const request=input.parse(raw);
   const {requestId}=request;
   const {stage,read,auth,token}=await productionReader(config,env);
   const rows=await stage();
   const b=await read();
-  const {row,index,command,payload,projected,researchOnly}=selectCandidate(rows,b,requestId,clock());
+  const {row,index,command,payload,projected,researchOnly,resumePending}=selectCandidate(rows,b,requestId,clock(),recovery.requestId);
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
+  const rowHash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+  requireProof(!resumePending||rowHash===recovery.rowHash,"unreviewed pending recovery");
   for(const old of b["Discovery intake"]!.slice(1)){
+    if(resumePending&&old[2]===requestId)continue;
     const existing=b["Mutation receipts"]!.slice(1).find(r=>r[1]===old[2]);
     requireProof(existing&&await receiptValid(auth.supabaseServiceKey,config.sheet,old,existing),"invalid prior receipt");
   }
   const expires=request.mode==="preview"?clock()+120000:request.expires;
   const proof=await seal(auth.supabaseServiceKey,config.sheet,"act06e",[requestId,expires,rows,b]);
-  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row)));
-  const rowHash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
   const amount=command.bundle.opportunity[5];
   const publishedBudget=typeof amount==="number"&&Number.isFinite(amount)&&amount>0&&
     /^(ceiling|fixed|range)\s/i.test(String(command.bundle.opportunity[6]));
   if(request.mode==="preview")return {ok:true,publishedBudget,researchOnly,dailyEligible:dailyPacket(row,clock())&&
-    rows.slice(1).filter(r=>r[11]==="ACKED").length===b["Discovery intake"]!.length-1&&
+    rows.slice(1).filter(r=>r[11]==="ACKED").length===b["Discovery intake"]!.length-1-(resumePending?1:0)&&
     rows.slice(1).every(r=>r===row||b["Discovery intake"]!.slice(1).some(i=>
       i[1]===r[2]&&i[2]===r[3]&&decodeIntake(i).digest===r[4])),rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};
   requireProof(request.proof===proof&&expires>clock()&&expires<=clock()+120000&&config.writeEnabled&&config.writerMode==="intelligence","approval");
@@ -148,10 +160,12 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   await fresh();
   const digest=String(row[4]),rawPayload=JSON.stringify({command,digest});
   const intakeId=newIntakeId(payload.discoveryRunId,requestId);
-  const queued=await queueDiscoveryIntake(config,intakeId,rawPayload,payload,digest,{env});
-  requireProof(queued.status==="queued","reconcile intake");
   const expected=structuredClone(b);
-  expected["Discovery intake"]!.push([intakeId,payload.discoveryRunId,requestId,payload.submittedAt,"insert",rawPayload,"PENDING","","discovery"]);
+  if(!resumePending){
+    const queued=await queueDiscoveryIntake(config,intakeId,rawPayload,payload,digest,{env});
+    requireProof(queued.status==="queued","reconcile intake");
+    expected["Discovery intake"]!.push([intakeId,payload.discoveryRunId,requestId,payload.submittedAt,"insert",rawPayload,"PENDING","","discovery"]);
+  }
   const result=await runIngestionCoordinator(config,clock,env,{scope:{requestId,digest,expected,fresh}});
   requireProof(!result.blocked&&result.committed===1&&result.processed===1&&result.writerAuthorityProductionReady,"reconcile coordinator");
   const after=await read();
@@ -159,7 +173,8 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   const intake=after["Discovery intake"]!.at(-1)!,receipt=after["Mutation receipts"]!.at(-1)!;
   requireProof(intake[2]===requestId&&intake[6]==="COMMITTED"&&same(intake.slice(0,6),expected["Discovery intake"]!.at(-1)!.slice(0,6))&&
     await receiptValid(auth.supabaseServiceKey,config.sheet,intake,receipt),"reconcile receipt");
-  projected.next["Discovery intake"]!.push(intake);
+  if(resumePending)projected.next["Discovery intake"]!.splice(-1,1,intake);
+  else projected.next["Discovery intake"]!.push(intake);
   projected.next["Mutation receipts"]!.push(receipt);
   requireProof(same(after,projected.next)&&project(after,command).plan.status==="IDENTICAL_NOOP","reconcile projection");
   requireProof((await acknowledgeStagingRow(config,token,rows,index,JSON.stringify(row),"ACKED","",new Date(clock()).toISOString())).ok,"reconcile ack");
