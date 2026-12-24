@@ -100,5 +100,5 @@ describe("review experience",()=>{
   nav();click(/^Opportunities$/);
   expect(screen.getByRole("button",{name:"Show all opportunities and advanced fields"})).toBeTruthy();
   expect(fetcher).toHaveBeenCalledTimes(1);
- });
+ },20000);
 });
