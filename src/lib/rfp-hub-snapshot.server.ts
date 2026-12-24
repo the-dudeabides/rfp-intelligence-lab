@@ -35,11 +35,11 @@ export async function hubSnapshotGateway(req:Request,env:unknown):Promise<Respon
  if(url.pathname!=="/api/hub/rfp-snapshot")return null;
  if(url.origin!==origin||req.method!=="POST")return json({error:"Method or origin not allowed"},405);
  const config=registryConfig(env);
- if(!config||config.origin!==origin)return json({error:"Registry unavailable"},503);
- if(!config.machineRefreshToken)return json({error:"Registry read unavailable"},503);
+ if(!config||config.origin!==origin)return json({error:"Registry unavailable",code:"configuration"},503);
+ if(!config.machineRefreshToken)return json({error:"Registry read unavailable",code:"refresh_configuration"},503);
  const auth=req.headers.get("authorization")||"";
  if(!/^Bearer [A-Za-z0-9_.-]{30,4000}$/.test(auth))return json({error:"Unauthorized"},401);
- try{await verifyHubSnapshotAssertion(auth.slice(7),config.allowed);}catch{return json({error:"Unauthorized"},401);}
+ try{await verifyHubSnapshotAssertion(auth.slice(7),config.allowed);}catch{return json({error:"Unauthorized",code:"assertion"},401);}
  try{
   // Request a read-only Google access token even if the existing refresh grant
   // also permits the controlled ingestion workflow.
@@ -48,14 +48,14 @@ export async function hubSnapshotGateway(req:Request,env:unknown):Promise<Respon
    headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({
     client_id:config.clientId,client_secret:config.secret,refresh_token:config.machineRefreshToken,grant_type:"refresh_token",scope
    })});
-  if(!tokenResponse.ok)return json({error:"Registry read unavailable"},503);
+  if(!tokenResponse.ok)return json({error:"Registry read unavailable",code:"token_exchange"},503);
   const t=await tokenResponse.json() as {access_token?:string;scope?:string};
   if(!t.access_token||(t.scope&&t.scope.split(/\s+/).some(s=>s!==scope)))
-   return json({error:"Read-only registry authorization unavailable"},503);
+   return json({error:"Read-only registry authorization unavailable",code:"token_scope"},503);
   const [opportunities,activity]=await Promise.all([
    readRange(config,t.access_token,"Opportunities!A:K"),readRange(config,t.access_token,"Activity!A:D")
   ]);
-  if(!opportunities.length||!activity.length)return json({error:"Registry read unavailable"},503);
+  if(!opportunities.length||!activity.length)return json({error:"Registry read unavailable",code:"sheet_read"},503);
   return json(projectHubSnapshot(opportunities,activity));
- }catch{return json({error:"Registry read unavailable"},503);}
+ }catch{return json({error:"Registry read unavailable",code:"projection"},503);}
 }
