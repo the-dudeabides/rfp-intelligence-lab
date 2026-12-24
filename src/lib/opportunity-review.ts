@@ -1,3 +1,4 @@
+import { budgetFacts, comparableCeiling } from "./budget-facts";
 import type { Opportunity } from "./registry-model";
 import { deadlineInstant, deadlineParts } from "./deadline";
 
@@ -95,6 +96,16 @@ export function scopeDetail(o: Opportunity): ScopeDetail {
     components: ["Design the planning process and stakeholder engagement approach.", "Facilitate meetings and collect input from internal and external stakeholders.", "Assess program impact and operational strengths and weaknesses.", "Develop the five-year plan and progress metrics with the executive team."],
     source: "https://jobs.workable.com/view/4EGyyNK78kLEeZpKu6FZYe/remote-strategic-planning-consultant-%28request-for-proposals%29-in-united-states-at-the-lawyering-project"
   };
+  if(o.id==="RFP-ACCESSLIVING-AI-INDEPENDENCE-PILOT")return {
+    overview:"Access Living seeks a consultant to assess community needs and design an AI independence pilot for disabled participants. The assessment will inform a selection of accessible tools and a practical training curriculum. The consultant will support group sessions and individual coaching alongside Access Living staff. The engagement concludes with an evaluation, recommendations for sustainability, and a reusable toolkit.",
+    components:["Conduct an accessible needs assessment with participants and staff.","Evaluate AI tools for accessibility, privacy, learning needs and cost.","Develop accessible lessons and support group and individual training.","Evaluate outcomes and deliver recommendations and a reusable toolkit."],
+    source:"https://www.accessliving.org/get-involved/job-openings/request-for-proposals-ai-for-independence-pilot-program-consultant/"
+  };
+  if(o.id==="RFP-CFO-2026-DIGITALADVOCACY")return {
+    overview:"The Center for Organizing seeks a technical discovery partner for a proposed digital advocacy platform. The work will assess the intended users and evaluate existing tools and integration options. The consultant will examine feasibility for collecting submissions, identifying decision-makers and managing information. The final recommendations should define an MVP, estimated costs and a phased roadmap.",
+    components:["Assess user needs and essential platform requirements.","Compare existing civic technology and development options.","Evaluate accessibility, privacy, security and consent.","Recommend an MVP, cost estimates and a phased roadmap."],
+    source:"https://upcdn.io/kW15bXk/raw/RFPs/001j4000000i7FXAAY-1794515031684.pdf"
+  };
   const clean=o.scope.replace(/\s+/g," ").trim();
   const components=o.scope.split(/[;\n]+/).map(s=>s.trim()).filter(Boolean);
   return {overview: clean || "Scope has not been recorded.", components: components.length>1?components:[],};
@@ -139,14 +150,16 @@ export function reviewDisposition(o: Opportunity): "Active opportunities" | "Awa
   return awaitingDecision(o) ? "Awaiting your decision" : "Other";
 }
 export function budgetDisplay(o: Opportunity, activity: unknown[][]): string {
-  const report = latestBudgetReport(activity, o.id);
-  if (report) return compactBudget(report.report.amount) + " (reported)";
-  if (o.budget === null) return "Unknown";
-  const published = /^(ceiling|range|fixed|published)\b/i.test(o.basis.trim());
-  return compactBudget(o.budget) + (published ? " (published)" : " (basis unverified)");
+  const f=budgetFacts(o);
+  if(f.kind==="range")return compactBudget(f.low)+"–"+compactBudget(f.high)+" (published range)";
+  if(f.kind==="ceiling")return compactBudget(f.amount)+" (published"+(f.qualified?", qualified":"")+")";
+  if(f.kind==="published")return compactBudget(f.amount)+" (published)";
+  const report=latestBudgetReport(activity,o.id);
+  if(report)return compactBudget(report.report.amount)+" (reported)";
+  return o.budget===null?"Unknown":compactBudget(o.budget)+" (basis unverified)";
 }
 export function publishedCeiling(o: Opportunity): number {
-  return /^ceiling\s/i.test(o.basis.trim()) && o.budget !== null ? o.budget : 0;
+  return comparableCeiling(o)??0;
 }
 export function reviewDeadlineDay(raw: string): string {
   const instant = deadlineInstant(raw);

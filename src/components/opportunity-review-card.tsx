@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
-import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, reviewRoles, suggestedResponsibility, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, reviewRoles, suggestedResponsibility, reviewDisposition, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 type Decision="Pursue"|"Decline"|"Archive";
-function teamBuilderLink(o:Opportunity){
+function teamBuilderLink(o:Opportunity,data:Registry){
  const url=new URL("https://hph-command-hub.vercel.app/consultants/consultants.html");
  url.searchParams.set("opportunity",o.id);
- url.hash=new URLSearchParams({context:JSON.stringify({id:o.id,issuer:o.issuer.slice(0,200),scope:o.scope.slice(0,2000),version:2,roles:reviewRoles(o).map(label=>({label,duties:suggestedResponsibility(label)}))})}).toString();
+ url.hash=new URLSearchParams({context:JSON.stringify({id:o.id,issuer:o.issuer.slice(0,200),scope:(scopeDetail(o).overview+" "+scopeDetail(o).components.join(" ")).slice(0,2000),version:2,snapshot:{budget:budgetDisplay(o,data.activity),deadline:displayReviewDeadline(o.deadline),disposition:reviewDisposition(o),retrievedAt:data.retrievedAt},roles:reviewRoles(o).map(label=>({label,duties:suggestedResponsibility(label)}))})}).toString();
  return url.href;
 }
 export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,busy,expanded=false}:{
@@ -24,9 +24,9 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  const [budgetNote,setBudgetNote]=useState("");
  const [note,setNote]=useState("");
  const [message,setMessage]=useState("");
- const source=evidenceFor(data,o.id).find(e=>e.url&&/\b(rfp|solicitation|request for proposals|original procurement)\b/i.test(e.origin)&&/\.pdf(?:$|[?#])/i.test(e.url))?.url??safeUrl(o.url);
- const canWrite=data.writable&&!busy;
  const scope=scopeDetail(o);
+ const source=(o.id==="RFP-LAWYERING-202611-STRATEGY"?scope.source:undefined)??evidenceFor(data,o.id).find(e=>e.url&&/\b(rfp|solicitation|request for proposals|original procurement)\b/i.test(e.origin)&&/\.pdf(?:$|[?#])/i.test(e.url))?.url??safeUrl(o.url);
+ const canWrite=data.writable&&!busy;
  function startEdit(){setAmount(reported?String(reported.amount):o.budget===null?"":String(o.budget));setBudgetNote(reported?.note??"");setMessage("");setEditing(true);}
  async function saveBudget(){
   const report={amount:Number(amount),note:budgetNote.trim()};
@@ -81,9 +81,9 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {scope.components.length>0&&<ul className="mt-2 list-disc pl-5 text-sm text-slate-300">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}
    {!scope.source&&<p className="mt-2 text-xs text-slate-400">Recorded scope may be incomplete. Review the RFP for details.</p>}
    {savedNote&&<><h4 className="mt-3 font-semibold">Recorded notes</h4><p className="whitespace-pre-wrap text-sm text-slate-300">{savedNote}</p></>}
-   <h4 className="mt-3 font-semibold"><a className="text-teal-300 underline" href={teamBuilderLink(o)}>Suggested roles and responsibilities</a></h4>
+   <h4 className="mt-3 font-semibold"><a className="text-teal-300 underline" href={teamBuilderLink(o,data)}>Suggested roles and responsibilities</a></h4>
    <ul className="list-disc pl-5 text-sm text-slate-300">{reviewRoles(o).map(role=><li key={role}><strong>{role}</strong> · {suggestedResponsibility(role)}</li>)}</ul>
-   <a className={button+" mt-3 inline-block text-teal-300"} href={teamBuilderLink(o)}>Open Team Builder</a>
+   <a className={button+" mt-3 inline-block text-teal-300"} href={teamBuilderLink(o,data)}>Open Team Builder</a>
    </>}
   </details>
  </article>;
