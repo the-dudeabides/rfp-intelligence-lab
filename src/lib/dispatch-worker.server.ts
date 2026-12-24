@@ -88,7 +88,7 @@ export async function dispatchWorker(req:Request,env:unknown,config:RegistryConf
    const p=await controlledRun(config,env,{mode:"preview",requestId});
    if(!p.readOnly||p.rowHash!==rowHash)return respond(409,{error:"Staging mismatch"});
    if(mode==="preview")return respond(200,{ok:true,mode,requestId,readOnly:true});
-   if(mode==="daily"&&(!p.dailyEligible||!p.publishedBudget))return respond(409,{error:"Review required"});
+   if(mode==="daily"&&(!p.dailyEligible||(!p.publishedBudget&&!p.researchOnly)))return respond(409,{error:"Review required"});
    if(!authorized()||(supervised&&!p.publishedBudget))return respond(423,{error:"Approval required"});
    attempted=true;
    const result=await controlledRun(config,env,{mode:"commit",requestId,proof:p.proof,expires:p.expires},Date.now,authorized);

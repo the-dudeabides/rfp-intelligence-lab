@@ -20,8 +20,9 @@ const manifest=z.object({
   discoveryRunId:id,expectedSubmissionCount:z.literal(1),manifestRequestIds:z.tuple([id]),
   submissionComplete:z.literal(true),zeroEligibleDeclared:z.literal(false),
   submissionCompletedAt:z.string().datetime(),updatedAt:z.string().datetime(),notes:z.string(),
-  verifiedAt:z.string().datetime(),deadlineUtc:z.string().datetime(),deadlineRaw:z.string().min(1),
-  issuerVerified:z.literal(true),amendmentsChecked:z.literal(true),inScope:z.literal(true)
+  verifiedAt:z.string().datetime(),deadlineUtc:z.string().datetime().nullable(),deadlineRaw:z.string().min(1),
+  issuerVerified:z.boolean(),amendmentsChecked:z.boolean(),inScope:z.literal(true),
+  researchOnly:z.literal(true).optional(),distinctSolicitation:z.literal(true).optional()
 }).strict();
 
 function source(value:unknown){
@@ -51,23 +52,29 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
   const {payload,command}=parsed;
   const {opportunity:o,qualification:q,run,evidence}=command.bundle;
   const m=manifest.parse(JSON.parse(String(row[9])));
-  const submitted=Date.parse(payload.submittedAt),verified=Date.parse(m.verifiedAt),deadline=Date.parse(m.deadlineUtc);
+  const submitted=Date.parse(payload.submittedAt),verified=Date.parse(m.verifiedAt),deadline=m.deadlineUtc===null?null:Date.parse(m.deadlineUtc);
   requireProof(m.discoveryRunId===row[2]&&m.manifestRequestIds[0]===requestId&&run[0]===row[2]&&
     m.submissionCompletedAt===row[5]&&m.updatedAt===row[5]&&verified<=submitted&&submitted<=now&&
-    now-verified<=86400000&&deadline>now+300000&&m.deadlineRaw===o[4],"stale or incomplete evidence");
+    now-verified<=86400000&&m.deadlineRaw===o[4],"stale or incomplete evidence");
+  requireProof(m.researchOnly===true?dailyPacket(row,now):m.issuerVerified&&m.amendmentsChecked&&m.distinctSolicitation===undefined&&deadline!==null&&deadline>now+300000,"research or verified evidence");
   requireProof(o[3]==="RFP"&&o[7]==="Research"&&q[2]!=="FAIL"&&q[1]==="LAB-US-01 v0.2"&&
     row[8]===o[9]&&row[8]===evidence[1]&&run[1]===payload.submittedAt.slice(0,10),"profile or source");
   requireProof(o[5]!=="" || /unverified|not stated|unknown|not published|not specified|no (fixed )?ceiling/i.test(String(o[6])),"budget uncertainty");
   const exact=deadlineInstant(m.deadlineRaw);
-  requireProof(exact===deadline,"unresolved or mismatched cutoff");
+  requireProof(exact===deadline&&(deadline!==null||m.researchOnly===true),"unresolved or mismatched cutoff");
   const url=source(row[8]);
   requireProof(new URL(url).hostname.includes(".") && !/\.(invalid|localhost|test|example)$/i.test(new URL(url).hostname),"non-public source");
+  const distinct=m.researchOnly===true&&m.distinctSolicitation===true&&m.issuerVerified;
+  const distinctFrom=(old:unknown[])=>distinct&&normalized(old[1])===normalized(o[1])&&normalized(old[2])!==normalized(o[2]);
   for(const old of b["Opportunities"]!.slice(1)){
-    requireProof(normalized(old[1])!==normalized(o[1])&&normalized(old[0])!==normalized(o[0]),"issuer review");
-    if(typeof old[9]==="string"&&old[9].startsWith("https://"))requireProof(source(old[9])!==url,"source review");
+    requireProof(normalized(old[0])!==normalized(o[0])&&(normalized(old[1])!==normalized(o[1])||distinctFrom(old)),"issuer review");
+    if(typeof old[9]==="string"&&old[9].startsWith("https://"))requireProof(source(old[9])!==url||distinctFrom(old),"source review");
   }
   for(const old of b["Evidence"]!.slice(1)){
-    if(typeof old[1]==="string"&&old[1].startsWith("https://"))requireProof(source(old[1])!==url,"evidence review");
+    if(typeof old[1]==="string"&&old[1].startsWith("https://")&&source(old[1])===url){
+      const prior=b["Opportunities"]!.slice(1).find(x=>x[0]===old[0]);
+      requireProof(prior&&distinctFrom(prior),"evidence review");
+    }
   }
   const prior=b["Discovery intake"]!.slice(1);
   const receipts=b["Mutation receipts"]!.slice(1);
@@ -76,7 +83,7 @@ export function selectCandidate(rows:unknown[][],b:Book,requestId:string,now:num
   requireProof(!b["Discovery run manifest"]!.slice(1).some(r=>r[0]===row[2]),"manifest collision");
   const projected=project(b,command);
   requireProof(projected.plan.status==="INSERT"&&projected.data.length===5,"projection");
-  return {row,index:rows.indexOf(row)+1,command,payload,projected};
+  return {row,index:rows.indexOf(row)+1,command,payload,projected,researchOnly:m.researchOnly===true};
 }
 
 export async function productionReader(config:RegistryConfig,env:unknown){
@@ -118,7 +125,7 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   const {stage,read,auth,token}=await productionReader(config,env);
   const rows=await stage();
   const b=await read();
-  const {row,index,command,payload,projected}=selectCandidate(rows,b,requestId,clock());
+  const {row,index,command,payload,projected,researchOnly}=selectCandidate(rows,b,requestId,clock());
   for(const old of b["Discovery intake"]!.slice(1)){
     const existing=b["Mutation receipts"]!.slice(1).find(r=>r[1]===old[2]);
     requireProof(existing&&await receiptValid(auth.supabaseServiceKey,config.sheet,old,existing),"invalid prior receipt");
@@ -130,7 +137,7 @@ export async function controlledRun(config:RegistryConfig,env:unknown,raw:unknow
   const amount=command.bundle.opportunity[5];
   const publishedBudget=typeof amount==="number"&&Number.isFinite(amount)&&amount>0&&
     /^(ceiling|fixed|range)\s/i.test(String(command.bundle.opportunity[6]));
-  if(request.mode==="preview")return {ok:true,publishedBudget,dailyEligible:dailyPacket(row,clock())&&
+  if(request.mode==="preview")return {ok:true,publishedBudget,researchOnly,dailyEligible:dailyPacket(row,clock())&&
     rows.slice(1).filter(r=>r[11]==="ACKED").length===b["Discovery intake"]!.length-1&&
     rows.slice(1).every(r=>r===row||b["Discovery intake"]!.slice(1).some(i=>
       i[1]===r[2]&&i[2]===r[3]&&decodeIntake(i).digest===r[4])),rowHash,mode:"preview",requestId,expires,proof,opportunityId:command.bundle.opportunity[0],readOnly:true};

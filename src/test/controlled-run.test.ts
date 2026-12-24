@@ -639,3 +639,36 @@ it("sends a complete zero-result personal digest exactly once with no registry w
  expect(t.counts()).toEqual([0,0]);
  expect(JSON.stringify([t.b,t.rows])).toBe(before);
 });
+
+
+it("admits explicit research records with missing budget and date-only deadline without inventing a cutoff",async()=>{
+ const base=syntheticLead();
+ const lead:VerifiedLead={...base,researchOnly:true,usd:"",basis:"not published",deadline:"2099-01-01",caveats:"Budget and exact deadline time need verification"};
+ const t=setup("",lead,true);
+ expect(dailyPacket(t.row,Date.now())).toBe(true);
+ const p=await t.post({mode:"preview",requestId:t.requestId});
+ expect(p.data).toMatchObject({publishedBudget:false,researchOnly:true,dailyEligible:true});
+ const result=await t.post(await t.approve());
+ expect(result.data).toMatchObject({committed:1});
+ expect(t.b["Opportunities"]![1]!.slice(4,9)).toEqual(["2099-01-01","","not published","Research",lead.caveats]);
+ expect(JSON.parse(String(t.row[9])).deadlineUtc).toBeNull();
+});
+it("admits an explicitly unverified public research lead but does not accept invented published values or closed cutoffs",()=>{
+ const base=syntheticLead(),now=Date.now();
+ const lead:VerifiedLead={...base,researchOnly:true,usd:"",basis:"unknown",deadline:"Unknown",issuerVerified:false,amendmentsChecked:false,caveats:"Public report only; issuer and cutoff not yet verified"};
+ const {row}=handoff(lead,now,true);
+ expect(dailyPacket(row,now)).toBe(true);
+ expect(JSON.parse(String(row[7])).bundle.qualification.slice(2,7)).toEqual(["UNKNOWN",0,100,0,"RESEARCH"]);
+ for(const bad of [{usd:50000,basis:"fixed USD"},{deadline:"2000-01-01"},{inScope:false},{researchOnly:undefined},{distinctSolicitation:true,issuerVerified:false,deadline:base.deadline}])
+  expect(()=>handoff({...lead,...bad} as VerifiedLead,now,true)).toThrow();
+});
+
+it("routes an incomplete research lead through the authenticated daily coordinator, once only",async()=>{
+ const lead:VerifiedLead={...syntheticLead(),researchOnly:true,usd:"",basis:"not published",deadline:"Unknown",issuerVerified:false,amendmentsChecked:false,caveats:"Issuer evidence incomplete; verify before pursuit"};
+ const t=await runner("",lead,true),job={...t.job,mode:"daily" as const};
+ expect((await t.send(job,relay,activated)).data).toMatchObject({receipt:true,committed:1,mode:"daily"});
+ expect(t.b["Opportunities"]![1]!.slice(4,8)).toEqual(["Unknown","","not published","Research"]);
+ expect(t.row[11]).toBe("ACKED");
+ expect((await t.send(job,relay,activated)).status).toBe(409);
+ expect(t.counts()).toEqual([2,1]);
+});
