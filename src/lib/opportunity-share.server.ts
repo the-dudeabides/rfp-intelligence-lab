@@ -55,18 +55,24 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     ["Stored fit", q ? q.tier + " · " + q.lower + "–" + q.upper + " · " + q.coverage + "% evidence coverage" : "Not scored"],
     ["Review status", o.state || "Not recorded"],
   ];
-  const text = ["RFP Intelligence Lab", ...rows.map(([k,v]) => k + ": " + v),
+  const text = ["Helping People Help | RFP Intelligence Lab", ...rows.map(([k,v]) => k + ": " + v),
     ...(note ? ["Personal note from " + name + ":\n" + note] : []),
     "Open opportunity: " + link.href, ...(url ? ["Official source: " + url] : []),
     "Recorded information, not fresh issuer verification. Opening this link does not change any decision.",
   ].join("\n\n");
-  const html = '<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#172436;padding:24px">' +
-    '<div style="background:#172436;color:white;padding:18px;border-radius:8px"><strong>Helping People Help</strong><h2 style="margin:8px 0 0">RFP opportunity shared</h2></div>' +
+  // Match HPH Design 1.0.0 (src/hph.css): white surface, ink, gold rule,
+  // warm canvas and the HPH primary button. Email-safe inline styles are
+  // intentional; the public logo has no per-recipient or tracking parameters.
+  const logo = productionOrigin + "/brand/hph.png";
+  const html = '<div style="font-family:Lato,Helvetica Neue,Arial,sans-serif;max-width:640px;margin:0 auto;color:#141414;background:#ffffff;padding:24px;font-size:14px;line-height:1.5">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-bottom:3px solid #ccb00d;background:#ffffff"><tr>' +
+    '<td width="100" style="width:100px;padding:4px 12px 14px 0;vertical-align:middle"><img src="'+escapeHtml(logo)+'" width="86" alt="Helping People Help" style="display:block;width:86px;max-width:100%;height:auto;border:0;color:#141414;font-size:12px"></td>' +
+    '<td style="padding:4px 0 14px;vertical-align:middle"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#575757">Helping People Help | RFP Intelligence Lab</p><h2 style="margin:0;color:#141414;font-size:22px;line-height:1.25;font-weight:900">RFP opportunity shared</h2></td></tr></table>' +
     rows.map(([k,v])=>'<p style="margin:14px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
-    (note ? '<div style="padding:14px;background:#eef5f5;border-radius:8px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin-bottom:0">'+escapeHtml(note)+'</p></div>' : "") +
-    '<p><a style="background:#0e625c;color:white;padding:12px 18px;display:inline-block;border-radius:6px;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></p>' +
-    (url ? '<p><a href="'+escapeHtml(url)+'">Official source</a></p>' : "") +
-    '<p style="font-size:12px;color:#536175">Recorded information, not fresh issuer verification. Opening this link does not change any decision.</p></div>';
+    (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "") +
+    '<p style="margin:18px 0"><a style="background:#141414;color:#ffffff;padding:12px 18px;display:inline-block;border:1px solid #141414;border-radius:4px;font-weight:700;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></p>' +
+    (url ? '<p style="margin:14px 0"><a style="color:#141414;text-decoration:underline" href="'+escapeHtml(url)+'">Official source</a></p>' : "") +
+    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Opening this link does not change any decision.</p></div>';
   return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
 }
 

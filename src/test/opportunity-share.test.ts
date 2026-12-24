@@ -50,6 +50,21 @@ describe("two-way opportunity sharing",()=>{
   expect(a.text).not.toContain(o.notes);
   expect(a.text).toContain("Not scored");
  });
+ it("uses the existing HPH logo, colors, typography, and action styling without changing the decision link",()=>{
+  const branded=makeLetter();
+  expect(branded.text).toContain("Helping People Help | RFP Intelligence Lab");
+  expect(branded.html).toContain('src="'+origin+'/brand/hph.png"');
+  expect(branded.html).toContain('alt="Helping People Help"');
+  expect(branded.html).toContain("Helping People Help | RFP Intelligence Lab");
+  expect(branded.html).toContain("font-family:Lato,Helvetica Neue,Arial,sans-serif");
+  expect(branded.html).toContain("border-bottom:3px solid #ccb00d");
+  expect(branded.html).toContain("background:#141414;color:#ffffff");
+  expect(branded.html).toContain("background:#f7f5ee");
+  expect(branded.html).toContain('href="'+origin+'/?opportunityId=RFP-FIXTURE&amp;emailAction=explore"');
+  expect(branded.html).toContain('href="https://example.com/rfp"');
+  expect(branded.html).not.toContain("emailAction=shortlist");
+  expect(branded.html).not.toContain("emailAction=decline");
+ });
  it("records a verified share and suppresses replay in the isolated mail namespace",async()=>{
   const store=createMemoryDigestDeliveryAuthorityStore();
   const provider={send:vi.fn(async()=>"provider-id"),confirm:vi.fn(async()=>{})};
