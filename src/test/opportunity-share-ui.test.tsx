@@ -27,6 +27,45 @@ describe("Share dialog",()=>{
   expect(call).toHaveBeenCalledTimes(3);
   expect(JSON.parse(call.mock.calls[2]![1].body)).toEqual({phase:"send",approval:"updated-approval"});
  });
+ it("requires a new recipient-specific preview before a self-test send",async()=>{
+  const self="lab@example.com";
+  const call=vi.fn()
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockResolvedValueOnce(Response.json({...preview,to:self,text:"Self-test preview",approval:"self-approval"}))
+    .mockResolvedValueOnce(Response.json({ok:true,to:self}));
+  vi.stubGlobal("fetch",call);
+  render(<OpportunityShare opportunity={opportunity} className="button"/>);
+  fireEvent.click(screen.getByRole("button",{name:"Share Synthetic RFP"}));
+  await screen.findByText("Opportunity preview");
+  const recipient=screen.getByRole("textbox",{name:"Recipient email"});
+  expect(recipient).toHaveValue(preview.to);
+  fireEvent.change(recipient,{target:{value:self}});
+  expect(screen.getByRole("button",{name:"Approve & send"})).toBeDisabled();
+  expect(call).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button",{name:"Refresh preview"}));
+  await screen.findByText("Self-test preview");
+  expect(JSON.parse(call.mock.calls[1]![1].body)).toEqual({phase:"preview",id:opportunity.id,note:"",recipient:self});
+  expect(screen.getByRole("region",{name:"Email preview"})).toHaveTextContent("To: "+self);
+  expect(screen.getByRole("button",{name:"Approve & send"})).toBeEnabled();
+  fireEvent.click(screen.getByRole("button",{name:"Approve & send"}));
+  await screen.findByText("Opportunity shared with "+self+".");
+  expect(JSON.parse(call.mock.calls[2]![1].body)).toEqual({phase:"send",approval:"self-approval"});
+ });
+ it("keeps sending disabled when the entered recipient is rejected",async()=>{
+  const call=vi.fn()
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockResolvedValueOnce(Response.json({error:"Enter your own or the other approved HPH email address."},{status:400}));
+  vi.stubGlobal("fetch",call);
+  render(<OpportunityShare opportunity={opportunity} className="button"/>);
+  fireEvent.click(screen.getByRole("button",{name:"Share Synthetic RFP"}));
+  await screen.findByText("Opportunity preview");
+  fireEvent.change(screen.getByRole("textbox",{name:"Recipient email"}),{target:{value:"outside@example.com"}});
+  expect(screen.getByRole("button",{name:"Approve & send"})).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"Refresh preview"}));
+  await screen.findByText("Enter your own or the other approved HPH email address.");
+  expect(screen.getByRole("button",{name:"Approve & send"})).toBeDisabled();
+  expect(call).toHaveBeenCalledTimes(2);
+ });
  it("cancel never sends the opportunity",async()=>{
   const call=vi.fn().mockResolvedValueOnce(Response.json(preview));
   vi.stubGlobal("fetch",call);
