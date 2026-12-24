@@ -37,7 +37,7 @@ describe("review experience",()=>{
   await waitFor(()=>expect(fetcher).toHaveBeenCalledWith("/api/registry/decision",expect.anything()));
   await waitFor(()=>expect(within(document.getElementById("active-opportunities")!).getByText("City of Alpharetta")).toBeTruthy());
   expect(within(document.getElementById("awaiting-decision")!).queryByText("City of Alpharetta")).toBeNull();
-  expect(screen.getByRole("button",{name:/Active opportunities 1/})).toBeTruthy();
+  expect(screen.getByRole("button",{name:/In pursuit 1/})).toBeTruthy();
   expect(screen.getByRole("button",{name:/Awaiting your decision 1/})).toBeTruthy();
  });
  it("retains a failed decision in the queue and surfaces the server error",async()=>{
@@ -60,5 +60,45 @@ describe("review experience",()=>{
   expect(new URL(link.href).searchParams.get("opportunity")).toBe("RFP-ALPHA");
   expect(scopeDetail({issuer:"Other",scope:"Research; interviews"} as Opportunity).components).toEqual(["Research","interviews"]);
   expect(latestManualNote([["header"],["RFP-ALPHA",1,noteEvent({text:"Review this"}),"NOTE-test"]],"RFP-ALPHA")?.note.text).toBe("Review this");
+ });
+ it("opens all four overview metrics with exact unfiltered record sets, including archives and verification",async()=>{
+  const snapshot=initial();
+  const row=(id:string,state="Research",deadline="2099-01-07",type="RFP")=>[id,id,"Scope",type,deadline,"","Unknown",state,"","https://example.org/"+id,1];
+  snapshot.opportunities=[headers,row("Pursuit-one"),row("Pursuit-verifying","Verifying","Unknown"),row("Pursuit-legacy","Shortlisted"),
+   ...Array.from({length:47},(_,i)=>row("Pending-"+i,i===0?"Verifying":"Research",i===0?"Unknown":"2099-01-07")),
+   ...Array.from({length:12},(_,i)=>row("Archive-manual-"+i)),
+   ...Array.from({length:13},(_,i)=>row("Archive-expired-"+i,"Research","2020-01-01"))];
+  snapshot.activity.push(["Pursuit-one",1,"APP:Pursue","APP-one"],["Pursuit-verifying",1,"APP:Shortlist","APP-two"],
+   ...Array.from({length:12},(_,i)=>["Archive-manual-"+i,1,"APP:Archive","APP-"+i]));
+  const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  const click=(label:RegExp)=>fireEvent.click(screen.getByRole("button",{name:label}));
+  const table=()=>screen.getByRole("table");
+  const nav=()=>click(/^Overview$/);
+  click(/Total opportunities 75/);
+  expect(screen.getByRole("heading",{name:"All opportunities",level:1})).toBeTruthy();
+  expect(screen.getByText("75 matching records")).toBeTruthy();
+  expect(within(table()).getAllByRole("row")).toHaveLength(76);
+  expect(within(table()).getByText("Archive-expired-0")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox",{name:"Search opportunities"}),{target:{value:"no-match"}});
+  expect(screen.getByText("0 matching records")).toBeTruthy();
+  nav();click(/Awaiting your decision 47/);
+  expect(screen.getByRole("heading",{name:"Awaiting your decision",level:1})).toBeTruthy();
+  expect(screen.getByText("47 matching records")).toBeTruthy();
+  expect(within(table()).getAllByRole("row")).toHaveLength(48);
+  expect(within(table()).getByText("Pending-0")).toBeTruthy();
+  expect(within(table()).queryByText("Pursuit-one")).toBeNull();
+  nav();click(/In pursuit 3/);
+  expect(screen.getByText("3 matching records")).toBeTruthy();
+  expect(within(table()).getByText("Pursuit-verifying")).toBeTruthy();
+  expect(within(table()).getByText("Pursuit-legacy")).toBeTruthy();
+  nav();click(/Archived \/ expired 25/);
+  expect(screen.getByText("25 matching records")).toBeTruthy();
+  expect(within(table()).getAllByRole("row")).toHaveLength(26);
+  expect(within(table()).getByText("Archive-manual-0")).toBeTruthy();
+  expect(within(table()).getByText("Archive-expired-0")).toBeTruthy();
+  nav();click(/^Opportunities$/);
+  expect(screen.getByRole("button",{name:"Show all opportunities and advanced fields"})).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(1);
  });
 });
