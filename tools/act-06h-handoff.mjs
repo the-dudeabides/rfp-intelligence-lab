@@ -31,10 +31,12 @@ const lead=report.leads.find(t=>t.id===id);
 if(!lead)throw Error("Single explicit lead required");
 const {row}=handoff(lead,Date.now(),true);
 const bundle=JSON.parse(row[7]).bundle;
+const distinct=lead.researchOnly===true&&lead.distinctSolicitation===true&&lead.issuerVerified===true;
+const distinctFrom=r=>distinct&&norm(r[1])===norm(lead.issuer)&&norm(r[2])!==norm(lead.scope);
+const sameSource=u=>typeof u==="string"&&u.startsWith("https://")&&canonical(u)===canonical(lead.source);
 if(planInsert(registry,bundle).status!=="INSERT"||
- registry.opportunities.slice(1).some(r=>norm(r[0])===norm(lead.id)||norm(r[1])===norm(lead.issuer))||
- [...registry.opportunities.slice(1).map(r=>r[9]),...registry.evidence.slice(1).map(r=>r[1])]
- .some(u=>typeof u==="string"&&u.startsWith("https://")&&canonical(u)===canonical(lead.source)))
+ registry.opportunities.slice(1).some(r=>norm(r[0])===norm(lead.id)||((norm(r[1])===norm(lead.issuer)||sameSource(r[9]))&&!distinctFrom(r)))||
+ registry.evidence.slice(1).some(r=>sameSource(r[1])&&!registry.opportunities.slice(1).some(o=>o[0]===r[0]&&distinctFrom(o))))
  throw Error("Registry baseline or identity requires review");
 if(process.argv[2]==="prepare"){
  if(records.some(r=>r[11]!=="ACKED"||r[1]===row[1]||r[2]===row[2]||r[3]===row[3]))throw Error("Unresolved or duplicate staging");
