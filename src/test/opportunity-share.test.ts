@@ -89,7 +89,7 @@ describe("preview must precede approval",()=>{
   const body=await result.json();
   expect(body.to).toBe(darian);expect(body.approval).toBe("sealed");
   expect(body.text).toContain("For review");expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(String(fetchMock.mock.calls[0][0])).toContain("values:batchGet");
+  expect(String(fetchMock.mock.calls[0]![0])).toContain("values:batchGet");
   expect((await shareOpportunity(config,env,session,{phase:"send",approval:body.approval},codec)).status).toBe(409);
   expect(fetchMock).toHaveBeenCalledTimes(2);
  });

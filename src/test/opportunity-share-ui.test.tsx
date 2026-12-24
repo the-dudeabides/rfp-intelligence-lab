@@ -16,7 +16,7 @@ describe("Share dialog",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Share Synthetic RFP"}));
   await screen.findByText("Opportunity preview");
   expect(call).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(call.mock.calls[0][1].body).phase).toBe("preview");
+  expect(JSON.parse(call.mock.calls[0]![1].body).phase).toBe("preview");
   fireEvent.change(screen.getByRole("textbox",{name:"Personal note (optional)"}),{target:{value:"Worth reviewing"}});
   expect(screen.getByRole("button",{name:"Approve & send"})).toBeDisabled();
   fireEvent.click(screen.getByRole("button",{name:"Refresh preview"}));
@@ -25,7 +25,7 @@ describe("Share dialog",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Approve & send"}));
   await screen.findByText("Opportunity shared with "+preview.to+".");
   expect(call).toHaveBeenCalledTimes(3);
-  expect(JSON.parse(call.mock.calls[2][1].body)).toEqual({phase:"send",approval:"updated-approval"});
+  expect(JSON.parse(call.mock.calls[2]![1].body)).toEqual({phase:"send",approval:"updated-approval"});
  });
  it("cancel never sends the opportunity",async()=>{
   const call=vi.fn().mockResolvedValueOnce(Response.json(preview));

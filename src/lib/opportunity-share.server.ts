@@ -39,7 +39,7 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
   link.searchParams.set("opportunityId", o.id);
   link.searchParams.set("emailAction", "explore");
   const url = safeUrl(o.url);
-  const rows = [
+  const rows: Array<[string,string]> = [
     ["Shared by", name + " (" + sender + ")"],
     ["Organization", o.issuer || "Not recorded"],
     ["Opportunity", o.scope || "Not recorded"],
@@ -90,8 +90,10 @@ export async function deliverShare(store: DigestDeliveryAuthorityStore, provider
   const slot = "manual-share-" + approval.nonce;
   const attemptId = "attempt-" + slot;
   const tag = approval.hash;
+  const recipient=letter.to[0];
+  if (!recipient || letter.to.length!==1) return "uncertain";
   const result = await store.claim({ attemptId, digestRunId:slot, discoveryRunId:tag,
-    recipientEmail:letter.to[0], opportunityIds:[approval.id], workerOwner:"share:"+approval.sender, now:Date.now() });
+    recipientEmail:recipient, opportunityIds:[approval.id], workerOwner:"share:"+approval.sender, now:Date.now() });
   if (!result.ok) {
     if (result.alreadyDelivered && result.providerMessageId && result.discoveryRunId === tag &&
         result.opportunityIds?.length === 1 && result.opportunityIds[0] === approval.id) {
@@ -137,8 +139,9 @@ export async function shareOpportunity(config: RegistryConfig, env: unknown, ses
   if (!snapshot || registryIntegrity(snapshot).length) return jsonResponse({error:"Registry unavailable or inconsistent. Refresh before sharing."},409);
   const registry = parseRegistry({...snapshot,retrievedAt:new Date().toISOString()});
   const matches = registry.opportunities.filter(o=>o.id===id&&o.version>0);
-  if (matches.length!==1) return jsonResponse({error:"Opportunity unavailable"},409);
-  const letter = renderShareLetter(config,registry,matches[0],session.email,note);
+  const match=matches[0];
+  if (matches.length!==1 || !match) return jsonResponse({error:"Opportunity unavailable"},409);
+  const letter = renderShareLetter(config,registry,match,session.email,note);
   const hash = await letterHash(letter);
   if (!approval) {
     const sealed = await codec.seal({purpose:"opportunity-share-v1",nonce:crypto.randomUUID(),id,sender:session.email,note,
