@@ -109,7 +109,9 @@ describe("Budget Intelligence Overview", () => {
     const snapshot = JSON.stringify(fixture);
     const kpi = (label: string) => screen.getByRole("button",{name:new RegExp("^"+label)}).textContent;
 
-    expect(kpi("Active opportunities")).toBe("Active opportunities0");
+    expect(kpi("Total opportunities")).toBe("Total opportunities2");
+    expect(kpi("In pursuit")).toBe("In pursuit0");
+    expect(kpi("Archived / expired")).toBe("Archived / expired0");
     expect(kpi("Awaiting your decision")).toBe("Awaiting your decision2");
     expect(kpi("Published ceilings")).toBe("Published ceilings$225K");
     expect(kpi("Due within 7 days")).toBe("Due within 7 days0");
