@@ -63,7 +63,7 @@ describe("review experience",()=>{
  });
  it("opens all four overview metrics with exact unfiltered record sets, including archives and verification",async()=>{
   const snapshot=initial();
-  const row=(id:string,state="Research",deadline="2099-01-07",type="RFP")=>[id,id,"Scope",type,deadline,"","Unknown",state,"","https://example.org/"+id,1];
+  const row=(id:string,state="Research",deadline="2099-01-07",type="RFP")=>[id,"Issuer "+id,"Scope",type,deadline,"","Unknown",state,"","https://example.org/"+id,1];
   snapshot.opportunities=[headers,row("Pursuit-one"),row("Pursuit-verifying","Verifying","Unknown"),row("Pursuit-legacy","Shortlisted"),
    ...Array.from({length:47},(_,i)=>row("Pending-"+i,i===0?"Verifying":"Research",i===0?"Unknown":"2099-01-07")),
    ...Array.from({length:12},(_,i)=>row("Archive-manual-"+i)),
@@ -79,24 +79,24 @@ describe("review experience",()=>{
   expect(screen.getByRole("heading",{name:"All opportunities",level:1})).toBeTruthy();
   expect(screen.getByText("75 matching records")).toBeTruthy();
   expect(within(table()).getAllByRole("row")).toHaveLength(76);
-  expect(within(table()).getByText("Archive-expired-0")).toBeTruthy();
+  expect(within(table()).getByText("Issuer Archive-expired-0")).toBeTruthy();
   fireEvent.change(screen.getByRole("textbox",{name:"Search opportunities"}),{target:{value:"no-match"}});
   expect(screen.getByText("0 matching records")).toBeTruthy();
   nav();click(/Awaiting your decision 47/);
   expect(screen.getByRole("heading",{name:"Awaiting your decision",level:1})).toBeTruthy();
   expect(screen.getByText("47 matching records")).toBeTruthy();
   expect(within(table()).getAllByRole("row")).toHaveLength(48);
-  expect(within(table()).getByText("Pending-0")).toBeTruthy();
-  expect(within(table()).queryByText("Pursuit-one")).toBeNull();
+  expect(within(table()).getByText("Issuer Pending-0")).toBeTruthy();
+  expect(within(table()).queryByText("Issuer Pursuit-one")).toBeNull();
   nav();click(/In pursuit 3/);
   expect(screen.getByText("3 matching records")).toBeTruthy();
-  expect(within(table()).getByText("Pursuit-verifying")).toBeTruthy();
-  expect(within(table()).getByText("Pursuit-legacy")).toBeTruthy();
+  expect(within(table()).getByText("Issuer Pursuit-verifying")).toBeTruthy();
+  expect(within(table()).getByText("Issuer Pursuit-legacy")).toBeTruthy();
   nav();click(/Archived \/ expired 25/);
   expect(screen.getByText("25 matching records")).toBeTruthy();
   expect(within(table()).getAllByRole("row")).toHaveLength(26);
-  expect(within(table()).getByText("Archive-manual-0")).toBeTruthy();
-  expect(within(table()).getByText("Archive-expired-0")).toBeTruthy();
+  expect(within(table()).getByText("Issuer Archive-manual-0")).toBeTruthy();
+  expect(within(table()).getByText("Issuer Archive-expired-0")).toBeTruthy();
   nav();click(/^Opportunities$/);
   expect(screen.getByRole("button",{name:"Show all opportunities and advanced fields"})).toBeTruthy();
   expect(fetcher).toHaveBeenCalledTimes(1);
