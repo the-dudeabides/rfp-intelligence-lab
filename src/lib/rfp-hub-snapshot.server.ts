@@ -1,6 +1,6 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { registryConfig } from "./registry-config.server";
-import { readRange } from "./sheets-registry.server";
+import { machineAccessToken, readRange } from "./sheets-registry.server";
 import { parseRegistry, lifecycle } from "./registry-model";
 import { budgetDisplay, displayReviewDeadline, reviewDisposition } from "./opportunity-review";
 
@@ -41,19 +41,12 @@ export async function hubSnapshotGateway(req:Request,env:unknown):Promise<Respon
  if(!/^Bearer [A-Za-z0-9_.-]{30,4000}$/.test(auth))return json({error:"Unauthorized"},401);
  try{await verifyHubSnapshotAssertion(auth.slice(7),config.allowed);}catch{return json({error:"Unauthorized",code:"assertion"},401);}
  try{
-  // Request a read-only Google access token even if the existing refresh grant
-  // also permits the controlled ingestion workflow.
-  const scope="https://www.googleapis.com/auth/spreadsheets.readonly";
-  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000),
-   headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({
-    client_id:config.clientId,client_secret:config.secret,refresh_token:config.machineRefreshToken,grant_type:"refresh_token",scope
-   })});
-  if(!tokenResponse.ok)return json({error:"Registry read unavailable",code:"token_exchange"},503);
-  const t=await tokenResponse.json() as {access_token?:string;scope?:string};
-  if(!t.access_token||(t.scope&&t.scope.split(/\s+/).some(s=>s!==scope)))
-   return json({error:"Read-only registry authorization unavailable",code:"token_scope"},503);
+  // Reuse the existing server-side grant. This endpoint only performs fixed
+  // Sheets GET requests and never exposes the access token or accepts ranges.
+  const token=await machineAccessToken(config);
+  if(!token)return json({error:"Registry read unavailable",code:"token_exchange"},503);
   const [opportunities,activity]=await Promise.all([
-   readRange(config,t.access_token,"Opportunities!A:K"),readRange(config,t.access_token,"Activity!A:D")
+   readRange(config,token,"Opportunities!A:K"),readRange(config,token,"Activity!A:D")
   ]);
   if(!opportunities.length||!activity.length)return json({error:"Registry read unavailable",code:"sheet_read"},503);
   return json(projectHubSnapshot(opportunities,activity));
