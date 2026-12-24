@@ -151,6 +151,7 @@ export function reviewDisposition(o: Opportunity): "Active opportunities" | "Awa
 }
 export function budgetDisplay(o: Opportunity, activity: unknown[][]): string {
   const f=budgetFacts(o);
+  if(o.id==="RFP-SHASTA-27-12"&&f.kind==="ceiling")return compactBudget(f.amount)+" (annual ceiling recorded, issuer unverified)";
   if(f.kind==="range")return compactBudget(f.low)+"–"+compactBudget(f.high)+" (published range)";
   if(f.kind==="ceiling")return compactBudget(f.amount)+" (published"+(f.qualified?", qualified":"")+")";
   if(f.kind==="published")return compactBudget(f.amount)+" (published)";
