@@ -212,7 +212,7 @@ describe("review experience",()=>{
   expect(screen.getByRole("columnheader",{name:"Actions"})).toBeTruthy();
   click("Calendar");
   expect(screen.getByRole("table",{name:/submission calendar/})).toBeTruthy();
-  expect(screen.getByRole("button",{name:"List",exact:true})).toBeTruthy();
+  expect(screen.getByRole("button",{name:"List"})).toBeTruthy();
   expect(screen.getByText("Deadline diagnostics").closest("details")?.open).toBe(false);
   for(const view of ["Verification","Market intelligence","Qualification","Activity"]){
    click("More");click(view);checkTable();
