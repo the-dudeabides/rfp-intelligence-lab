@@ -102,7 +102,7 @@ describe("Reversible opportunity decisions",()=>{
     expect(screen.queryByRole("button",{name:/Confirm/})).toBeNull();
     expect(writes(fetchMock)).toHaveLength(1);
     expect(JSON.parse(String((writes(fetchMock)[0]?.[1] as RequestInit).body))).toMatchObject({id,action,expectedVersion:7,expectedDecisionRun:"APP-existing"});
-    fireEvent.click(screen.getByRole("button",{name:"Pursuit",exact:true}));
+    fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
     expect(screen.getByText("0 matching records")).toBeTruthy();
   });
   it("keeps the record in Pursuit when the guarded write fails",async()=>{
