@@ -77,37 +77,18 @@ afterEach(() => {
 });
 
 describe("Budget Intelligence Overview", () => {
-  it("summarizes all five exact-ID pilots without presenting estimates as issuer budgets", async () => {
+  it("removes the aggregate budget intelligence and pipeline panels while retaining the ceiling metric", async () => {
     await load(true);
-    const overview = within(screen.getByLabelText("Budget Intelligence overview"));
-
-    expect(overview.getByLabelText("5 exact-ID opportunities")).toBeTruthy();
-    expect(overview.getByLabelText("3 with illustrative pricing")).toBeTruthy();
-    expect(overview.getByLabelText("5 issuer budgets not disclosed / not verified")).toBeTruthy();
-    expect(
-      overview.getByText(
-        "Modeled values are low-confidence supplier estimates and are excluded from the $225,000 published-ceilings metric and confirmed totals.",
-      ),
-    ).toBeTruthy();
-    expect(overview.getByText("Scenario range")).toBeTruthy();
-    expect(overview.getByText("No full-scope model")).toBeTruthy();
-    expect(overview.getByText("Phase 1 + assumed 12-month support scenarios")).toBeTruthy();
-    expect(overview.getByText("Per assigned project only")).toBeTruthy();
-    expect(overview.getByText("No model", { exact: true })).toBeTruthy();
-    expect(overview.getByText(/Illustrative scenario range: \$175,000–\$425,000 USD/)).toBeTruthy();
-    expect(overview.getAllByRole("button", { name: "Open opportunity details" })).toHaveLength(5);
-
-    const pipeline = screen.getByRole("heading", { name: "Pipeline composition" });
-    expect(
-      screen.getByLabelText("Budget Intelligence overview").compareDocumentPosition(pipeline) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.queryByLabelText("Budget Intelligence overview")).toBeNull();
+    expect(screen.queryByRole("heading",{name:"Pipeline composition"})).toBeNull();
+    expect(screen.queryByRole("heading",{name:"Published ceilings"})).toBeNull();
+    expect(screen.getByRole("button",{name:"Published ceilings $225K"})).toBeTruthy();
   });
 
   it("keeps every dashboard KPI tied to canonical records when no pilot IDs are present", async () => {
     const { fixture } = await load(false);
     const snapshot = JSON.stringify(fixture);
-    const kpi = (label: string) => screen.getByRole("button",{name:new RegExp("^"+label)}).textContent;
+    const kpi = (label: string) => screen.getByRole("button",{name:new RegExp("^"+label+" ")}).textContent;
 
     expect(kpi("Total opportunities")).toBe("Total opportunities2");
     expect(kpi("In pursuit")).toBe("In pursuit0");
@@ -116,25 +97,20 @@ describe("Budget Intelligence Overview", () => {
     expect(kpi("Published ceilings")).toBe("Published ceilings$225K");
     expect(kpi("Due within 7 days")).toBe("Due within 7 days0");
     expect(kpi("Published ceilings")).not.toContain("425,000");
-    expect(screen.getByLabelText("5 exact-ID opportunities")).toBeTruthy();
+    expect(screen.queryByLabelText("5 exact-ID opportunities")).toBeNull();
     expect(JSON.stringify(fixture)).toBe(snapshot);
   });
 
   it("opens the exact expanded detail with a temporary issuer search and no writes", async () => {
     const { fetchMock } = await load(true);
-    const pewRow = within(screen.getByLabelText("Pilot summary RFP-PEW-2026-PHDI-02"));
-    fireEvent.click(pewRow.getByRole("button", { name: "Open opportunity details" }));
-
-    expect(screen.getByRole("heading", { name: "Opportunities", level: 1 })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Search opportunities" })).toHaveProperty(
-      "value",
-      "The Pew Charitable Trusts",
-    );
+    fireEvent.click(screen.getByRole("button",{name:"Published ceilings $225K"}));
+    expect(screen.getByRole("heading",{name:"Published ceilings",level:1})).toBeTruthy();
+    expect(screen.getByText("5 matching records")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox",{name:"Search opportunities"}),{target:{value:"The Pew Charitable Trusts"}});
     expect(screen.getByText("1 matching records")).toBeTruthy();
-    const details = document.querySelector<HTMLDetailsElement>(
-      '[data-opportunity-details="RFP-PEW-2026-PHDI-02"]',
-    );
-    await waitFor(() => expect(details?.open).toBe(true));
+    const details=document.querySelector<HTMLDetailsElement>('[data-opportunity-details="RFP-PEW-2026-PHDI-02"]');
+    fireEvent.click(within(details!).getByText("The Pew Charitable Trusts"));
+    await waitFor(()=>expect(details?.open).toBe(true));
     expect(screen.getByLabelText("Budget intelligence for RFP-PEW-2026-PHDI-02")).toBeTruthy();
     expect(
       screen.getByText("Preliminary scoped price scenarios exist; feasibility undetermined."),

@@ -71,9 +71,10 @@ describe("Combined opportunity workflow UI", () => {
     expect(screen.queryByText("All canonical records")).toBeNull();
     expect(screen.queryByText("LAB-US-01 v0.3 candidate view")).toBeNull();
     expect(screen.queryByText("v0.3 website-led exclusions")).toBeNull();
-    expect(screen.getByTestId("view-state-counts").textContent).toBe("All-registry states: Research 21 · Verifying 5 · Canonical records 30");
-    expect(screen.getByTestId("registry-counts").textContent).toContain("Records (all registry): 30 canonical · Qualification rows (all registry): 1 · Evidence rows (all registry): 2 · Activity rows (all registry): 1 · Search runs (all registry): 0");
-    expect(screen.getByText(/Published ranges across active and verification records \(0\): \$0–\$0 · Qualified ceilings excluded: 0 · Rolling submissions: 1 · Unknown deadlines: 4/)).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Total opportunities 30"})).toBeTruthy();
+    expect(screen.queryByTestId("view-state-counts")).toBeNull();
+    expect(screen.queryByTestId("registry-counts")).toBeNull();
+    expect(screen.queryByRole("heading",{name:"Pipeline composition"})).toBeNull();
   });
 
   it("shows all 26 non-archived lifecycle records with row-level relevance and disabled actions", async () => {
@@ -161,11 +162,13 @@ describe("Canonical commercial metrics", () => {
     expect(commercialMetrics(parseRegistry(data), now)).toEqual({ rangeMin: 21000, rangeMax: 59000, rangeCount: 2, qualifiedCeilings: 0, rolling: 2, unknown: 1 });
   });
 
-  it("keeps the commercial line and counts all-registry", async () => {
+  it("keeps all-registry counts without displaying the removed commercial section", async () => {
     await load({ ...data, runs: [["Run ID", "Date", "Profile", "Count", "Notes"], ["RUN-1", "2026-12-09", "LAB-US-01 v0.2", 1, "x"]] });
-    expect(screen.getByText(/Published ranges/).textContent).toContain("Published ranges across active and verification records (2): $21,000–$59,000 · Qualified ceilings excluded: 0 · Rolling submissions: 2 · Unknown deadlines: 1");
-    expect(screen.getByTestId("registry-counts").textContent).toContain("Records (all registry): 5 canonical");
-    expect(screen.getByTestId("registry-counts").textContent).toContain("Search runs (all registry): 1");
+    expect(screen.getByRole("button",{name:"Total opportunities 5"})).toBeTruthy();
+    expect(screen.queryByText(/Published ranges across active/)).toBeNull();
+    expect(screen.queryByTestId("registry-counts")).toBeNull();
+    nav("Sources");
+    expect(screen.getByText("RUN-1")).toBeTruthy();
   });
 });
 

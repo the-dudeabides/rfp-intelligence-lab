@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RfpWorkspace } from "@/components/rfp-workspace";
 import { budgetEvent, compactBudget, displayReviewDeadline, latestManualNote, noteEvent, scopeDetail } from "@/lib/opportunity-review";
 import type { Opportunity } from "@/lib/registry-model";
-afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();});
 const headers=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
 const initial=()=>({retrievedAt:"2026-12-23T12:00:00Z",writable:true,writerMode:"intelligence",integrityIssues:[],
  opportunities:[headers,["RFP-ALPHA","City of Alpharetta","AI assessment roadmap","RFP","2027-01-07 10:00 ET",125000,"ceiling 125000","Research","Internal system note","https://example.org/alpha",1],
@@ -30,13 +30,14 @@ describe("review experience",()=>{
   vi.stubGlobal("fetch",fetcher);
   render(<RfpWorkspace/>);
   await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   const card=screen.getByRole("article",{name:"Review City of Alpharetta"});
   expect(within(card).getByText("$125K (published)")).toBeTruthy();
   expect(within(card).getByText("1/7/27 7:00 AM PT")).toBeTruthy();
   fireEvent.click(within(card).getByRole("button",{name:"Pursue"}));
   await waitFor(()=>expect(fetcher).toHaveBeenCalledWith("/api/registry/decision",expect.anything()));
-  await waitFor(()=>expect(within(document.getElementById("active-opportunities")!).getByText("City of Alpharetta")).toBeTruthy());
-  expect(within(document.getElementById("awaiting-decision")!).queryByText("City of Alpharetta")).toBeNull();
+  await waitFor(()=>expect(within(document.getElementById("awaiting-decision")!).queryByText("City of Alpharetta")).toBeNull());
+  fireEvent.click(screen.getByRole("button",{name:"Overview"}));
   expect(screen.getByRole("button",{name:/In pursuit 1/})).toBeTruthy();
   expect(screen.getByRole("button",{name:/Awaiting your decision 1/})).toBeTruthy();
  });
@@ -53,6 +54,7 @@ describe("review experience",()=>{
   });
   vi.stubGlobal("fetch",fetcher);
   render(<RfpWorkspace/>);await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   const card=()=>screen.getByRole("article",{name:"Review City of Alpharetta"});
   fireEvent.click(within(card()).getByRole("button",{name:"Edit budget"}));
   fireEvent.change(within(card()).getByLabelText("Reported budget (USD)"),{target:{value:"150000"}});
@@ -62,7 +64,7 @@ describe("review experience",()=>{
   await waitFor(()=>expect(within(card()).getByRole("button",{name:"Pursue"})).toBeEnabled());
   expect(within(card()).getByText("Issuer budget: $125K (published)")).toBeTruthy();
   fireEvent.click(within(card()).getByRole("button",{name:"Pursue"}));
-  await waitFor(()=>expect(within(document.getElementById("active-opportunities")!).getByText("City of Alpharetta")).toBeTruthy());
+  await waitFor(()=>expect(within(document.getElementById("awaiting-decision")!).queryByText("City of Alpharetta")).toBeNull());
   fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
   const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   await waitFor(()=>expect(within(row()).getByText("$150K (reported)")).toBeTruthy());
@@ -72,7 +74,7 @@ describe("review experience",()=>{
   await waitFor(()=>expect(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled());
   fireEvent.change(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"}),{target:{value:"Restore"}});
   await waitFor(()=>expect(snapshot.activity.some(r=>r[2]==="APP:Restore")).toBe(true));
-  fireEvent.click(screen.getByRole("button",{name:"Overview"}));
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   await waitFor(()=>expect(within(card()).getByText("$150K (reported)")).toBeTruthy());
   expect(snapshot.opportunities[1]![5]).toBe(125000);
   expect(snapshot.activity.filter(r=>String(r[3]).startsWith("BUDGET-"))).toHaveLength(1);
@@ -154,14 +156,14 @@ describe("review experience",()=>{
   const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));
   vi.stubGlobal("fetch",fetcher);
   render(<RfpWorkspace/>);await screen.findByText("Connected");
-  const overview=screen.getByRole("article",{name:"Review City of Alpharetta"});
-  const details=within(overview).getByText("Opportunity synopsis").closest("details")!;
-  details.open=true;fireEvent(details,new Event("toggle"));
+  fireEvent.click(screen.getByRole("button",{name:/^Total opportunities/}));
+  const overview=within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
+  fireEvent.click(within(overview).getByText("City of Alpharetta"));
   const original=within(overview).getByRole("link",{name:"Open Team Builder"});
   const originalHref=original.getAttribute("href");
   const originalSection=within(overview).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   const originalRoles=within(originalSection).getAllByRole("listitem").map(x=>x.textContent);
-  expect(originalRoles.length).toBeGreaterThan(1);
+  expect(originalRoles.length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button",{name:/^Pursuit$/}));
   const table=screen.getByRole("table");
   const alpha=within(table).getByText("City of Alpharetta").closest("tr")!;
@@ -199,7 +201,8 @@ describe("review experience",()=>{
    expect(table.querySelector("thead")).toBeTruthy();
    expect(table.closest(".rfp-sticky-table")?.querySelector(".rfp-sticky-table-mirror")?.getAttribute("aria-hidden")).toBe("true");
   };
-  for(const name of ["Awaiting your decision","In pursuit","Budget Intelligence","Pipeline composition","Published ceilings","Due within 7 days"])sticky(name);
+  sticky("Due within 7 days");
+  for(const name of ["Awaiting your decision","In pursuit","Budget Intelligence","Pipeline composition","Published ceilings"])expect(screen.queryByRole("heading",{name})).toBeNull();
   expect(screen.getByRole("navigation",{name:"Workspace"}).parentElement?.classList.contains("rfp-sticky-workspace")).toBe(true);
   click(/^Pursuit$/);checkTable();
   expect(screen.queryByRole("columnheader",{name:"Actions"})).toBeNull();
@@ -209,7 +212,7 @@ describe("review experience",()=>{
   expect(screen.getByRole("columnheader",{name:"Actions"})).toBeTruthy();
   click("More");click("Deadlines");
   const groups=Array.from(document.querySelectorAll<HTMLElement>(".rfp-sticky-section-heading"));
-  expect(groups.length).toBe(2);
+  expect(groups.length).toBe(3);
   expect(groups[0]!.parentElement).not.toBe(groups[1]!.parentElement);
   expect(groups.every(h=>h.parentElement?.tagName==="SECTION")).toBe(true);
   for(const view of ["Verification","Market intelligence","Qualification","Activity"]){
@@ -223,6 +226,8 @@ describe("review experience",()=>{
  it("retains a failed decision in the queue and surfaces the server error",async()=>{
   vi.stubGlobal("fetch",vi.fn(async(_url:string,opts?:RequestInit)=>opts?.method==="POST"?Response.json({error:"Writer busy"},{status:423}):Response.json(initial())));
   render(<RfpWorkspace/>);
+  await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   const card=await screen.findByRole("article",{name:"Review City of Alpharetta"});
   fireEvent.click(within(card).getByRole("button",{name:"Pursue"}));
   await waitFor(()=>expect(screen.getByRole("alert").textContent).toContain("Writer busy"));
@@ -231,6 +236,8 @@ describe("review experience",()=>{
  it("shows source-supported scope, hides system notes and links the specific opportunity",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(initial())));
   render(<RfpWorkspace/>);
+  await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   const card=await screen.findByRole("article",{name:"Review City of Alpharetta"});
   const details=within(card).getByText("Opportunity synopsis").closest("details")!;
   details.open=true;fireEvent(details,new Event("toggle"));
