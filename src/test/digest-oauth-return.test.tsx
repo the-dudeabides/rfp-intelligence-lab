@@ -28,7 +28,7 @@ const hostile = [
   target + "&extra=1",
   target + "&emailAction=decline",
   target + "&opportunityId=RFP-Y",
-  "/?opportunityId=RFP-X&emailAction=pursue",
+  "/?opportunityId=RFP-X&emailAction=auto-pursue",
   "/?opportunityId=RFP-X&emailAction=EXPLORE",
   "/?opportunityId=RFP-X&emailAction=explore%ZZ",
   "/?opportunityId=RFP-%FF&emailAction=explore",
@@ -82,7 +82,7 @@ async function finish(
 }
 
 describe("Narrow digest OAuth returns", () => {
-  it.each(["shortlist", "decline", "explore"])("allows exact root-relative %s links", (intent) => {
+  it.each(["shortlist", "pursue", "decline", "archive", "explore"])("allows exact root-relative %s links", (intent) => {
     const expected = "/?opportunityId=RFP-DIGEST-01&emailAction=" + intent;
     expect(digestReturnTo("/?emailAction=" + intent + "&opportunityId=RFP-%44IGEST-01")).toBe(
       expected,
@@ -100,11 +100,11 @@ describe("Narrow digest OAuth returns", () => {
   );
   it("keeps invalid or ordinary sign-in links free of redirect parameters", () => {
     expect(digestSignInHref({ opportunityId: "", emailAction: "" })).toBe("/api/auth/google");
-    expect(digestSignInHref({ opportunityId: "RFP-X", emailAction: "pursue" })).toBe(
+    expect(digestSignInHref({ opportunityId: "RFP-X", emailAction: "auto-pursue" })).toBe(
       "/api/auth/google",
     );
   });
-  it.each(["shortlist", "decline", "explore"])(
+  it.each(["shortlist", "pursue", "decline", "archive", "explore"])(
     "restores sealed %s link only after authorized callback, without decisions",
     async (intent) => {
       const expected = "/?opportunityId=RFP-DIGEST-01&emailAction=" + intent;
@@ -200,7 +200,7 @@ describe("Narrow digest OAuth returns", () => {
     );
     expect(response?.headers.get("location")).toBe("/");
   });
-  it.each(["shortlist", "decline", "explore"])(
+  it.each(["shortlist", "pursue", "decline", "archive", "explore"])(
     "signed-out %s page links back to the validated digest and never writes",
     async (intent) => {
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));

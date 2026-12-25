@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { decisionOrder, projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { OpportunityShare } from "@/components/opportunity-share";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
 import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, reviewRoles, suggestedResponsibility, reviewDisposition, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
@@ -53,7 +54,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}</h3><p className="mt-1 text-sm text-slate-300">{o.scope}</p>
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
      <p><span className="text-slate-400">Deadline </span>{displayReviewDeadline(o.deadline)}</p>
-     <p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p>
+     <div><p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p><p className="mt-1"><span className="text-slate-400">Project timeframe </span>{projectTimeframe(o,data)}</p></div>
      {canWrite&&<><button className="text-teal-300 underline" onClick={startEdit}>Edit budget</button>
       <button className="text-teal-300 underline" onClick={()=>{setNote(savedNote??"");setEditingNote(true);setMessage("");}}>{savedNote?"Edit notes":"Add Notes"}</button></>}
     </div>
@@ -61,10 +62,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    <div className="flex flex-wrap justify-end gap-2">
     {unavailable?<span className="text-sm text-amber-200">Solicitation unavailable · recorded deadline passed</span>:source?<a className={button} href={source} target="_blank" rel="noopener noreferrer">{o.id==="RFP-SHASTA-27-12"?"Issuer portal":"RFP Review"}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
     {data.shareEnabled&&<OpportunityShare opportunity={o} className={button}/>}
-    <button className={button} disabled={!canWrite} onClick={()=>void decide("Pursue")}>Pursue</button>
-    <button className={button} disabled title="Automated pursuit is deferred pending approval controls">Auto-Pursue</button>
-    <button className={button} disabled={!canWrite} onClick={()=>void decide("Decline")}>Decline</button>
-    <button className={button} disabled={!canWrite} onClick={()=>void decide("Archive")}>Archive</button>
+    {decisionOrder.map(action=>action==="Auto-Pursue"?<button key={action} className={button} disabled title="Automated pursuit is deferred pending approval controls">{action}</button>:<button key={action} className={button} disabled={!canWrite} onClick={()=>void decide(action)}>{action}</button>)}
     {o.id==="RFP-SHASTA-27-12"&&<span className="text-xs text-amber-200">Portal and annual ceiling require issuer verification</span>}
     {unverified&&<span className="text-xs text-amber-200">Recorded PDF · issuer provenance unverified</span>}
    </div>
