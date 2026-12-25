@@ -26,7 +26,7 @@ describe("adaptive sticky workspace", () => {
     const mirror = container.querySelector<HTMLElement>(".rfp-sticky-table-mirror")!;
     const track = container.querySelector<HTMLElement>(".rfp-sticky-table-track")!;
     const scroller = container.querySelector<HTMLElement>(".rfp-sticky-table-scroll")!;
-    expect(frame.dataset.headerReady).toBe("true");
+    expect(frame.dataset["headerReady"]).toBe("true");
     expect(frame.style.getPropertyValue("--rfp-table-header-height")).toBe("48px");
     expect(mirror.getAttribute("aria-hidden")).toBe("true");
     expect(mirror.style.width).toBe("240px");
