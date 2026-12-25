@@ -3,7 +3,7 @@ import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { decisionOrder, projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { OpportunityShare } from "@/components/opportunity-share";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
-import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { displayReviewDeadline, budgetDisplay, sourceBudgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 type Decision="Pursue"|"Decline"|"Archive";
@@ -49,7 +49,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}</h3><p className="mt-1 text-sm text-slate-300">{o.scope}</p>
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
      <p><span className="text-slate-400">Deadline </span>{displayReviewDeadline(o.deadline)}</p>
-     <div><p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p><p className="mt-1"><span className="text-slate-400">Project timeframe </span>{projectTimeframe(o,data)}</p></div>
+     <div><p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p>{reported&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<p className="mt-1"><span className="text-slate-400">Project timeframe </span>{projectTimeframe(o,data)}</p></div>
      {canWrite&&<><button className="text-teal-300 underline" onClick={startEdit}>Edit budget</button>
       <button className="text-teal-300 underline" onClick={()=>{setNote(savedNote??"");setEditingNote(true);setMessage("");}}>{savedNote?"Edit notes":"Add Notes"}</button></>}
     </div>
@@ -65,7 +65,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
   {editing&&<form className="mt-3 grid gap-2 border-t border-slate-700 pt-3" onSubmit={e=>{e.preventDefault();void saveBudget();}}>
    <label>Reported budget (USD)<input className={button+" block"} type="number" min="0" max="1000000000000" step="any" required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
    <label>Source or conversation note<input className={button+" block w-full"} required maxLength={300} value={budgetNote} onChange={e=>setBudgetNote(e.target.value)}/></label>
-   <p className="text-xs text-slate-400">Saved to activity history. The published issuer budget remains unchanged.</p>
+   <p className="text-xs text-slate-400">Used as the working budget in Opportunities, Pursuit and Team Builder. Saved to activity history; the issuer budget remains unchanged.</p>
    <div><button className={button} disabled={!canWrite} type="submit">Save budget</button>{" "}<button className={button} type="button" onClick={()=>setEditing(false)}>Cancel</button></div>
   </form>}
   {editingNote&&<form className="mt-3 grid gap-2 border-t border-slate-700 pt-3" onSubmit={e=>{e.preventDefault();void saveNote();}}>

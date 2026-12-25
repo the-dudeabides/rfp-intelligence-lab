@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {budgetFacts,comparableCeiling} from "@/lib/budget-facts";
-import {budgetDisplay,publishedCeiling,scopeDetail} from "@/lib/opportunity-review";
+import {budgetDisplay,budgetEvent,publishedCeiling,scopeDetail,sourceBudgetDisplay,workingBudgetSortValue} from "@/lib/opportunity-review";
 import type {Opportunity} from "@/lib/registry-model";
 const o:Opportunity={id:"RFP-X",issuer:"Example",scope:"Scope",type:"RFP",deadline:"Unknown",budget:null,basis:"unknown",state:"Research",notes:"",url:"",version:1};
 describe("published budget provenance",()=>{
@@ -20,5 +20,25 @@ describe("published budget provenance",()=>{
  it("retains exact source links for reviewed scopes",()=>{
   expect(scopeDetail({...o,id:"RFP-CFO-2026-DIGITALADVOCACY"}).components).toHaveLength(4);
   expect(scopeDetail({...o,id:"RFP-ACCESSLIVING-AI-INDEPENDENCE-PILOT"}).source).toContain("accessliving.org");
+ });
+});
+
+
+describe("working budget precedence",()=>{
+ it("uses latest valid exact-ID report over a published figure without changing source metrics",()=>{
+  const x={...o,budget:125000,basis:"ceiling 125000",version:3};
+  const rows=[["ID","Version","Event","Run"],
+   [x.id,1,budgetEvent({amount:150000,note:"First estimate"}),"BUDGET-1"],
+   [x.id,1,"APP:Pursue","APP-1"],
+   ["RFP-OTHER",1,budgetEvent({amount:200000,note:"Other record"}),"BUDGET-2"],
+   [x.id,2,budgetEvent({amount:0,note:"Confirmed zero"}),"BUDGET-3"],
+   [x.id,3,"Budget report:invalid","BUDGET-4"],
+   [x.id,3,"APP:Restore","APP-2"]];
+  expect(budgetDisplay(x,rows)).toBe("$0 (reported)");
+  expect(workingBudgetSortValue(x,rows)).toBe(0);
+  expect(sourceBudgetDisplay(x)).toBe("$125K (published)");
+  expect(publishedCeiling(x)).toBe(125000);
+  expect(budgetDisplay({...x,id:"RFP-NONE"},rows)).toBe("$125K (published)");
+  expect(workingBudgetSortValue({...x,id:"RFP-NONE"},rows)).toBe(125000);
  });
 });

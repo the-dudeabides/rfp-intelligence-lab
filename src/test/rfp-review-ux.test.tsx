@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RfpWorkspace } from "@/components/rfp-workspace";
-import { compactBudget, displayReviewDeadline, latestManualNote, noteEvent, scopeDetail } from "@/lib/opportunity-review";
+import { budgetEvent, compactBudget, displayReviewDeadline, latestManualNote, noteEvent, scopeDetail } from "@/lib/opportunity-review";
 import type { Opportunity } from "@/lib/registry-model";
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 const headers=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
@@ -40,6 +40,43 @@ describe("review experience",()=>{
   expect(screen.getByRole("button",{name:/In pursuit 1/})).toBeTruthy();
   expect(screen.getByRole("button",{name:/Awaiting your decision 1/})).toBeTruthy();
  });
+ it("keeps a confirmed manual budget across Pursue, refresh, Restore and Team Builder",async()=>{
+  const snapshot=initial();
+  const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{
+   if(opts?.method==="POST"){
+    const body=JSON.parse(String(opts.body));
+    const isBudget=body.action==="Budget",run=(isBudget?"BUDGET-":"APP-")+body.requestId;
+    snapshot.activity.push([body.id,body.expectedVersion,isBudget?budgetEvent(body.budgetReport):"APP:"+body.action,run]);
+    return Response.json({ok:true,run});
+   }
+   return Response.json(snapshot);
+  });
+  vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  const card=()=>screen.getByRole("article",{name:"Review City of Alpharetta"});
+  fireEvent.click(within(card()).getByRole("button",{name:"Edit budget"}));
+  fireEvent.change(within(card()).getByLabelText("Reported budget (USD)"),{target:{value:"150000"}});
+  fireEvent.change(within(card()).getByLabelText("Source or conversation note"),{target:{value:"Planning estimate"}});
+  fireEvent.click(within(card()).getByRole("button",{name:"Save budget"}));
+  await waitFor(()=>expect(within(card()).getByText("$150K (reported)")).toBeTruthy());
+  await waitFor(()=>expect(within(card()).getByRole("button",{name:"Pursue"})).toBeEnabled());
+  expect(within(card()).getByText("Issuer budget: $125K (published)")).toBeTruthy();
+  fireEvent.click(within(card()).getByRole("button",{name:"Pursue"}));
+  await waitFor(()=>expect(within(document.getElementById("active-opportunities")!).getByText("City of Alpharetta")).toBeTruthy());
+  fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
+  const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
+  await waitFor(()=>expect(within(row()).getByText("$150K (reported)")).toBeTruthy());
+  fireEvent.click(within(row()).getByText("City of Alpharetta"));
+  const href=within(row()).getByRole("link",{name:"Open Team Builder"}).getAttribute("href")!;
+  expect(JSON.parse(new URLSearchParams(new URL(href).hash.slice(1)).get("context")!).snapshot.budget).toBe("$150K (reported)");
+  await waitFor(()=>expect(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled());
+  fireEvent.change(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"}),{target:{value:"Restore"}});
+  await waitFor(()=>expect(snapshot.activity.some(r=>r[2]==="APP:Restore")).toBe(true));
+  fireEvent.click(screen.getByRole("button",{name:"Overview"}));
+  await waitFor(()=>expect(within(card()).getByText("$150K (reported)")).toBeTruthy());
+  expect(snapshot.opportunities[1]![5]).toBe(125000);
+  expect(snapshot.activity.filter(r=>String(r[3]).startsWith("BUDGET-"))).toHaveLength(1);
+ });
  it("hides action controls in Pursuit while preserving opportunity review controls elsewhere",async()=>{
   const snapshot={...initial(),shareEnabled:true};
   snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
@@ -68,7 +105,7 @@ describe("review experience",()=>{
   }
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
- it("renders Pursuit as a concise proposal workspace with only published budgets and safe RFP links",async()=>{
+ it("renders Pursuit as a concise proposal workspace with working budgets, separate provenance and safe RFP links",async()=>{
   const snapshot=initial();
   snapshot.opportunities.push(
    ["RFP-RANGE","Range issuer","Engagement planning","RFP","2099-01-01",18000,"range USD 15000–18000","Research","Ingestion diagnostic","https://example.org/range",1],
@@ -79,12 +116,12 @@ describe("review experience",()=>{
   render(<RfpWorkspace/>);await screen.findByText("Connected");
   fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
   const table=screen.getByRole("table");
-  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Published budget","Decision"]);
+  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Budget","Decision"]);
   const row=(name:string)=>within(table).getByText(name).closest("tr")!;
-  expect(within(row("City of Alpharetta")).getByText("Up to $125K")).toBeTruthy();
-  expect(within(row("Fixed issuer")).getByText("$25K")).toBeTruthy();
+  expect(within(row("City of Alpharetta")).getByText("$125K (published)")).toBeTruthy();
+  expect(within(row("Fixed issuer")).getByText("$25K (published)")).toBeTruthy();
   const rangeRow=row("Range issuer");
-  expect(within(rangeRow).getByText("$15K–$18K")).toBeTruthy();
+  expect(within(rangeRow).getByText("$15K–$18K (published range)")).toBeTruthy();
   fireEvent.click(within(rangeRow).getByText("Range issuer"));
   expect(within(rangeRow).getByText("Engagement planning")).toBeTruthy();
   expect(within(rangeRow).getByText("Confirm local workshops")).toBeTruthy();
@@ -94,9 +131,13 @@ describe("review experience",()=>{
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   expect(within(rangeRow).getByRole("combobox",{name:"Move to Range issuer"})).toBeEnabled();
-  expect(within(row("Unknown issuer")).getByText("Not published")).toBeTruthy();
+  expect(within(row("Unknown issuer")).getByText("$100K (reported)")).toBeTruthy();
+  expect(within(row("Unknown issuer")).getByText("Issuer budget: Unknown")).toBeTruthy();
   expect(within(row("Unknown issuer")).getByText("RFP link unavailable")).toBeTruthy();
   expect(within(row("Unknown issuer")).queryByRole("link",{name:"View RFP"})).toBeNull();
+  fireEvent.change(screen.getByRole("combobox",{name:"Sort opportunities"}),{target:{value:"Budget"}});
+  expect(within(table).getAllByRole("row").slice(1).map(r=>r.querySelector("summary")?.textContent)).toEqual(["City of Alpharetta","Unknown issuer","Fixed issuer","Range issuer"]);
+
   expect(within(table).queryByTestId("legacy-milestone")).toBeNull();
   expect(within(table).queryByText(/Budget intelligence/i)).toBeNull();
   expect(screen.queryByRole("combobox",{name:"Filter status"})).toBeNull();
