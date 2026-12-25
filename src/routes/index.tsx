@@ -1,9 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { RfpWorkspace } from "@/components/rfp-workspace";
 import { emailLinkSearchSchema } from "@/lib/email-deep-link";
 
 export const Route = createFileRoute("/")({
   validateSearch: emailLinkSearchSchema,
+  search: { middlewares: [stripSearchParams({ opportunityId: "", emailAction: "" })] },
   head: () => ({
     meta: [
       { title: "RFP Intelligence Lab | Procurement intelligence" },
@@ -20,3 +21,4 @@ export const Route = createFileRoute("/")({
 function Dashboard() {
   return <RfpWorkspace emailLink={Route.useSearch()} />;
 }
+

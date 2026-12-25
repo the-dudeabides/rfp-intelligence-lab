@@ -128,7 +128,7 @@ describe("review experience",()=>{
   expect(within(rangeRow).getByText("Engagement planning")).toBeTruthy();
   expect(within(rangeRow).getByText("Confirm local workshops")).toBeTruthy();
   expect(within(rangeRow).queryByText("Ingestion diagnostic")).toBeNull();
-  const link=within(rangeRow).getByRole("link",{name:"View RFP"});
+  const link=within(rangeRow).getByRole("link",{name:"Official procurement source"});
   expect(link.getAttribute("href")).toBe("https://example.org/range");
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -183,7 +183,7 @@ describe("review experience",()=>{
   expect(context.roles.map((r:{label:string;duties:string})=>r.label+" · "+r.duties)).toEqual(originalRoles);
   const pursuitSection=within(alpha).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   expect(within(pursuitSection).getAllByRole("listitem").map(x=>x.textContent)).toEqual(originalRoles);
-  expect(within(alpha).getByRole("link",{name:"View RFP"})).toBeTruthy();
+  expect(within(alpha).getByRole("link",{name:"Official procurement source"})).toBeTruthy();
   expect(within(alpha).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled();
   expect(within(table).queryByTestId("legacy-milestone")).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
@@ -272,9 +272,11 @@ describe("review experience",()=>{
   nav();click(/Awaiting your decision 47/);
   expect(screen.getByRole("heading",{name:"Awaiting your decision",level:1})).toBeTruthy();
   expect(screen.getByText("47 matching records")).toBeTruthy();
-  expect(within(table()).getAllByRole("row")).toHaveLength(48);
-  expect(within(table()).getByText("Issuer Pending-0")).toBeTruthy();
-  expect(within(table()).queryByText("Issuer Pursuit-one")).toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Show all 47 opportunities"}));
+  expect(screen.getAllByRole("article")).toHaveLength(47);
+  expect(screen.getByRole("article",{name:"Review Issuer Pending-0"})).toBeTruthy();
+  expect(screen.queryByRole("article",{name:"Review Issuer Pursuit-one"})).toBeNull();
   nav();click(/In pursuit 3/);
   expect(screen.getByText("3 matching records")).toBeTruthy();
   expect(within(table()).getByText("Issuer Pursuit-verifying")).toBeTruthy();
@@ -289,4 +291,5 @@ describe("review experience",()=>{
   expect(fetcher).toHaveBeenCalledTimes(1);
  },20000);
 });
+
 

@@ -81,7 +81,9 @@ describe("Combined opportunity workflow UI", () => {
     await load();
     nav("Opportunities");
     expect(screen.getByText("26 matching records")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Profile relevance" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Profile relevance" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Lifecycle" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Qualification (stored v0.2)" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Profile view" })).toBeNull();
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(27);
 
@@ -194,3 +196,4 @@ describe("Registry failure handling", () => {
   it("clears data after a failed /api/registry response", () => check(async () => new Response(null, { status: 503 }), "Registry configuration incomplete"));
   it("clears data after a network rejection", () => check(() => Promise.reject(new TypeError("network")), "Registry unavailable"));
 });
+

@@ -24,7 +24,7 @@ describe("opportunity review",()=>{
   expect(reviewStaffing(opportunity,[]).roles[1]?.skill).toBe("artificial intelligence");
   const onBudget=vi.fn().mockResolvedValue(true);
   render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onNote={vi.fn()} onDecision={vi.fn()} busy={false}/>);
-  expect(screen.getByRole("link",{name:"RFP Review"}).getAttribute("href")).toBe(opportunity.url);
+  expect(screen.getByRole("link",{name:"Official procurement source"}).getAttribute("href")).toBe(opportunity.url);
   expect((screen.getByRole("button",{name:"Auto-Pursue"}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button",{name:"Edit budget"}));
   fireEvent.change(screen.getByLabelText("Reported budget (USD)"),{target:{value:"80000"}});
@@ -33,5 +33,6 @@ describe("opportunity review",()=>{
   expect(onBudget).toHaveBeenCalledWith("RFP-X",{amount:80000,note:"Issuer call"});
  });
 });
+
 
 
