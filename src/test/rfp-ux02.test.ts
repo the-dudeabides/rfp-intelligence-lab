@@ -27,7 +27,7 @@ describe("UX-02 shared presentation",()=>{
   expect(scopeDetail(o).components).toHaveLength(4);
   expect(scopeDetail(o).source).toContain("workable.com");
   expect(reviewStaffing(o,[]).roles.some(r=>/stakeholder|facilitat/i.test(r.duties))).toBe(true);
-  expect(reviewStaffing(base,[]).roles[0]?.skill).toBe("artificial intelligence");
+  expect(reviewStaffing(base,[]).roles[1]?.skill).toBe("artificial intelligence");
  });
 });
 
