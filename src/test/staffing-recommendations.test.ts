@@ -34,7 +34,7 @@ describe("project-specific lean staffing",()=>{
  });
  it("recognizes distinct domains and avoids false specialties",()=>{
   const unknown={amount:null,basis:"unknown" as const};
-  const scopes=[["Rural health project evaluation","evaluation"],["RFQ – data and Salesforce services","technology consulting"],["Brand, marketing, communications and digital engagement strategy","marketing communications"],["Sports leadership digital content and educational resource development","marketing communications"],["Strategic and operational planning","strategic planning"],["AI governance and training","artificial intelligence"]];
+  const scopes=[["Rural health project evaluation","evaluation"],["RFQ – data and Salesforce services","technology consulting"],["Brand, marketing, communications and digital engagement strategy","marketing communications"],["Sports leadership digital content and educational resource development","marketing communications"],["Strategic and operational planning","strategic planning"],["AI governance and training","artificial intelligence"],["Mediator Pathways competency development and succession framework","organizational development"],["Project procurement consulting framework","technology consulting"]];
   for(const [scope,skill] of scopes){
    const p=recommendStaffing(scope!,unknown);
    expect(p.roles[0]?.skill).toBe(skill);

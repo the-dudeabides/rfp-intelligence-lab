@@ -31,8 +31,9 @@ const signals:Signal[]=[
  signal("Fundraising & donor development",/fundrais|grant writing|grant proposals|grant strategy|donor development|resource development (?:and grant|contractor)|direct solicitation/i,"fundraising","fundraising",10),
  signal("Stakeholder engagement & facilitation",/stakeholder (?:input|engagement|workshops|consultation|perspectives)|engage (?:city|elected|stakeholders|leadership)|community engagement|public engagement|facilitat|interviews|board[- ]directed|listening sessions/i,"facilitation","engagement",8),
  signal("Training & capacity building",/\btraining\b|coaching|curriculum|capacity[- ]building|accessible lessons|learning\/events|learning needs/i,"organizational development","learning",8),
+ signal("Competency development & succession",/competency development|succession framework|succession planning|mediator pathways/i,"organizational development","governance",10),
  signal("Governance & operating model",/distributed network|multilevel governance|organizational governance|operating model|organizational renewal|governance framework|stewardship/i,"organizational development","governance",8),
- signal("Procurement transformation",/procurement transformation|procurement optimization|spend analytics/i,"technology consulting","procurement",10),
+ signal("Procurement transformation",/procurement transformation|procurement optimization|procurement (?:consulting|advisory)|spend analytics/i,"technology consulting","procurement",10),
  signal("Strategic & operational planning",/strategic (?:and operational |and business )?planning|strategic plan|organizational strateg|operational planning|strategic agenda|business plan|strategy development|strategic priorities|goal-setting|national plan|health prevention.*action plan/i,"strategic planning","strategy",9),
  signal("Financial sustainability & modeling",/financial sustainability|funding scenarios|cost modeling|financing|nonprofit sustainability/i,"finance","finance",8),
  signal("Implementation planning",/implementation (?:plan|roadmap|recommendations)|action plan|implementation support|implementation and financing|phased roadmap/i,"strategic planning","implementation",4),
@@ -101,7 +102,7 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
   const existing=groups.find(g=>g[0]!.signal.skill===w.signal.skill);
   if(existing){existing.push(w);continue;}
   // Engagement is separate only where clearly required and the budget allows.
-  const separate=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/stakeholder|community engagement|public engagement|facilitat|training|coaching|financial sustainability|cost modeling|financing/i.test(source));
+  const separate=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/stakeholder|community engagement|public engagement|facilitat|engage (?:city|elected|leadership)|training|coaching|financial sustainability|cost modeling|financing/i.test(source));
   if(groups.length===0||(groups.length<cap&&separate))groups.push([w]);else groups[0]!.push(w);
  }
  // Preserve the procurement's specific subject on short records (rather
