@@ -74,7 +74,7 @@ describe("review experience",()=>{
   const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));vi.stubGlobal("fetch",fetcher);
   render(<RfpWorkspace/>);await screen.findByText("Connected");
   const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
-  const sticky=(name:string)=>expect(screen.getByRole("heading",{name,exact:true}).classList.contains("rfp-sticky-section-heading")).toBe(true);
+  const sticky=(name:string)=>expect(screen.getByRole("heading",{name}).classList.contains("rfp-sticky-section-heading")).toBe(true);
   const checkTable=()=>{
    const table=screen.getByRole("table");
    expect(table.closest(".rfp-sticky-table")).toBeTruthy();
@@ -92,7 +92,7 @@ describe("review experience",()=>{
   click("More");click("Deadlines");
   const groups=Array.from(document.querySelectorAll<HTMLElement>(".rfp-sticky-section-heading"));
   expect(groups.length).toBe(2);
-  expect(groups[0].parentElement).not.toBe(groups[1].parentElement);
+  expect(groups[0]!.parentElement).not.toBe(groups[1]!.parentElement);
   expect(groups.every(h=>h.parentElement?.tagName==="SECTION")).toBe(true);
   for(const view of ["Verification","Market intelligence","Qualification","Activity"]){
    click("More");click(view);checkTable();
