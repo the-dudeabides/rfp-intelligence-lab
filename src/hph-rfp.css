@@ -41,3 +41,49 @@
 .hph-suite .hph-nav .hph-more-panel button:is(:hover,[aria-pressed=true]){background:#f4efcf;color:var(--hph-ink)}
 @media(max-width:700px){.hph-rfp .hph-nav{gap:0 10px}.hph-rfp .hph-more-panel{left:0;right:auto}}
 @media(max-width:700px){.hph-rfp .hph-nav{position:relative}.hph-rfp .hph-more{position:static}.hph-rfp .hph-more-panel{left:16px;right:16px}}
+
+/* UX-07: one document scroll. The primary nav is the only persistent global layer. */
+.hph-rfp .rfp-sticky-workspace{--rfp-sticky-top:49px;min-width:0}
+.hph-rfp .rfp-sticky-workspace>.hph-nav{position:sticky;top:0;z-index:40;background:var(--hph-surface)}
+.hph-rfp .rfp-sticky-section-heading{
+  position:sticky;top:var(--rfp-sticky-top,49px);z-index:12;
+  background:var(--rfp-section-bg,var(--hph-canvas));
+  padding-block:8px;border-bottom:1px solid var(--hph-line)
+}
+.hph-rfp :is(.hph-card,.rfp-sticky-on-surface){--rfp-section-bg:var(--hph-surface)}
+.hph-rfp section[id]{scroll-margin-block-start:calc(var(--rfp-sticky-top,49px) + 8px)}
+
+/* The visual mirror follows the document scroll, not the horizontal table scroller.
+   The negative offset preserves a single header's layout space and the sticky box
+   remains limited by its own table, so consecutive tables cannot stack. */
+.hph-rfp .rfp-sticky-table{position:relative;min-width:0;--rfp-table-header-height:0px}
+.hph-rfp .rfp-sticky-table-mirror{
+  display:none;position:sticky;top:var(--rfp-sticky-top,49px);z-index:14;
+  height:var(--rfp-table-header-height);overflow:hidden;pointer-events:none;
+  background:var(--hph-surface);color:#444;
+  border-bottom:1px solid var(--hph-line)
+}
+.hph-rfp .rfp-sticky-table[data-header-ready="true"]>.rfp-sticky-table-mirror{display:block}
+.hph-rfp .rfp-sticky-table[data-header-ready="true"]>.rfp-sticky-table-scroll{
+  margin-block-start:calc(-1 * var(--rfp-table-header-height))
+}
+.hph-rfp .rfp-sticky-table-track{display:grid;width:max-content;height:100%;background:var(--hph-surface)}
+.hph-rfp .rfp-sticky-table-track>span{
+  display:flex;align-items:center;min-width:0;box-sizing:border-box;padding:12px;
+  font-weight:700;white-space:normal;overflow-wrap:normal
+}
+.hph-rfp .rfp-sticky-table-track>span::before{content:attr(data-label)}
+.hph-rfp .rfp-sticky-table-scroll :is(summary,a,button,input,select,textarea,[tabindex]){
+  scroll-margin-block-start:calc(var(--rfp-sticky-top,49px) + var(--rfp-table-header-height) + 8px)
+}
+@media(max-width:700px){
+  .hph-rfp .rfp-sticky-workspace>.hph-nav{gap:0 8px}
+  .hph-rfp .rfp-sticky-workspace>.hph-nav>:is(button,a),.hph-rfp .rfp-sticky-workspace>.hph-nav .hph-more>button{min-height:44px;font-size:13px}
+}
+/* Very short landscape viewports leave room for data instead of two stacked bars. */
+@media(max-height:420px){
+  .hph-rfp .rfp-sticky-workspace{--rfp-sticky-top:0px!important}
+  .hph-rfp .rfp-sticky-workspace>.hph-nav{position:relative}
+  .hph-rfp :is(.rfp-sticky-section-heading,.rfp-sticky-table-mirror){top:0}
+  .hph-rfp section[id]{scroll-margin-block-start:8px}
+}

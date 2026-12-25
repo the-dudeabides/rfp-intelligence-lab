@@ -1,3 +1,4 @@
+import { StickySectionHeading } from "@/components/sticky-workspace";
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import {
@@ -122,15 +123,13 @@ export function BudgetIntelligenceOverview({
   return (
     <section
       aria-label="Budget Intelligence overview"
-      className="mt-6 rounded-xl border border-slate-700 bg-slate-900 p-5"
+      className="rfp-sticky-on-surface mt-6 rounded-xl border border-slate-700 bg-slate-900 p-5"
     >
+      <StickySectionHeading className="font-semibold text-teal-200">Budget Intelligence</StickySectionHeading>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-semibold text-teal-200">Budget Intelligence</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Analyst-supplied Workstream B pilot context · read-only · client-side only
-          </p>
-        </div>
+        <p className="mt-1 text-xs text-slate-400">
+          Analyst-supplied Workstream B pilot context · read-only · client-side only
+        </p>
         <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
           Exact canonical ID matching
         </span>
