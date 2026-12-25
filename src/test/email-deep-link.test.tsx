@@ -84,6 +84,64 @@ const setup = async (emailAction: string, opportunityId = id, data = fixture) =>
 const writes = (mock: ReturnType<typeof vi.fn>) =>
   mock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === "POST");
 
+describe("Reversible opportunity decisions",()=>{
+  it.each([["Restore","Awaiting your decision","returned to Open Opportunities"],["Decline","Archive","moved to Archive"],["Archive","Archive","moved to Archive"]])("moves a pursued record using %s without another confirmation",async(action,destination,message)=>{
+    const data=structuredClone(fixture);
+    data.activity.push([id,"7","APP:Pursue","APP-existing"]);
+    const {fetchMock}=await setup("recorded-pursue",id,data);
+    await screen.findByText("Pursue is recorded in the registry. Opened Pursuit.");
+    const menu=screen.getByRole("combobox",{name:"Move to Digest issuer"}) as HTMLSelectElement;
+    await waitFor(()=>expect(menu.disabled).toBe(false));
+    expect(Array.from(menu.options).map(o=>o.text)).toEqual(["Move to","Return to Open Opportunities","Decline","Archive"]);
+    expect(screen.queryByRole("columnheader",{name:"Actions"})).toBeNull();
+    fireEvent.change(menu,{target:{value:action}});
+    await screen.findByText("Digest issuer "+message+". Prior decisions retained in history.");
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe(destination);
+    await waitFor(()=>expect(document.querySelector(`details[data-opportunity-details="${id}"]`)).toHaveProperty("open",true));
+    expect(screen.getByText(action==="Restore"?"2 matching records":"1 matching records")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:/Confirm/})).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(1);
+    expect(JSON.parse(String((writes(fetchMock)[0]?.[1] as RequestInit).body))).toMatchObject({id,action,expectedVersion:7,expectedDecisionRun:"APP-existing"});
+    fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
+    expect(screen.getByText("0 matching records")).toBeTruthy();
+  });
+  it("keeps the record in Pursuit when the guarded write fails",async()=>{
+    const data=structuredClone(fixture);
+    data.activity.push([id,"7","APP:Pursue","APP-existing"]);
+    const {fetchMock}=await setup("recorded-pursue",id,data);
+    await screen.findByText("Pursue is recorded in the registry. Opened Pursuit.");
+    const menu=screen.getByRole("combobox",{name:"Move to Digest issuer"}) as HTMLSelectElement;
+    await waitFor(()=>expect(menu.disabled).toBe(false));
+    fetchMock.mockResolvedValueOnce(Response.json({error:"Decision changed"},{status:409}));
+    fireEvent.change(menu,{target:{value:"Restore"}});
+    await screen.findByText("Decision changed. Refresh before retrying.");
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe("Pursuit");
+    expect(screen.getByTestId("decision-cell").textContent).toBe("Pursue");
+    expect(writes(fetchMock)).toHaveLength(1);
+  });
+  it("restores an eligible manually archived opportunity to the full awaiting-decision list",async()=>{
+    const data=structuredClone(fixture);
+    data.activity.push([id,"7","APP:Archive","APP-existing"]);
+    const {fetchMock}=await setup("explore",id,data);
+    const restore=screen.getByRole("button",{name:"Restore"}) as HTMLButtonElement;
+    await waitFor(()=>expect(restore.disabled).toBe(false));
+    fireEvent.click(restore);
+    await screen.findByText("Digest issuer returned to Open Opportunities. Prior decisions retained in history.");
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe("Awaiting your decision");
+    expect(screen.getByText("2 matching records")).toBeTruthy();
+    expect(writes(fetchMock)).toHaveLength(1);
+  });
+  it("does not offer Restore for an expired manually archived record",async()=>{
+    const data=structuredClone(fixture);
+    data.opportunities[1]![4]="2000-01-01";
+    data.activity.push([id,"7","APP:Archive","APP-existing"]);
+    const {fetchMock}=await setup("explore",id,data);
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe("Archive");
+    expect(screen.queryByRole("button",{name:"Restore"})).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
+});
+
 describe("Email opportunity deep links", () => {
   it("invalidates confirmation if the current record becomes archived after refresh", async () => {
     const { fetchMock } = await setup("shortlist");

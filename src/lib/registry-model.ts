@@ -57,11 +57,13 @@ export function safeUrl(raw:string){try{const u=new URL(raw);return ["https:","h
 export const pursuitActions=["Archive","Restore","Shortlist","Pursue","Decline"] as const;
 export type PursuitAction=(typeof pursuitActions)[number];
 // Single source of truth for which manual decisions a record's current lifecycle permits.
-// Archived records allow only Restore, and only when a manual Archive/Decline put them there;
-// records archived by review state or a passed deadline accept no manual decision.
+// Restore is an append-only return to undecided review, not a change to issuer lifecycle.
+// A closed/expired record cannot be reopened even when it also has a manual archive decision.
 export function allowedDecisionActions(o:Opportunity,now:Date):PursuitAction[]{
- if(lifecycle(o,now)==="Archive")return ["Archive","Decline"].includes(o.decision??"")?["Restore"]:[];
- return ["Archive","Shortlist","Pursue","Decline"];
+ const current=lifecycle(o,now), restored=lifecycle({...o,decision:"Restore"},now);
+ if(current==="Archive")return ["Archive","Decline"].includes(o.decision??"")&&restored!=="Archive"?["Restore"]:[];
+ const inPursuit=["Pursue","Shortlist"].includes(o.decision??"")||(!o.decision&&["Pursuing","Shortlisted"].includes(o.state));
+ return ["Archive","Shortlist","Pursue","Decline",...(inPursuit&&["Active","Verification"].includes(current)?["Restore" as const]:[])];
 }
 
 export function evidenceFor(data:Registry,id:string){return data.evidence.slice(1).filter(r=>r[0]===id).map(r=>({url:safeUrl(r[1]??""),origin:r[2]??"",status:r[3]??""}));}
