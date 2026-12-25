@@ -1,7 +1,7 @@
 import { PRODUCTION_DIGEST_RECIPIENTS, jsonResponse, type RegistryConfig } from "./registry-config.server";
 import { readRegistrySnapshot } from "./sheets-registry.server";
 import { registryIntegrity } from "./registry-integrity";
-import { parseRegistry, qualificationRank, safeUrl, type Registry, type Opportunity } from "./registry-model";
+import { parseRegistry, safeUrl, type Registry, type Opportunity } from "./registry-model";
 import { budgetDisplay, displayReviewDeadline } from "./opportunity-review";
 import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { escapeHtml } from "./digest-email-html.server";
@@ -42,24 +42,20 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
   if (!recipient) throw Error("Share audience unavailable");
   const name = sender === josh ? "Josh" : "Darian";
   const subject = "RFP Lab | Opportunity shared by " + name + " | " + o.id;
-  const q = qualificationRank(data, o.id);
   const link = new URL("/", productionOrigin);
   link.searchParams.set("opportunityId", o.id);
   link.searchParams.set("emailAction", "explore");
   const url = safeUrl(o.url);
   const rows: Array<[string,string]> = [
-    ["Shared by", name + " (" + sender + ")"],
     ["Organization", o.issuer || "Not recorded"],
     ["Opportunity", o.scope || "Not recorded"],
     ["Deadline", displayReviewDeadline(o.deadline)],
     ["Budget", budgetDisplay(o, data.activity)],
     ["Project timeframe", projectTimeframe(o,data)],
-    ["Stored fit", q ? q.tier + " · " + q.lower + "–" + q.upper + " · " + q.coverage + "% evidence coverage" : "Not scored"],
-    ["Review status", o.state || "Not recorded"],
   ];
   const text = ["Helping People Help | RFP Intelligence Lab", decisionEmailText(productionOrigin,o.id), ...rows.map(([k,v]) => k + ": " + v),
     ...(note ? ["Personal note from " + name + ":\n" + note] : []),
-    "Open opportunity: " + link.href, ...(url ? ["Official source: " + url] : []),
+    "Open opportunity in Lab: " + link.href, ...(url ? ["Open RFP: " + url] : []),
     "Recorded information, not fresh issuer verification. Opening this link does not change any decision.",
   ].join("\n\n");
   // Match HPH Design 1.0.0 (src/hph.css): white surface, ink, gold rule,
@@ -71,10 +67,11 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     '<td width="100" style="width:100px;padding:4px 12px 14px 0;vertical-align:middle"><img src="'+escapeHtml(logo)+'" width="86" alt="Helping People Help" style="display:block;width:86px;max-width:100%;height:auto;border:0;color:#141414;font-size:12px"></td>' +
     '<td style="padding:4px 0 14px;vertical-align:middle"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#575757">Helping People Help | RFP Intelligence Lab</p><h2 style="margin:0;color:#141414;font-size:22px;line-height:1.25;font-weight:900">RFP opportunity shared</h2></td></tr></table>' +
     decisionEmailHtml(productionOrigin,o.id) +
-    rows.map(([k,v])=>'<p style="margin:14px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
+    rows.map(([k,v])=>'<p style="margin:10px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
     (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "") +
-    '<p style="margin:18px 0"><a style="background:#141414;color:#ffffff;padding:12px 18px;display:inline-block;border:1px solid #141414;border-radius:4px;font-weight:700;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></p>' +
-    (url ? '<p style="margin:14px 0"><a style="color:#141414;text-decoration:underline" href="'+escapeHtml(url)+'">Official source</a></p>' : "") +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:18px 0;border-collapse:collapse"><tr><td '+(url?'width="50%" style="padding-right:8px"':'width="100%"')+'><a style="background:#141414;color:#ffffff;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></td>' +
+    (url ? '<td width="50%"><a style="background:#ffffff;color:#141414;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(url)+'">Open RFP</a></td>' : "") +
+    '</tr></table>' +
     '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Opening this link does not change any decision.</p></div>';
   return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
 }

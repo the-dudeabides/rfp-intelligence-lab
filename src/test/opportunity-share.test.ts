@@ -43,12 +43,19 @@ describe("two-way opportunity sharing",()=>{
   expect(renderShareLetter(config,data,o,josh,"Self-test",josh).to).toEqual([josh]);
   expect(renderShareLetter(config,data,o,darian,"Self-test",darian).to).toEqual([darian]);
   expect(()=>renderShareLetter(config,data,o,josh,"","other@example.com")).toThrow("Share audience unavailable");
-  expect(b.from).toBe(josh);expect(b.text).toContain("Darian ("+darian+")");
+  expect(b.from).toBe(josh);expect(b.subject).toContain("shared by Darian");
+  expect(b.text).toContain("Personal note from Darian");
+  expect(b.text).not.toContain("Shared by:");
   expect(a.text).toContain("Look at this <test>");
   expect(a.text).toContain("opportunityId=RFP-FIXTURE&emailAction=explore");
   expect(a.html).toContain("&lt;test&gt;");expect(a.html).not.toContain("<test>");
   expect(a.text).not.toContain(o.notes);
-  expect(a.text).toContain("Not scored");
+  expect(a.text).not.toContain("Stored fit:");
+  expect(a.text).not.toContain("Review status:");
+  expect(a.html).not.toContain("Shared by:");
+  expect(a.html).not.toContain("Stored fit:");
+  expect(a.html).not.toContain("Review status:");
+  expect(a.text).toContain("Open RFP: https://example.com/rfp");
  });
  it("uses the existing HPH logo, colors, typography, and action styling without changing the decision link",()=>{
   const branded=makeLetter();
@@ -61,7 +68,9 @@ describe("two-way opportunity sharing",()=>{
   expect(branded.html).toContain("background:#141414;color:#ffffff");
   expect(branded.html).toContain("background:#f7f5ee");
   expect(branded.html).toContain('href="'+origin+'/?opportunityId=RFP-FIXTURE&amp;emailAction=explore"');
-  expect(branded.html).toContain('href="https://example.com/rfp"');
+  expect(branded.html).toContain('href="https://example.com/rfp">Open RFP</a></td></tr></table>');
+  expect(branded.html).toContain('Open opportunity in Lab</a></td><td width="50%">');
+  expect(branded.html).not.toContain(">Official source</a>");
   expect(branded.html).not.toContain("emailAction=shortlist");
   expect(branded.html).toContain("emailAction=decline");
   expect(branded.html).toContain("emailAction=pursue");
@@ -69,6 +78,14 @@ describe("two-way opportunity sharing",()=>{
   expect(branded.html).not.toContain("emailAction=auto");
   expect(branded.html).toContain("Auto-Pursue (not available)");
   expect(branded.html).toContain("Project timeframe");
+ });
+ it("omits the RFP button when the official URL is absent or unsafe",()=>{
+  for(const url of ["", "javascript:alert(1)"]){
+   const letter=renderShareLetter(config,data,{...o,url},josh,"");
+   expect(letter.html).toContain("Open opportunity in Lab");
+   expect(letter.html).not.toContain(">Open RFP</a>");
+   expect(letter.text).not.toContain("Open RFP:");
+  }
  });
  it("records a verified share and suppresses replay in the isolated mail namespace",async()=>{
   const store=createMemoryDigestDeliveryAuthorityStore();
