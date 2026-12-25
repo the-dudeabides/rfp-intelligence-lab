@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { registryConfig } from "./registry-config.server";
 import { machineAccessToken, readRange } from "./sheets-registry.server";
 import { parseRegistry, lifecycle } from "./registry-model";
+import { projectTimeframe } from "./opportunity-decision-controls";
 import { budgetDisplay, displayReviewDeadline, reviewDisposition } from "./opportunity-review";
 
 const hub="https://hph-command-hub.vercel.app";
@@ -25,7 +26,7 @@ export function projectHubSnapshot(opportunities:unknown[][],activity:unknown[][
  if(data.opportunities.length>1000)throw Error("Registry too large");
  return {schemaVersion:1,retrievedAt,items:data.opportunities.filter(o=>/^RFP-[A-Za-z0-9_-]{1,180}$/.test(o.id)).map(o=>{
   const life=lifecycle(o,now);
-  return {id:o.id,budget:budgetDisplay(o,data.activity),deadline:displayReviewDeadline(o.deadline),
+  return {id:o.id,budget:budgetDisplay(o,data.activity),deadline:displayReviewDeadline(o.deadline),timeframe:projectTimeframe(o,data),
    disposition:life==="Active"||life==="Verification"?reviewDisposition(o):life,retrievedAt};
  })};
 }

@@ -45,6 +45,25 @@ describe("authenticated decision tests",()=>{
   const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));
   expect(JSON.parse(call![1].body).values[0].slice(0,3)).toEqual(["RFP-X",1,'Budget report:{"amount":80000,"note":"Issuer conversation"}']);
  });
+ it("persists a timeframe as exact-record activity and rejects invalid, stale and archived writes",async()=>{
+  const report={status:"confirmed",period:"March–September 2027",evidence:"Issuer amendment",sourceUrl:"https://example.org/amendment"};
+  const body={id:"RFP-X",action:"Timeframe",requestId,expectedVersion:1,expectedTimeframeRun:null,timeframeReport:report};
+  const f=registryFetch(()=>batch(),()=>Response.json({}),()=>{const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));if(!call)throw Error("Expected append");return Response.json({values:[activityHeader,baselineActivity,JSON.parse(call[1].body).values[0]]});});
+  vi.stubGlobal("fetch",f);
+  expect((await decision(true,writeEnv,body))?.status).toBe(200);
+  const row=JSON.parse(f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"))![1].body).values[0];
+  expect(row.slice(0,3)).toEqual(["RFP-X",1,"TIMEFRAME:"+JSON.stringify(report)]);
+  expect(row[3]).toMatch(/^TIMEFRAME-/);
+  const stale=registryFetch(()=>batch([baselineActivity,["RFP-X",1,"TIMEFRAME:"+JSON.stringify(report),"TIMEFRAME-prior"]]));
+  vi.stubGlobal("fetch",stale);
+  expect((await decision(true,writeEnv,{...body,timeframeReport:{...report,sourceUrl:"javascript:alert(1)"}}))?.status).toBe(400);
+  expect((await decision(true,writeEnv,body))?.status).toBe(409);
+  expect(stale.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+  const archived=registryFetch(()=>batch([baselineActivity,["RFP-X",1,"APP:Archive","APP-prior"]]));
+  vi.stubGlobal("fetch",archived);
+  expect((await decision(true,writeEnv,{...body,expectedDecisionRun:"APP-prior"}))?.status).toBe(409);
+  expect(archived.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+ });
  it("rejects invalid and stale budget reports without writing",async()=>{
   const f=registryFetch(()=>batch([baselineActivity,["RFP-X",1,'Budget report:{"amount":12,"note":"Prior"}',"BUDGET-previous"]]));
   vi.stubGlobal("fetch",f);

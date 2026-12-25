@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { OpportunitySourceLink, ReviewDecisionButtons } from "@/components/opportunity-review-actions";
@@ -7,10 +8,10 @@ import { displayReviewDeadline, budgetDisplay, sourceBudgetDisplay, latestBudget
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 
-export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,busy,expanded=false}:{
+export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,onTimeframe,busy,expanded=false}:{
  opportunity:Opportunity; data:Registry; onDecision:(id:string,action:PursuitAction)=>Promise<boolean>;
  onBudget:(id:string,report:BudgetReport)=>Promise<boolean>;
- onNote:(id:string,note:ManualNote)=>Promise<boolean>; busy:boolean; expanded?:boolean;
+ onNote:(id:string,note:ManualNote)=>Promise<boolean>; onTimeframe?:SaveTimeframe; busy:boolean; expanded?:boolean;
 }){
  const reported=latestBudgetReport(data.activity,o.id)?.report;
  const savedNote=latestManualNote(data.activity,o.id)?.note.text;
@@ -48,8 +49,9 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
      <p><span className="text-slate-400">Deadline </span>{displayReviewDeadline(o.deadline)}</p>
      <div><p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p>{reported&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<p className="mt-1"><span className="text-slate-400">Project timeframe </span>{projectTimeframe(o,data)}</p></div>
-     {canWrite&&<><button className="text-teal-300 underline" onClick={startEdit}>Edit budget</button>
-      <button className="text-teal-300 underline" onClick={()=>{setNote(savedNote??"");setEditingNote(true);setMessage("");}}>{savedNote?"Edit notes":"Add Notes"}</button></>}
+     {canWrite&&<button className="text-teal-300 underline" onClick={startEdit}>Edit budget</button>}
+      <OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe}/>
+      {canWrite&&<button className="text-teal-300 underline" onClick={()=>{setNote(savedNote??"");setEditingNote(true);setMessage("");}}>{savedNote?"Edit notes":"Add Notes"}</button>}
     </div>
    </div>
    <div className="flex flex-wrap justify-end gap-2">

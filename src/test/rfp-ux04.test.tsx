@@ -6,11 +6,14 @@ describe("read-only Hub snapshot",()=>{
  it("projects only presentation fields and preserves reported budget provenance",()=>{
   const s=projectHubSnapshot([h,["RFP-ALPHARETTA-27-104","City of Alpharetta","AI","RFP","2027-01-07 10:00 ET","","unknown","Research","private note","https://example.org",1]],
    [["ID","Version","Event","Run"],["RFP-ALPHARETTA-27-104",1,'Budget report:{"amount":125000,"note":"private source note"}',"BUDGET-1"]],new Date("2026-12-24T12:00:00Z"));
-  expect(s.items).toEqual([{id:"RFP-ALPHARETTA-27-104",budget:"$125K (reported)",deadline:"1/7/27 7:00 AM PT",disposition:"Awaiting your decision",retrievedAt:"2026-12-24T12:00:00.000Z"}]);
+  expect(s.items).toEqual([{id:"RFP-ALPHARETTA-27-104",budget:"$125K (reported)",deadline:"1/7/27 7:00 AM PT",timeframe:"Research required",disposition:"Awaiting your decision",retrievedAt:"2026-12-24T12:00:00.000Z"}]);
   const changed=projectHubSnapshot([h,["RFP-ALPHARETTA-27-104","City of Alpharetta","AI assessment","RFP","2027-01-07 10:00 ET",100000,"ceiling 100000","Research","","https://example.org",2]],
-   [["ID","Version","Event","Run"],["RFP-ALPHARETTA-27-104",1,'Budget report:{"amount":125000,"note":"private source note"}',"BUDGET-1"],["RFP-ALPHARETTA-27-104",2,"APP:Pursue","APP-1"]],new Date("2026-12-24T12:00:00Z"));
+   [["ID","Version","Event","Run"],["RFP-ALPHARETTA-27-104",1,'Budget report:{"amount":125000,"note":"private source note"}',"BUDGET-1"],["RFP-ALPHARETTA-27-104",2,"APP:Pursue","APP-1"],["RFP-ALPHARETTA-27-104",2,'TIMEFRAME:{"status":"confirmed","period":"6 months","evidence":"private timeframe evidence","sourceUrl":"https://example.org/private"}',"TIMEFRAME-1"]],new Date("2026-12-24T12:00:00Z"));
   expect(changed.items[0]?.budget).toBe("$125K (reported)");
   expect(changed.items[0]?.disposition).toBe("Active opportunities");
+  expect(changed.items[0]?.timeframe).toBe("6 months (confirmed by reviewer)");
+  expect(JSON.stringify(changed)).not.toContain("private timeframe evidence");
+  expect(JSON.stringify(changed)).not.toContain("example.org/private");
   expect(JSON.stringify(changed)).not.toContain("private source note");
 
   expect(JSON.stringify(s)).not.toContain("private");
