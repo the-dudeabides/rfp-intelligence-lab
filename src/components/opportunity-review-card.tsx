@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
-import { decisionOrder, projectTimeframe } from "@/lib/opportunity-decision-controls";
-import { OpportunityShare } from "@/components/opportunity-share";
-import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
+import { projectTimeframe } from "@/lib/opportunity-decision-controls";
+import { OpportunitySourceLink, ReviewDecisionButtons } from "@/components/opportunity-review-actions";
+import { type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
 import { displayReviewDeadline, budgetDisplay, sourceBudgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
-type Decision="Pursue"|"Decline"|"Archive";
+
 export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,busy,expanded=false}:{
  opportunity:Opportunity; data:Registry; onDecision:(id:string,action:PursuitAction)=>Promise<boolean>;
  onBudget:(id:string,report:BudgetReport)=>Promise<boolean>;
@@ -22,10 +22,8 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  const [note,setNote]=useState("");
  const [message,setMessage]=useState("");
  const scope=scopeDetail(o);
- const source=o.id==="RFP-SHASTA-27-12"?"https://procurement.opengov.com/portal/shastaca/projects/317025":evidenceFor(data,o.id).find(e=>e.url&&/\b(rfp|solicitation|request for proposals|original procurement)\b/i.test(e.origin)&&/\.pdf(?:$|[?#])/i.test(e.url))?.url??safeUrl(o.url);
  const unavailable=o.id==="RFP-LAWYERING-202611-STRATEGY";
- const unverified=o.id==="RFP-CFO-2026-DIGITALADVOCACY";
- const canWrite=data.writable&&!busy;
+ const canWrite=data.writable&&!busy&&data.integrityIssues.length===0;
  function startEdit(){setAmount(reported?String(reported.amount):o.budget===null?"":String(o.budget));setBudgetNote(reported?.note??"");setMessage("");setEditing(true);}
  async function saveBudget(){
   const report={amount:Number(amount),note:budgetNote.trim()};
@@ -39,7 +37,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
   const ok=await onNote(o.id,value);
   if(ok){setEditingNote(false);setMessage("Note saved.");}else setMessage("Note not confirmed. Refresh before retrying.");
  }
- async function decide(action:Decision){
+ async function decide(action:PursuitAction){
   setMessage("Saving "+action.toLowerCase()+"…");
   const ok=await onDecision(o.id,action);
   if(!ok)setMessage("Decision not confirmed. Refresh before retrying.");
@@ -55,11 +53,8 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
     </div>
    </div>
    <div className="flex flex-wrap justify-end gap-2">
-    {unavailable?<span className="text-sm text-amber-200">Solicitation unavailable · recorded deadline passed</span>:source?<a className={button} href={source} target="_blank" rel="noopener noreferrer">{o.id==="RFP-SHASTA-27-12"?"Issuer portal":"RFP Review"}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
-    {data.shareEnabled&&<OpportunityShare opportunity={o} className={button}/>}
-    {decisionOrder.map(action=>action==="Auto-Pursue"?<button key={action} className={button} disabled title="Automated pursuit is deferred pending approval controls">{action}</button>:<button key={action} className={button} disabled={!canWrite} onClick={()=>void decide(action)}>{action}</button>)}
-    {o.id==="RFP-SHASTA-27-12"&&<span className="text-xs text-amber-200">Portal and annual ceiling require issuer verification</span>}
-    {unverified&&<span className="text-xs text-amber-200">Recorded PDF · issuer provenance unverified</span>}
+    <OpportunitySourceLink opportunity={o} data={data}/>
+    <ReviewDecisionButtons opportunity={o} data={data} now={new Date()} busy={busy} onDecision={(_,action)=>void decide(action)}/>
    </div>
   </div>
   {editing&&<form className="mt-3 grid gap-2 border-t border-slate-700 pt-3" onSubmit={e=>{e.preventDefault();void saveBudget();}}>
@@ -86,3 +81,4 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
   </details>
  </article>;
 }
+
