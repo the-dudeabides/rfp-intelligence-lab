@@ -121,7 +121,7 @@ describe("review experience",()=>{
   const originalSection=within(overview).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   const originalRoles=within(originalSection).getAllByRole("listitem").map(x=>x.textContent);
   expect(originalRoles.length).toBeGreaterThan(1);
-  fireEvent.click(screen.getByRole("button",{name:"Pursuit",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:/^Pursuit$/}));
   const table=screen.getByRole("table");
   const alpha=within(table).getByText("City of Alpharetta").closest("tr")!;
   const expansion=alpha.querySelector("details")!;
