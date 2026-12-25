@@ -189,8 +189,11 @@ describe("server-side lifecycle and action compatibility", () => {
   it("rejects Restore for an active record with no manual decision", async () => {
     await rejected([baselineActivity], "Restore", null);
   });
-  it("rejects Restore for an active record whose latest decision is Shortlist", async () => {
-    await rejected([baselineActivity, ["RFP-X", 1, "APP:Shortlist", shortlistRun]], "Restore", shortlistRun);
+  it.each(["Archive","Decline","Pursue","Shortlist"])("rejects Restore for an expired record with a manual %s decision", async action => {
+    await rejected([baselineActivity, ["RFP-X", 1, "APP:"+action, shortlistRun]], "Restore", shortlistRun, opRow.map((v, i) => (i === 4 ? "2020-01-01" : v)));
+  });
+  it("rejects Restore for an issuer-closed record with a manual Archive decision", async () => {
+    await rejected([baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]], "Restore", archiveRun, opRow.map((v, i) => (i === 7 ? "Closed" : v)));
   });
   it.each(["Archive", "Shortlist", "Pursue", "Decline"])("rejects %s on a manually archived record", async action => {
     await rejected([baselineActivity, ["RFP-X", 1, "APP:Archive", archiveRun]], action, archiveRun);
@@ -278,6 +281,25 @@ describe("server-side lifecycle and action compatibility", () => {
     const writes = f.mock.calls.filter(c => (c[1] as { method?: string } | undefined)?.method === "POST");
     expect(writes).toHaveLength(3);
     expect(writes.every(c => String(c[0]).includes("/fixture/values/Activity!A%3AD:append"))).toBe(true);
+  });
+
+  it.each(["Pursue","Shortlist"])("returns a %s decision to pending review, re-pursues, archives and restores with the full history", async action => {
+    const {activity,appends,f}=ledger();
+    vi.stubGlobal("fetch",f);
+    const first=await step(action,401,null);
+    expect(first.status).toBe(200);
+    const restore=await step("Restore",402,first.body.run??null);
+    expect(restore.status).toBe(200);
+    const pursue=await step("Pursue",403,restore.body.run??null);
+    expect(pursue.status).toBe(200);
+    const archive=await step("Archive",404,pursue.body.run??null);
+    expect(archive.status).toBe(200);
+    const again=await step("Restore",405,archive.body.run??null);
+    expect(again.status).toBe(200);
+    expect(appends.map(row=>row[2])).toEqual(["APP:"+action,"APP:Restore","APP:Pursue","APP:Archive","APP:Restore"]);
+    expect(activity[0]).toEqual(baselineActivity);
+    expect(activity).toHaveLength(6);
+    expect(f.mock.calls.filter(c=>(c[1] as {method?:string}|undefined)?.method==="POST").every(c=>String(c[0]).includes("/fixture/values/Activity!A%3AD:append"))).toBe(true);
   });
 
   it("restores a manually declined record with exact readback", async () => {
