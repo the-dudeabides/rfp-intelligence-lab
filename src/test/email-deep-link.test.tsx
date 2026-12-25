@@ -62,15 +62,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const setup = async (emailAction: string, opportunityId = id, data = fixture) => {
-  const fetchMock = vi
-    .fn()
-    .mockImplementation((_url: string, options?: RequestInit) =>
-      Promise.resolve(
-        options?.method === "POST"
-          ? Response.json({ ok: true, run: "APP-fixture" })
-          : Response.json(data),
-      ),
-    );
+  const snapshot=structuredClone(data);
+  const fetchMock = vi.fn().mockImplementation((_url: string, options?: RequestInit)=>{
+    if(options?.method==="POST"){
+      const body=JSON.parse(String(options.body));
+      snapshot.activity.push([body.id,String(body.expectedVersion),"APP:"+body.action,"APP-fixture"]);
+      return Promise.resolve(Response.json({ok:true,run:"APP-fixture"}));
+    }
+    return Promise.resolve(Response.json(snapshot));
+  });
   vi.stubGlobal("fetch", fetchMock);
   const view = render(<RfpWorkspace emailLink={{ opportunityId, emailAction }} />);
   await screen.findByText("Connected");
@@ -134,7 +134,12 @@ describe("Email opportunity deep links", () => {
       const { fetchMock } = await setup(intent);
       expect(writes(fetchMock)).toHaveLength(0);
       fireEvent.click(screen.getByRole("button", { name: `Confirm ${action}` }));
-      await screen.findByText(`${action} confirmed by the registry. Refreshing current records.`);
+      const destination=["Archive","Decline"].includes(action)?"Archive":"Pursuit";
+      await screen.findByText(`${action} confirmed by the registry. Opened ${destination}.`);
+      await waitFor(()=>expect(screen.getByRole("heading",{level:1}).textContent).toBe(destination));
+      await waitFor(()=>expect(screen.getByTestId("decision-cell").textContent).toBe(action));
+      await waitFor(()=>expect(document.querySelector(`details[data-opportunity-details="${id}"]`)).toHaveProperty("open",true));
+      if(destination==="Pursuit")expect(screen.queryByRole("columnheader",{name:"Actions"})).toBeNull();
       expect(writes(fetchMock)).toHaveLength(1);
       const request = writes(fetchMock)[0];
       expect(request?.[0]).toBe("/api/registry/decision");
@@ -145,6 +150,28 @@ describe("Email opportunity deep links", () => {
       expect(screen.queryByRole("button", { name: `Confirm ${action}` })).toBeNull();
     },
   );
+  it("opens the whole Pursuit section and expands the exact record after a confirmed email decision",async()=>{
+    const data=structuredClone(fixture);
+    data.activity.push([id+"-OTHER","2","APP:Pursue","APP-other"]);
+    const {fetchMock}=await setup("pursue",id,data);
+    expect(screen.queryByRole("button",{name:"Pursue",exact:true})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Confirm Pursue"}));
+    await screen.findByText("Pursue confirmed by the registry. Opened Pursuit.");
+    await screen.findByText("2 matching records");
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe("Pursuit");
+    expect(document.querySelector(`details[data-opportunity-details="${id}"]`)).toHaveProperty("open",true);
+    expect(document.querySelector(`details[data-opportunity-details="${id}-OTHER"]`)).not.toBeNull();
+    expect(writes(fetchMock)).toHaveLength(1);
+  });
+  it("opens Pursuit without another mutation when the email action is already recorded",async()=>{
+    const data=structuredClone(fixture);
+    data.activity.push([id,"7","APP:Pursue","APP-existing"]);
+    const {fetchMock}=await setup("pursue",id,data);
+    await screen.findByText("Pursue was already recorded. Opened Pursuit. No new decision submitted.");
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe("Pursuit");
+    expect(screen.queryByRole("button",{name:"Confirm Pursue"})).toBeNull();
+    expect(writes(fetchMock)).toHaveLength(0);
+  });
   it("cancels without a mutation", async () => {
     const { fetchMock } = await setup("decline");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -205,6 +232,7 @@ describe("Email opportunity deep links", () => {
     await screen.findByText(
       "Decision not confirmed. Refresh and reopen the email link before retrying.",
     );
+    expect(screen.getByRole("heading",{level:1}).textContent).toBe("Opportunities");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await screen.findByText("Connected");
     expect(writes(fetchMock)).toHaveLength(1);
