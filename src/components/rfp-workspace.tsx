@@ -14,7 +14,7 @@ import { profileLabel, isV03Excluded, deadlineDiagnostics } from "@/lib/profile-
 import { BudgetIntelligenceOverview, BudgetIntelligencePanel } from "@/components/budget-intelligence";
 import { Button } from "@/components/ui/button";
 import { PublicHomepage } from "@/components/public-homepage";
-import { digestSignInHref, emailLinkError, emailLinkIntent, type EmailLinkSearch } from "@/lib/email-deep-link";
+import { digestSignInHref, emailLinkError, emailLinkIntent, recordedEmailActions, type EmailLinkSearch } from "@/lib/email-deep-link";
 
 const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(n);
 const panel="hph-card p-5";
@@ -130,6 +130,12 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
    const record=data.opportunities.find(o=>o.id===emailLink.opportunityId);
    if(!record){setLinkedId(null);setEmailMessage("Opportunity not found in the canonical registry. No decision submitted.");return;}
    setLinkedId(record.id);setExpandedId(record.id);
+   if(intent==="recorded-pursue"||intent==="recorded-decline"||intent==="recorded-archive"){
+    const action=recordedEmailActions[intent];
+    if(record.decision===action){const destination=destinationAfterEmailDecision(record,action);setActive(destination);setLinkedId(null);setEmailMessage(action+" is recorded in the registry. Opened "+destination+".");}
+    else {setActive(lifecycle(record,new Date())==="Archive"?"Archive":"Opportunities");setEmailMessage("The current registry decision differs from the email result. No new decision submitted.");}
+    return;
+   }
    if(lifecycle(record,new Date())==="Archive"){
     setActive("Archive");setEmailMessage("This opportunity is archived. Details opened in Archive; no email decision is available.");return;
    }

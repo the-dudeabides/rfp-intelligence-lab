@@ -157,7 +157,7 @@ describe("preview must precede approval",()=>{
   const result=await shareOpportunity(config,env,session,{...previewBody,recipient:" "+josh.toUpperCase()+" "},codec);
   expect(result.status).toBe(200);
   expect((await result.json()).to).toBe(josh);
-  expect(captured).toMatchObject({purpose:"opportunity-share-v2",sender:josh,recipient:josh});
+  expect(captured).toMatchObject({purpose:"opportunity-share-v2",sender:josh,recipient:josh,version:1,decisionRun:null,tokens:{Pursue:"sealed",Decline:"sealed",Archive:"sealed"}});
   expect((await shareOpportunity(config,env,session,{phase:"send",approval:"sealed"},codec)).status).toBe(409);
   expect(fetchMock).toHaveBeenCalledTimes(2);
   const darianPreview=await shareOpportunity(config,env,{...session,email:darian},{...previewBody,recipient:darian},codec);
@@ -173,9 +173,23 @@ describe("preview must precede approval",()=>{
   expect(result.status).toBe(200);
   const body=await result.json();
   expect(body.to).toBe(darian);expect(body.approval).toBe("sealed");
-  expect(body.text).toContain("For review");expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(body.text).toContain("For review");expect(body.text).toContain("/api/registry/email-decision?token=");expect(body.text).toContain("Click a decision to record it and open the Lab");expect(body.text).not.toContain("Sign in and confirm in the Lab");expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(String(fetchMock.mock.calls[0]![0])).toContain("values:batchGet");
   expect((await shareOpportunity(config,env,session,{phase:"send",approval:body.approval},codec)).status).toBe(409);
   expect(fetchMock).toHaveBeenCalledTimes(2);
+ });
+});
+
+describe("recipient-bound share links",()=>{
+ it("renders all three distinct sealed actions in the HTML and text while nondecision buttons stay read-only",()=>{
+  const letter=renderShareLetter(config,data,o,josh,"",darian,{Pursue:"pursue-token",Decline:"decline-token",Archive:"archive-token"});
+  for(const token of ["pursue-token","decline-token","archive-token"]){
+   expect(letter.html).toContain(origin+"/api/registry/email-decision?token="+token);
+   expect(letter.text).toContain(origin+"/api/registry/email-decision?token="+token);
+  }
+  expect(letter.html).toContain("opportunityId=RFP-FIXTURE&amp;emailAction=explore");
+  expect(letter.html).toContain("Open RFP");
+  expect(letter.html).toContain("Auto-Pursue (not available)");
+  expect(letter.html).not.toContain("Sign in and confirm in the Lab");
  });
 });

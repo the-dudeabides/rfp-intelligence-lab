@@ -5,6 +5,8 @@ import { parseRegistry, safeUrl, type Registry, type Opportunity } from "./regis
 import { budgetDisplay, displayReviewDeadline } from "./opportunity-review";
 import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { escapeHtml } from "./digest-email-html.server";
+import { actionLinks, createEmailDecisionTokens, validEmailDecisionTokens, type EmailDecisionTokens } from "./email-decision.server";
+import { latestDecisionRun } from "./decision-state";
 import { gmail, type Letter } from "./daily-mail.server";
 import { createSupabaseDigestDeliveryAuthorityStore, type DigestDeliveryAuthorityStore } from "./digest-delivery-authority.server";
 import { writerAuthorityConfigFromEnv } from "./writer-authority.server";
@@ -37,10 +39,11 @@ export function sharingAvailable(config: RegistryConfig, env: unknown, sender: s
     authority.mode === "supabase" && authority.supabaseUrl.replace(/\/$/,"")==="https://knlbupzwcehswsuaffpj.supabase.co" && !!authority.supabaseServiceKey;
 }
 
-export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opportunity, sender: string, note: string, requestedRecipient?: string): Letter {
+export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opportunity, sender: string, note: string, requestedRecipient?: string, tokens?:EmailDecisionTokens): Letter {
   const recipient = shareRecipient(config, sender, requestedRecipient);
   if (!recipient) throw Error("Share audience unavailable");
   const name = sender === josh ? "Josh" : "Darian";
+  const links=tokens?actionLinks(productionOrigin,tokens):undefined;
   const subject = "RFP Lab | Opportunity shared by " + name + " | " + o.id;
   const link = new URL("/", productionOrigin);
   link.searchParams.set("opportunityId", o.id);
@@ -53,10 +56,10 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     ["Budget", budgetDisplay(o, data.activity)],
     ["Project timeframe", projectTimeframe(o,data)],
   ];
-  const text = ["Helping People Help | RFP Intelligence Lab", decisionEmailText(productionOrigin,o.id), ...rows.map(([k,v]) => k + ": " + v),
+  const text = ["Helping People Help | RFP Intelligence Lab", decisionEmailText(productionOrigin,o.id,links), ...rows.map(([k,v]) => k + ": " + v),
     ...(note ? ["Personal note from " + name + ":\n" + note] : []),
     "Open opportunity in Lab: " + link.href, ...(url ? ["Open RFP: " + url] : []),
-    "Recorded information, not fresh issuer verification. Opening this link does not change any decision.",
+    "Recorded information, not fresh issuer verification. Open Lab and Open RFP do not change any decision.",
   ].join("\n\n");
   // Match HPH Design 1.0.0 (src/hph.css): white surface, ink, gold rule,
   // warm canvas and the HPH primary button. Email-safe inline styles are
@@ -66,17 +69,17 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-bottom:3px solid #ccb00d;background:#ffffff"><tr>' +
     '<td width="100" style="width:100px;padding:4px 12px 14px 0;vertical-align:middle"><img src="'+escapeHtml(logo)+'" width="86" alt="Helping People Help" style="display:block;width:86px;max-width:100%;height:auto;border:0;color:#141414;font-size:12px"></td>' +
     '<td style="padding:4px 0 14px;vertical-align:middle"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#575757">Helping People Help | RFP Intelligence Lab</p><h2 style="margin:0;color:#141414;font-size:22px;line-height:1.25;font-weight:900">RFP opportunity shared</h2></td></tr></table>' +
-    decisionEmailHtml(productionOrigin,o.id) +
+    decisionEmailHtml(productionOrigin,o.id,links) +
     rows.map(([k,v])=>'<p style="margin:10px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
     (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "") +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:18px 0;border-collapse:collapse"><tr><td '+(url?'width="50%" style="padding-right:8px"':'width="100%"')+'><a style="background:#141414;color:#ffffff;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></td>' +
     (url ? '<td width="50%"><a style="background:#ffffff;color:#141414;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(url)+'">Open RFP</a></td>' : "") +
     '</tr></table>' +
-    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Opening this link does not change any decision.</p></div>';
+    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Open Lab and Open RFP do not change any decision.</p></div>';
   return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
 }
 
-type Approval = { purpose: "opportunity-share-v2"; nonce: string; id: string; sender: string; recipient: string; note: string; exp: number; hash: string };
+type Approval = { purpose: "opportunity-share-v2"; nonce: string; id: string; sender: string; recipient: string; note: string; exp: number; hash: string; tokens?:EmailDecisionTokens; version?:number; decisionRun?:string|null };
 type Codec = { seal(value: unknown): Promise<string>; open(value: string): Promise<unknown> };
 type Provider = Awaited<ReturnType<typeof gmail>>;
 type Session = { email: string; token: string; exp: number };
@@ -94,7 +97,8 @@ function validApproval(value: unknown, config: RegistryConfig, sender: string): 
     typeof a.nonce === "string" && /^[a-f0-9-]{36}$/i.test(a.nonce) &&
     validNote(a.note) && typeof a.exp === "number" && Number.isFinite(a.exp) &&
     a.exp > Date.now() && a.exp <= Date.now() + 300000 &&
-    typeof a.hash === "string" && /^[a-f0-9]{64}$/.test(a.hash);
+    typeof a.hash === "string" && /^[a-f0-9]{64}$/.test(a.hash) && validEmailDecisionTokens(a.tokens) &&
+    typeof a.version==="number"&&Number.isSafeInteger(a.version)&&a.version>0&&(a.decisionRun===null||typeof a.decisionRun==="string"&&a.decisionRun.startsWith("APP-"));
 }
 
 // Reuse the existing durable mail-attempt RPCs in a distinct share namespace.
@@ -157,11 +161,14 @@ export async function shareOpportunity(config: RegistryConfig, env: unknown, ses
   const matches = registry.opportunities.filter(o=>o.id===id&&o.version>0);
   const match=matches[0];
   if (matches.length!==1 || !match) return jsonResponse({error:"Opportunity unavailable"},409);
-  const letter = renderShareLetter(config,registry,match,session.email,note,recipient);
+  const decisionRun=latestDecisionRun(registry.activity,match.id);
+  if(approval&&(approval.version!==match.version||approval.decisionRun!==decisionRun))return jsonResponse({error:"Opportunity decision changed. Open a new preview."},409);
+  const tokens=approval?.tokens??await createEmailDecisionTokens(codec,match,registry.activity,recipient);
+  const letter = renderShareLetter(config,registry,match,session.email,note,recipient,tokens);
   const hash = await letterHash(letter);
   if (!approval) {
     const sealed = await codec.seal({purpose:"opportunity-share-v2",nonce:crypto.randomUUID(),id,sender:session.email,recipient,note,
-      exp:Math.min(session.exp,Date.now()+300000),hash} satisfies Approval);
+      exp:Math.min(session.exp,Date.now()+300000),hash,tokens,version:match.version,decisionRun} satisfies Approval);
     return jsonResponse({from:letter.from,to:letter.to[0],subject:letter.subject,text:letter.text,approval:sealed});
   }
   if (hash!==approval.hash) return jsonResponse({error:"Opportunity details changed. Refresh the preview before sending."},409);

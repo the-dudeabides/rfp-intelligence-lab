@@ -320,3 +320,91 @@ it("persists a manual note to activity and rejects stale edits",async()=>{
  expect((await decision(true,writeEnv,body))?.status).toBe(409);
  expect(stale.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
 });
+
+describe("SHARE-07 authenticated one-click decisions",()=>{
+ const path="/api/registry/email-decision";
+ const nav={"sec-fetch-user":"?1","sec-fetch-mode":"navigate","sec-fetch-dest":"document","sec-fetch-site":"cross-site"};
+ async function sealed(value:unknown){
+  const enc=new TextEncoder(),iv=crypto.getRandomValues(new Uint8Array(12));
+  const k=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("rfp-session-v1:"+env["GOOGLE_CLIENT_SECRET"])),{name:"AES-GCM"},false,["encrypt"]);
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc.encode(JSON.stringify(value)));
+  const b=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return b(iv)+"."+b(new Uint8Array(cipher));
+ }
+ async function token(action="Pursue",extra:Record<string,unknown>={}){
+  return sealed({purpose:"rfp-email-decision-v1",id:"RFP-X",recipient:"test@example.com",action,expectedVersion:1,expectedDecisionRun:null,requestId:crypto.randomUUID(),exp:Date.now()+60000,...extra});
+ }
+ async function get(token:string,cookie:string,headers:Record<string,string>=nav,method="GET"){
+  return registryGateway(new Request(origin+path+"?"+new URLSearchParams({token}),{method,headers:{cookie,...headers}}),writeEnv);
+ }
+ async function bridge(token:string,cookie:string){
+  const resp=await get(token,cookie);expect(resp?.status).toBe(200);
+  expect(resp?.headers.get("cache-control")).toContain("no-store");
+  expect(resp?.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  const page=await resp!.text();
+  expect(page).toContain("document.visibilityState");
+  expect(page).toContain("location.replace");
+  expect(page).not.toContain("Confirm Pursue");
+  const grant=page.match(/grant:"([A-Za-z0-9_.-]+)"/)?.[1];expect(grant).toBeTruthy();
+  return grant!;
+ }
+ async function post(grant:string,cookie:string,headers:Record<string,string>={}){
+  return registryGateway(new Request(origin+path,{method:"POST",headers:{origin,"sec-fetch-site":"same-origin","content-type":"application/json",cookie,...headers},body:JSON.stringify({grant})}),writeEnv);
+ }
+ it.each(["Pursue","Decline","Archive"])("records %s only after the activated, session-bound POST and returns a read-only destination",async(action)=>{
+  const cookie=await sessionCookie(true);
+  const f=registryFetch(()=>batch(),()=>Response.json({}),()=>{const call=f.mock.calls.find(c=>String(c[0]).includes("Activity!A%3AD:append"));if(!call)throw Error("Expected append");return Response.json({values:[activityHeader,baselineActivity,JSON.parse(call[1].body).values[0]]});});
+  vi.stubGlobal("fetch",f);
+  const grant=await bridge(await token(action),cookie);
+  expect(f).not.toHaveBeenCalled();
+  const result=await post(grant,cookie);
+  expect(result?.status).toBe(200);
+  expect(await result?.json()).toEqual({ok:true,destination:"/?opportunityId=RFP-X&emailAction=recorded-"+action.toLowerCase()});
+  const writes=f.mock.calls.filter(c=>String(c[0]).includes("Activity!A%3AD:append"));
+  expect(writes).toHaveLength(1);expect(JSON.parse(writes[0]![1].body).values[0].slice(0,3)).toEqual(["RFP-X",1,"APP:"+action]);
+ });
+ it("denies scanners, prefetch, wrong recipient, expired or read-only session and unactivated GET without any registry calls",async()=>{
+  const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
+  const cookie=await sessionCookie(true),t=await token();
+  const requests=[
+   await get(t,""),await get(t,cookie,{}),await get(t,cookie,{...nav,"sec-purpose":"prefetch"}),
+   await get(t,cookie,{...nav,"sec-fetch-dest":"iframe"}),await get(t,cookie,{...nav,"sec-fetch-user":"?0"}),
+   await get(t,await sessionCookie(false)),await get(t,await sessionCookie(true,"other@example.com")),
+   await get(await token("Pursue",{recipient:"other@example.com"}),cookie),
+   await get(await token("Pursue",{exp:Date.now()-1}),cookie),
+   await get(await token("Auto-Pursue"),cookie),await get(t+"x",cookie),
+   await get(t,cookie,nav,"HEAD"),
+  ];
+  for(const r of requests){expect(r?.ok).toBe(false);expect(await r?.text()).not.toContain("fetch(\"/api/registry/email-decision");}
+  expect(fetch).not.toHaveBeenCalled();
+ });
+ it("denies tampered grant, cross-origin POST, another session and direct token POST without reading registry",async()=>{
+  const f=vi.fn();vi.stubGlobal("fetch",f);
+  const cookie=await sessionCookie(true),t=await token(),grant=await bridge(t,cookie);
+  for(const r of [await post(grant+"x",cookie),await post(grant,cookie,{origin:"https://evil.example"}),await post(grant,await sessionCookie(true)),await post(t,cookie),await post(grant,cookie,{"sec-fetch-site":"cross-site"})])expect(r?.ok).toBe(false);
+  expect(f).not.toHaveBeenCalled();
+ });
+ it("rejects stale decision and record versions before appending",async()=>{
+  const cookie=await sessionCookie(true);
+  const first=await bridge(await token("Pursue",{expectedVersion:2}),cookie);
+  const second=await bridge(await token("Pursue"),cookie);
+  const f=registryFetch(()=>batch(),()=>batch([baselineActivity,["RFP-X",1,"APP:Shortlist","APP-newer"]]));
+  vi.stubGlobal("fetch",f);
+  expect((await post(first,cookie))?.status).toBe(409);
+  expect((await post(second,cookie))?.status).toBe(409);
+  expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+ });
+ it("an existing decision opens its destination without another write",async()=>{
+  const cookie=await sessionCookie(true),run="APP-already-pursued",grant=await bridge(await token("Pursue",{expectedDecisionRun:run}),cookie);
+  const f=registryFetch(()=>batch([baselineActivity,["RFP-X",1,"APP:Pursue",run]]));vi.stubGlobal("fetch",f);
+  const r=await post(grant,cookie);expect(r?.status).toBe(200);
+  expect(await r?.json()).toEqual({ok:true,destination:"/?opportunityId=RFP-X&emailAction=recorded-pursue"});
+  expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+ });
+ it("replays the same email link without appending a duplicate",async()=>{
+  const req=crypto.randomUUID(),cookie=await sessionCookie(true),t=await token("Pursue",{requestId:req}),grant=await bridge(t,cookie);
+  const f=registryFetch(()=>batch([baselineActivity,["RFP-X",1,"APP:Pursue","APP-prior-"+req]]));vi.stubGlobal("fetch",f);
+  expect((await post(grant,cookie))?.status).toBe(200);
+  expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
+ });
+});
