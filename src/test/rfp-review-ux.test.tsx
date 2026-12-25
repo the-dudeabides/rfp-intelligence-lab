@@ -40,6 +40,34 @@ describe("review experience",()=>{
   expect(screen.getByRole("button",{name:/In pursuit 1/})).toBeTruthy();
   expect(screen.getByRole("button",{name:/Awaiting your decision 1/})).toBeTruthy();
  });
+ it("hides action controls in Pursuit while preserving opportunity review controls elsewhere",async()=>{
+  const snapshot={...initial(),shareEnabled:true};
+  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
+  const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));
+  vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
+  const checkPursuit=()=>{
+   const table=screen.getByRole("table");
+   expect(within(table).getByText("City of Alpharetta")).toBeTruthy();
+   expect(within(table).getByTestId("decision-cell").textContent).toBe("Pursue");
+   expect(within(table).queryByRole("columnheader",{name:"Actions"})).toBeNull();
+   for(const name of [/^Share /,"Pursue","Auto-Pursue","Decline","Archive"]){
+    expect(within(table).queryByRole("button",{name})).toBeNull();
+   }
+   expect(within(table).queryByText("Example Beta")).toBeNull();
+  };
+  click(/^Pursuit$/);checkPursuit();
+  click(/^Overview$/);click(/In pursuit 1/);checkPursuit();
+  click(/^Opportunities$/);click("Show all opportunities and advanced fields");
+  const table=screen.getByRole("table");
+  expect(within(table).getByRole("columnheader",{name:"Actions"})).toBeTruthy();
+  const pending=within(table).getByText("Example Beta").closest("tr")!;
+  for(const name of ["Share Example Beta","Pursue","Auto-Pursue","Decline","Archive"]){
+   expect(within(pending).getByRole("button",{name})).toBeTruthy();
+  }
+  expect(fetcher).toHaveBeenCalledTimes(1);
+ });
  it("retains a failed decision in the queue and surfaces the server error",async()=>{
   vi.stubGlobal("fetch",vi.fn(async(_url:string,opts?:RequestInit)=>opts?.method==="POST"?Response.json({error:"Writer busy"},{status:423}):Response.json(initial())));
   render(<RfpWorkspace/>);
