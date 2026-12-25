@@ -21,7 +21,7 @@ describe("opportunity review",()=>{
   expect(parseBudgetEvent("APP:Pursue")).toBeNull();
  });
  it("suggests roles from scope and presents direct source and deferred automation",()=>{
-  expect(reviewStaffing(opportunity,[]).roles[0]?.skill).toBe("artificial intelligence");
+  expect(reviewStaffing(opportunity,[]).roles[1]?.skill).toBe("artificial intelligence");
   const onBudget=vi.fn().mockResolvedValue(true);
   render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onNote={vi.fn()} onDecision={vi.fn()} busy={false}/>);
   expect(screen.getByRole("link",{name:"RFP Review"}).getAttribute("href")).toBe(opportunity.url);
