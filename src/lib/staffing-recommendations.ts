@@ -101,7 +101,7 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
   const existing=groups.find(g=>g[0]!.signal.skill===w.signal.skill);
   if(existing){existing.push(w);continue;}
   // Engagement is separate only where clearly required and the budget allows.
-  const separate=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/stakeholder|community engagement|public engagement|facilitat|training|coaching|financial sustainability|cost modeling|financing/i.test(w.evidence));
+  const separate=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/stakeholder|community engagement|public engagement|facilitat|training|coaching|financial sustainability|cost modeling|financing/i.test(source));
   if(groups.length===0||(groups.length<cap&&separate))groups.push([w]);else groups[0]!.push(w);
  }
  // Preserve the procurement's specific subject on short records (rather
