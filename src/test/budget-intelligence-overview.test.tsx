@@ -142,9 +142,9 @@ describe("Budget Intelligence Overview", () => {
     const decisionButtons = within(screen.getByRole("table"))
       .getAllByRole("button")
       .filter((button) =>
-        ["Archive", "Shortlist", "Pursue", "Decline"].includes(button.textContent ?? ""),
+        ["Pursue", "Auto-Pursue", "Decline", "Archive"].includes(button.textContent ?? ""),
       );
-    expect(decisionButtons).toHaveLength(4);
+    expect(decisionButtons.map(b=>b.textContent)).toEqual(["Pursue","Auto-Pursue","Decline","Archive"]);
     for (const button of decisionButtons) expect(button).toHaveProperty("disabled", true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

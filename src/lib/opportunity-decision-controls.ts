@@ -3,9 +3,9 @@ import { safeUrl, evidenceFor, type Opportunity, type Registry } from "./registr
 // Only a deliberately recorded, source-associated issuer period is displayed.
 // Never derive contract length from a due date, scope, budget or fit score.
 export function projectTimeframe(o: Opportunity, data: Registry): string {
- const sources = new Set([safeUrl(o.url), ...evidenceFor(data,o.id).map(e=>e.url)].filter(Boolean));
+ const sources = new Set([safeUrl(o.url), ...evidenceFor({...data,evidence:data.evidence??[]},o.id).map(e=>e.url)].filter(Boolean));
  const candidates = [o.notes];
- for(const r of data.activity.slice(1)){
+ for(const r of (data.activity??[]).slice(1)){
   if(r[0]!==o.id || !r[3]?.startsWith("NOTE-") || !r[2]?.startsWith("NOTE:"))continue;
   try{const note=JSON.parse(r[2].slice(5));if(typeof note.text==="string")candidates.push(note.text);}catch{/* Invalid historical note */}
  }

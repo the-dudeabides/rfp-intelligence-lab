@@ -296,9 +296,14 @@ describe("RFP production certification regressions", () => {
       discoveryRunId: "SYN",
       recipientEmail: "josh.hirsch@gmail.com",
     });
-    expect(rendered.html).toContain("Interested");
-    expect(rendered.html).toContain("Don't Pursue");
+    expect(rendered.html).toContain("Auto-Pursue (not available)");
+    expect(rendered.html).toContain("Project timeframe:");
+    expect(rendered.html).toContain("Decline");
+    expect(rendered.html).toContain("Archive");
     expect(rendered.html).toContain("Synthetic Certification Issuer");
-    expect(rendered.html).toContain("emailAction=shortlist");
+    expect(rendered.html).toContain("emailAction=pursue");
+    expect(rendered.html).toContain("emailAction=decline");
+    expect(rendered.html).toContain("emailAction=archive");
+    expect(rendered.html).not.toContain("emailAction=shortlist");
   });
 });
