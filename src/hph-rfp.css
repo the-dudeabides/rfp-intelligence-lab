@@ -87,3 +87,16 @@
   .hph-rfp :is(.rfp-sticky-section-heading,.rfp-sticky-table-mirror){top:0}
   .hph-rfp section[id]{scroll-margin-block-start:8px}
 }
+
+/* UX-13: dashboard cards are navigation, not duplicate opportunity lists. */
+.hph-rfp .rfp-dashboard-card{position:relative;transition:background-color .15s,border-color .15s,box-shadow .15s;min-width:0;padding-right:2.5rem}
+.hph-rfp .rfp-dashboard-card:not(:disabled){cursor:pointer}
+.hph-rfp .rfp-dashboard-card:not(:disabled):is(:hover,:focus-visible){background:#f8f3d7;border-color:#9d8612;box-shadow:0 2px 6px #0001}
+.hph-rfp .rfp-dashboard-card:focus-visible,.hph-rfp .rfp-section-toggle:focus-visible{outline:3px solid #806a08;outline-offset:3px}
+.hph-rfp .rfp-card-arrow{position:absolute;right:1rem;top:1rem;color:#6b6243}
+.hph-rfp .rfp-dashboard-card:disabled .rfp-card-arrow{visibility:hidden}
+.hph-rfp .rfp-section-toggle{display:flex;align-items:center;gap:.65rem;width:100%;min-height:40px;text-align:left;cursor:pointer}
+.hph-rfp .rfp-section-toggle>svg{margin-left:auto;flex-shrink:0}
+.hph-rfp .rfp-section-count{font-size:.875rem;font-weight:600;color:#555;background:#eeece2;border-radius:1rem;padding:1px 9px}
+.hph-rfp .rfp-deadline-badge{display:inline-block;border-radius:4px;padding:0 6px;background:#fff0cf;color:#724200;font-weight:600}
+.hph-rfp .rfp-deadline-badge[data-urgency="urgent"]{background:#fce3e0;color:#951c1c}
