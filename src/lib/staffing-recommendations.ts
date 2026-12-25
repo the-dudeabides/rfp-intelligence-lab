@@ -4,7 +4,7 @@
 // model, invented deliverable, candidate, fee, or registry mutation is needed.
 export type StaffingRole = { label: string; duties: string; skill: string };
 export type StaffingBudget = { amount: number | null; basis: "reported" | "published" | "range" | "qualified" | "unknown" };
-export type StaffingPlan = { roles: StaffingRole[]; cap: number; provisional: boolean; budget: StaffingBudget; eligibilityWarning: boolean };
+export type StaffingPlan = { roles: StaffingRole[]; provisional: boolean; budget: StaffingBudget; eligibilityWarning: boolean; commercialReview: boolean };
 type Signal = { tag: string; pattern: RegExp; skill: string; group: string; priority: number };
 const signal = (tag:string,pattern:RegExp,skill:string,group:string,priority=5):Signal=>({tag,pattern,skill,group,priority});
 const signals:Signal[]=[
@@ -33,6 +33,9 @@ const signals:Signal[]=[
  signal("Training & capacity building",/\btraining\b|coaching|curriculum|capacity[- ]building|accessible lessons|learning\/events|learning needs/i,"organizational development","learning",8),
  signal("Competency development & succession",/competency development|succession framework|succession planning|mediator pathways/i,"organizational development","governance",10),
  signal("Governance & operating model",/distributed network|multilevel governance|organizational governance|operating model|organizational renewal|governance framework|stewardship/i,"organizational development","governance",8),
+ signal("Cybersecurity & privacy",/cybersecurity|information security assessment|security architecture|privacy impact assessment|penetration test|security audit/i,"technology consulting","security",10),
+ signal("Accessibility & inclusive design",/accessibility audit|accessibility remediation|WCAG(?:\s+\d| compliance)|accessible design|accessibility testing/i,"web development","accessibility",10),
+ signal("Change management & adoption",/change management|change readiness|change communications|organizational change strategy/i,"organizational development","change",9),
  signal("Procurement transformation",/procurement transformation|procurement optimization|procurement (?:consulting|advisory)|spend analytics/i,"technology consulting","procurement",10),
  signal("Strategic & operational planning",/strategic (?:and operational |and business )?planning|strategic plan|organizational strateg|operational planning|strategic agenda|business plan|strategy development|strategic priorities|goal-setting|national plan|health prevention.*action plan/i,"strategic planning","strategy",9),
  signal("Financial sustainability & modeling",/financial sustainability|funding scenarios|cost modeling|financing|nonprofit sustainability/i,"finance","finance",8),
@@ -54,12 +57,24 @@ function matchedEvidence(fragments:string[],pattern:RegExp):string {
  const near=Math.max(0,m.index-28);const start=near===0?0:found.lastIndexOf(" ",near)+1;const phrase=found.slice(start).trim();
  return clip((start?"…":"")+phrase,125).replace(/\.$/,"");
 }
-// Budget is a bounded, continuous influence, never a mandatory staffing cut-off.
-// A strong independent delivery discipline can justify an additional specialist
-// even on a modest budget; a large budget never creates an unnecessary role.
-function budgetInfluence(b:StaffingBudget):number{
- if(b.amount===null||b.basis==="unknown"||b.basis==="qualified")return -0.35;
- return Math.max(-1.5,Math.min(1.5,Math.log10(Math.max(1,b.amount)/40000)));
+// Directional commercial comparison only. These are illustrative planning
+// assumptions, not HPH actual rates, hours, margins, or a quote. Nothing is
+// assigned/priced or saved. Work and coordination both create effort; budget
+// influences the trade-off continuously, not through budget or headcount bands.
+const planningRate=175, contributionReserve=0.25, principalHours=12, coordinationHours=8;
+function effort(w:Workstream):number{
+ const evidence=w.evidence;
+ const implementation=/\b(?:build|develop|implement|migrat|integrat|design|deliver|test|remediat|deploy|configure)\w*\b/i.test(evidence);
+ return (w.signal.priority>=8?20:10)+(implementation?16:0)+(evidence.length>90?6:0);
+}
+function planningCost(work:Workstream[],roleCount:number):number{
+ return (principalHours+work.reduce((n,w)=>n+effort(w),0)+coordinationHours*roleCount)*planningRate/(1-contributionReserve);
+}
+function budgetPressure(b:StaffingBudget,cost:number):number{
+ if(b.amount===null||b.basis==="unknown"||b.basis==="qualified")return 0.45;
+ // Smoothly penalize coordination where the work already strains the fee.
+ // No budget/headcount cap: independent critical work may still win.
+ return 2.8*Math.log1p(Math.max(0,cost/Math.max(1,b.amount)-1));
 }
 export const PRINCIPAL_LABEL="Principal (Darian Rodriguez Heyman)";
 const single=/\b(?:individual consultant only|single consultant|one consultant|part-time consulting contract|fractional (?:fundraising|development)|executive in residence|grant writing contractor)\b/i;
@@ -68,7 +83,6 @@ type Workstream={signal:Signal; evidence:string};
 export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPlan {
  const source=clean(scope);
  const fragments=sourceFragments(scope);
- const cap=3; // Principal plus one or two scope delivery roles.
  const eligibilityWarning=single.test(source);
  const best=new Map<string,Workstream>();
  for(const s of signals){
@@ -96,7 +110,12 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
  const principal:StaffingRole={label:PRINCIPAL_LABEL,skill:"project management",duties:"Lead the client relationship, strategic oversight, quality assurance and final delivery review."};
  const principalWork:Workstream[]=[];
  const delivery=work.filter(w=>{
-  if(work.length>1&&w!==work[0]&&["engagement","implementation","strategy"].includes(w.signal.group)){
+  // Engagement strategy and planning usually belong with principal oversight.
+  // When the scope explicitly calls for substantial independent facilitation
+  // or strategy delivery, preserve it as an eligible delivery workstream.
+  const materialEngagement=w.signal.group==="engagement"&&/multiple (?:workshops|sessions|interviews)|(?:conduct|facilitate|deliver|lead) (?:stakeholder |community |public )?(?:workshops|listening sessions|interviews)|focus groups|community consultations/i.test(w.evidence);
+  const materialStrategy=w.signal.group==="strategy"&&/develop (?:a |the )?(?:strategic (?:and operational )?plan|business plan)|deliver (?:a |the )?strategic plan/i.test(w.evidence);
+  if(work.length>1&&w!==work[0]&&["engagement","implementation","strategy"].includes(w.signal.group)&&!materialEngagement&&!materialStrategy){
    principalWork.push(w);return false;
   }
   return true;
@@ -104,21 +123,53 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
  if(principalWork.length)principal.duties=clip(principal.duties+" Oversee "+principalWork.map(w=>w.signal.tag.toLowerCase()).join(", ")+"; scope: "+principalWork.map(w=>w.evidence).filter(Boolean).join("; "),300);
  if(!delivery.length){
   const duties=!source||uninformative.test(source)?"Confirm the actual scope, deliverables and specialist expertise before assigning a consultant.":"Clarify the required delivery expertise and outputs. Recorded scope: "+clip(source,210);
-  return {roles:[principal,{label:"Delivery specialist (scope to confirm)",duties,skill:"project management"}],cap,provisional:true,budget,eligibilityWarning};
+  return {roles:[principal,{label:"Delivery specialist (scope to confirm)",duties,skill:"project management"}],provisional:true,budget,eligibilityWarning,commercialReview:false};
  }
- // One delivery owner is always present. A second is recommended only for a
- // materially different discipline, with budget modestly influencing the
- // decision. Budget and actual scope drive recommendations, not fee bands.
+ // Distinguish specialties, not just broad directory competency names.
+ // Salesforce, data governance, security, and enterprise systems can all
+ // share a technology-consulting competency but be different deliverables.
+ const namedSystem=work.find(w=>["crm","enterprise","knowledge"].includes(w.signal.group));
+ const family=(w:Workstream):string=>{
+  const {skill,group}=w.signal;
+  if(skill==="technology consulting"){
+   if(group==="data-platform"&&namedSystem&&(namedSystem.signal.pattern.test(w.evidence)&&!/data (?:warehouse|lake)|separate data (?:architecture|infrastructure|platform)/i.test(w.evidence)||!/data (?:warehouse|lake|architecture|infrastructure|platform)/i.test(w.evidence)))return namedSystem.signal.group;
+   return group;
+  }
+  // Assessment/research and communications/content are usually combined.
+  // Accessibility is independent only when testing/remediation is stated.
+  if(group==="accessibility")return "accessibility";
+  return skill;
+ };
+ const related=(a:Workstream,b:Workstream):number=>{
+  if(family(a)===family(b))return 3;
+  if(a.signal.skill===b.signal.skill)return 2;
+  const pair=new Set([a.signal.group,b.signal.group]);
+  if(["evaluation","assessment","research","engagement","strategy","governance","learning","change","implementation"].filter(g=>pair.has(g)).length===2)return 1;
+  if(["crm","enterprise","data-platform","technical","security","knowledge","data-governance","web","accessibility","ai"].filter(g=>pair.has(g)).length===2)return 1;
+  return 0;
+ };
  const groups:Workstream[][]=[];
- const supporting=new Set(["implementation","engagement","learning","finance"]);
- const influence=budgetInfluence(budget);
+ // An explicit short delivery window can make parallel expertise more useful.
+ // Never use the proposal submission deadline as the project duration.
+ const compressed=/\b(?:within|in) (?:two|three|four|[2-4]) weeks\b|\b(?:two|three|four|[2-4])[- ]week (?:delivery|engagement|implementation|project)\b/i.test(source);
  for(const w of delivery){
-  const existing=groups.find(g=>g[0]!.signal.skill===w.signal.skill);
+  const existing=groups.find(g=>family(g[0]!)===family(w));
   if(existing){existing.push(w);continue;}
-  const distinct=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/training|coaching|financial sustainability|cost modeling|financing/i.test(source));
-  const score=w.signal.priority+(w.evidence.length>=75?0.5:0)+influence;
-  if(groups.length===0||(groups.length<2&&distinct&&score>=9.25&&!eligibilityWarning))groups.push([w]);else groups[0]!.push(w);
+  if(!groups.length){groups.push([w]);continue;}
+  const closest=groups.map(g=>({g,affinity:Math.max(...g.map(v=>related(w,v)))})).sort((a,b)=>b.affinity-a.affinity||a.g.length-b.g.length)[0]!;
+  const explicit=/\b(?:build|develop|implement|migrat|integrat|design|deliver|test|remediat|deploy|configure|conduct|evaluate|assess|audit)\w*\b/i.test(w.evidence);
+  const distinct=w.signal.priority>=8;
+  const value=(w.signal.priority-5)*0.8+(explicit?0.8:0)+(w.evidence.length>=75?0.35:0)+(closest.affinity===0?0.55:0)+(compressed?0.5:0);
+  const coordination=2.45+0.5*Math.log1p(groups.length);
+  const commercial=budgetPressure(budget,planningCost(work,groups.length+1));
+  // Every materially independent workstream competes for its own role;
+  // compatible responsibilities consolidate when separate staffing adds
+  // too little delivery value relative to the coordination and fee burden.
+  if(distinct&&value>coordination+commercial&&!eligibilityWarning)groups.push([w]);
+  else closest.g.push(w);
  }
+ const reliableBudget=budget.amount!==null&&budget.basis!=="unknown"&&budget.basis!=="qualified";
+ const commercialReview=reliableBudget&&planningCost(work,groups.length)>budget.amount!;
  // Preserve the procurement's specific subject on short records (rather
  // than naming every evaluation bid "Evaluation Specialist"). Longer scope
  // records yield composable workstream titles with evidence-specific duties.
@@ -138,8 +189,8 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
   const label=clip(title+(i===0?" lead":" specialist"),150);
   const unique=[...new Set(g.map(w=>w.evidence).filter(Boolean))];
   const evidence=unique.map(e=>clip(e,125)).join("; ");
-  const duties=clip(g.map(actionFor).join("; ")+". RFP scope: "+evidence,300);
+  const duties=clip(g.map(actionFor).join("; ")+". RFP scope: "+evidence,600);
   return {label,duties,skill:primary.skill};
  });
- return {roles:[principal,...roles],cap,provisional,budget,eligibilityWarning};
+ return {roles:[principal,...roles],provisional:provisional||commercialReview,budget,eligibilityWarning,commercialReview};
 }
