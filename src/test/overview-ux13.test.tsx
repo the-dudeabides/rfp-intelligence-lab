@@ -26,6 +26,16 @@ describe("UX-13 Overview command center",()=>{
   expect(summaries[1]).toContain("Pursued issuer");expect(summaries[1]).toContain("In pursuit");
   expect(due().querySelectorAll("[data-urgency=urgent]")).toHaveLength(1);
   expect(due().querySelectorAll("[data-urgency=soon]")).toHaveLength(1);
+  // The old pilot price calculator and research brief must not render even
+  // after the upcoming deadline record is expanded.
+  const entry=due().querySelector("details")!;
+  fireEvent.click(entry.querySelector("summary")!);
+  expect(entry.open).toBe(true);
+  expect(within(entry).queryByText(/Budget intelligence/i)).toBeNull();
+  expect(within(entry).queryByText(/Illustrative labor pricing calculator/i)).toBeNull();
+  expect(within(entry).queryByText(/Open manual research brief/i)).toBeNull();
+  expect(within(entry).getByText(/\$25K \(published\)/)).toBeTruthy();
+  expect(within(entry).getByRole("button",{name:"Open Same issuer in Opportunities"})).toBeTruthy();
  });
  it("remembers collapsed sections, and the deadline KPI reopens and focuses the agenda",async()=>{
   const ui=await load();const toggle=()=>within(due()).getByRole("button",{name:"Due within 7 days"});
