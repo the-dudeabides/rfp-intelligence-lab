@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {budgetDisplay,publishedCeiling,reviewDeadlineDay,reviewDisposition,reviewRoles,scopeDetail,budgetEvent} from "@/lib/opportunity-review";
+import {budgetDisplay,publishedCeiling,reviewDeadlineDay,reviewDisposition,reviewStaffing,scopeDetail,budgetEvent} from "@/lib/opportunity-review";
 import type {Opportunity} from "@/lib/registry-model";
 const base:Opportunity={id:"RFP-ALPHA",issuer:"City of Alpharetta",scope:"AI assessment roadmap",type:"RFP",deadline:"2027-01-07 00:30 ET",budget:null,basis:"Unknown",state:"Research",notes:"",url:"https://example.org",version:1};
 describe("UX-02 shared presentation",()=>{
@@ -26,7 +26,8 @@ describe("UX-02 shared presentation",()=>{
   const o={...base,issuer:"The Lawyering Project",scope:"Strategic planning"};
   expect(scopeDetail(o).components).toHaveLength(4);
   expect(scopeDetail(o).source).toContain("workable.com");
-  expect(reviewRoles(o)).toContain("Stakeholder engagement facilitator");
-  expect(reviewRoles(base)).toContain("AI strategy and governance lead");
+  expect(reviewStaffing(o,[]).roles.some(r=>/stakeholder|facilitat/i.test(r.duties))).toBe(true);
+  expect(reviewStaffing(base,[]).roles[0]?.skill).toBe("artificial intelligence");
  });
 });
+

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { budgetEvent, displayReviewDeadline, latestBudgetReport, parseBudgetEvent, suggestedReviewRoles, validBudgetReport } from "@/lib/opportunity-review";
+import { budgetEvent, displayReviewDeadline, latestBudgetReport, parseBudgetEvent, reviewStaffing, validBudgetReport } from "@/lib/opportunity-review";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
 import type { Opportunity, Registry } from "@/lib/registry-model";
 afterEach(cleanup);
@@ -21,7 +21,7 @@ describe("opportunity review",()=>{
   expect(parseBudgetEvent("APP:Pursue")).toBeNull();
  });
  it("suggests roles from scope and presents direct source and deferred automation",()=>{
-  expect(suggestedReviewRoles(opportunity.scope)).toContain("AI strategy and governance lead");
+  expect(reviewStaffing(opportunity,[]).roles[0]?.skill).toBe("artificial intelligence");
   const onBudget=vi.fn().mockResolvedValue(true);
   render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onNote={vi.fn()} onDecision={vi.fn()} busy={false}/>);
   expect(screen.getByRole("link",{name:"RFP Review"}).getAttribute("href")).toBe(opportunity.url);
@@ -33,4 +33,5 @@ describe("opportunity review",()=>{
   expect(onBudget).toHaveBeenCalledWith("RFP-X",{amount:80000,note:"Issuer call"});
  });
 });
+
 

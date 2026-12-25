@@ -177,7 +177,7 @@ describe("review experience",()=>{
   expect(url.pathname).toBe("/consultants/consultants.html");
   expect(url.searchParams.get("opportunity")).toBe("RFP-ALPHA");
   const context=JSON.parse(new URLSearchParams(url.hash.slice(1)).get("context")!);
-  expect(context).toMatchObject({id:"RFP-ALPHA",issuer:"City of Alpharetta",version:2,snapshot:{deadline:"1/7/27 7:00 AM PT",disposition:"Active opportunities"}});
+  expect(context).toMatchObject({id:"RFP-ALPHA",issuer:"City of Alpharetta",version:3,snapshot:{deadline:"1/7/27 7:00 AM PT",disposition:"Active opportunities"}});
   expect(context.roles.map((r:{label:string;duties:string})=>r.label+" · "+r.duties)).toEqual(originalRoles);
   const pursuitSection=within(alpha).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   expect(within(pursuitSection).getAllByRole("listitem").map(x=>x.textContent)).toEqual(originalRoles);
@@ -282,3 +282,4 @@ describe("review experience",()=>{
   expect(fetcher).toHaveBeenCalledTimes(1);
  },20000);
 });
+

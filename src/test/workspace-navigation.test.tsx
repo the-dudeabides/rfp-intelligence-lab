@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WorkspaceNavigation, primaryViews, supportingViews } from "@/components/workspace-navigation";
-import { scopeSynopsis, suggestedResponsibility } from "@/lib/opportunity-review";
+import { scopeSynopsis } from "@/lib/opportunity-review";
 
 describe("workspace navigation",()=>{
  it("keeps supporting views under More and selects them without losing primary navigation",()=>{
@@ -32,6 +32,7 @@ describe("scope synopsis",()=>{
   expect(scopeSynopsis("Plan research. Engage stakeholders. Deliver a report.")).toBe("Plan research. Engage stakeholders.");
   expect(scopeSynopsis("  ")).toBe("No scope recorded.");
   expect(scopeSynopsis("word ".repeat(100)).length).toBeLessThanOrEqual(360);
-  expect(suggestedResponsibility("Unknown")).toContain("Confirm");
+
  });
 });
+

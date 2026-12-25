@@ -1,6 +1,7 @@
 import { budgetFacts, comparableCeiling } from "./budget-facts";
 import type { Opportunity } from "./registry-model";
 import { deadlineInstant, deadlineParts } from "./deadline";
+import { recommendStaffing, type StaffingBudget } from "./staffing-recommendations";
 
 export type BudgetReport = { amount: number; note: string };
 const prefix = "Budget report:";
@@ -33,18 +34,6 @@ export function latestBudgetReport(activity: unknown[][], id: string): {report: 
   return result;
 }
 
-// These are suggestions from recorded scope text, never assignments or verified qualifications.
-export function suggestedReviewRoles(scope: string): string[] {
-  const rules: [RegExp, string][] = [
-    [/\b(ai|artificial intelligence|machine learning)\b/i, "AI strategy and governance lead"],
-    [/\b(data|analytics|evaluation|research)\b/i, "Data and research specialist"],
-    [/\b(organizational|workforce|training|learning)\b/i, "Organizational development and learning specialist"],
-    [/\b(facilitation|stakeholder|community|engagement)\b/i, "Stakeholder engagement facilitator"],
-    [/\b(software|systems|integration|technology|platform)\b/i, "Technology and integration lead"],
-    [/\b(strategy|strategic|planning)\b/i, "Strategy and planning lead"],
-  ];
-  return ["Project lead", ...rules.filter(([pattern])=>pattern.test(scope)).map(([,role])=>role)];
-}
 export function awaitingDecision(o: Opportunity): boolean {
   return !o.decision || o.decision === "Restore";
 }
@@ -128,20 +117,6 @@ export function latestManualNote(activity: unknown[][], id: string): {note:Manua
   }
   return found;
 }
-const responsibilities: Record<string,string> = {
-  "Project lead":"Coordinate delivery, schedule and client communication.",
-  "AI strategy and governance lead":"Review AI strategy and governance requirements.",
-  "Data and research specialist":"Plan evidence collection and analysis.",
-  "Organizational development and learning specialist":"Assess organizational learning and change needs.",
-  "Stakeholder engagement facilitator":"Plan stakeholder engagement and facilitation.",
-  "Technology and integration lead":"Review technical requirements and integration needs.",
-  "Strategy and planning lead":"Develop strategic planning activities and deliverables.",
-};
-export function suggestedResponsibility(role:string):string {
-  return responsibilities[role]??"Confirm responsibilities against the RFP.";
-}
-
-
 // Shared presentation rules for the overview and registry views.
 export function reviewDisposition(o: Opportunity): "Active opportunities" | "Awaiting your decision" | "Other" {
   if (["Archive", "Decline"].includes(o.decision ?? "")) return "Other";
@@ -180,7 +155,19 @@ export function reviewDeadlineDay(raw: string): string {
   return deadlineParts(raw)?.day ?? (/^rolling\b/i.test(raw.trim()) ? "Rolling" : "Unknown");
 }
 
-export function reviewRoles(o: Opportunity): string[] {
-  const scope=scopeDetail(o);
-  return suggestedReviewRoles([o.scope,scope.overview,...scope.components].join(" "));
+// Latest manual working budget overrides source figures. A range uses its
+// lower bound; qualified annual/optional limits are not extrapolated.
+export function staffingBudget(o:Opportunity,activity:unknown[][]):StaffingBudget {
+ const manual=latestBudgetReport(activity,o.id);
+ if(manual)return {amount:manual.report.amount,basis:"reported"};
+ const facts=budgetFacts(o);
+ if(facts.kind==="range")return {amount:facts.low,basis:"range"};
+ if(facts.kind==="published")return {amount:facts.amount,basis:"published"};
+ if(facts.kind==="ceiling")return {amount:facts.amount,basis:facts.qualified||/optional|conditional|no guaranteed/i.test(o.basis)?"qualified":"published"};
+ return {amount:null,basis:"unknown"};
+}
+export function reviewStaffing(o:Opportunity,activity:unknown[][]){
+ const detail=scopeDetail(o);
+ const scope=detail.source?[o.scope,detail.overview,...detail.components].join("; "):o.scope;
+ return recommendStaffing(scope,staffingBudget(o,activity));
 }
