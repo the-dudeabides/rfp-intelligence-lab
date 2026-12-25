@@ -265,3 +265,24 @@ describe("Email opportunity deep links", () => {
     );
   });
 });
+
+describe("read-only one-click email results",()=>{
+ it.each([["pursue","Pursue","Pursuit"],["decline","Decline","Archive"],["archive","Archive","Archive"]])("opens the full %s destination without another confirmation or POST",async(intent,action,destination)=>{
+  const data=structuredClone(fixture);
+  data.activity.push([id,"7","APP:"+action,"APP-existing"],[id+"-OTHER","2","APP:"+action,"APP-other"]);
+  const {fetchMock}=await setup("recorded-"+intent,id,data);
+  await screen.findByText(action+" is recorded in the registry. Opened "+destination+".");
+  expect(screen.getByRole("heading",{level:1}).textContent).toBe(destination);
+  expect(screen.getByText("2 matching records")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:/Confirm/})).toBeNull();
+  expect(writes(fetchMock)).toHaveLength(0);
+ });
+ it("does not claim a decision or offer another confirmation when a newer decision differs",async()=>{
+  const data=structuredClone(fixture);
+  data.activity.push([id,"7","APP:Decline","APP-newer"]);
+  const {fetchMock}=await setup("recorded-pursue",id,data);
+  await screen.findByText("The current registry decision differs from the email result. No new decision submitted.");
+  expect(screen.queryByRole("button",{name:/Confirm/})).toBeNull();
+  expect(writes(fetchMock)).toHaveLength(0);
+ });
+});

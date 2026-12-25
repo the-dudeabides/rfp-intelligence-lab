@@ -10,6 +10,7 @@ import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
 import { registryConfig as fullRegistryConfig } from "./registry-config.server";
 import { parseWriterCoordinationRows } from "./sheets-registry.server";
 import { sharingAvailable, shareOpportunity } from "./opportunity-share.server";
+import { EMAIL_DECISION_PATH, handleEmailDecision } from "./email-decision.server";
 // Server-only OAuth gateway. No credentials or tokens are returned to client JavaScript.
 type Config = { clientId: string; secret: string; sheet: string; redirect: string; allowed: string[]; writeEnabled:boolean; writerMode:string };
 type Session = { token: string; email: string; exp: number; writable?:boolean };
@@ -72,9 +73,9 @@ async function googleGrant(c:Config,returnTo:string,hubEmail?:string,silent=fals
       return redirect(target.toString(),[clearFlow,set("__Host-rfp-flow",await seal(c,{state,verifier,exp:Date.now()+600000,returnTo,hubEmail,silent}),600),set("__Host-rfp-session","",0)]);
 }
 
-export async function registryGateway(req:Request,env:unknown):Promise<Response|null>{
+export async function registryGateway(req:Request,env:unknown,trustedEmailDecision=false):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share"].includes(path))return null;
+  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share",EMAIL_DECISION_PATH].includes(path))return null;
   const c=config(env);
   if(!c)return json({error:"Registry configuration incomplete"},503);
   if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
@@ -118,6 +119,11 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
     if(path==="/api/auth/logout" && req.method==="POST"){
       if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
       return redirect("/",[set("__Host-rfp-session","",0),set("__Host-rfp-flow","",0)]);
+    }
+    if(path===EMAIL_DECISION_PATH){
+      const sessionValue=cookie(req,"__Host-rfp-session");
+      const session=await open(c,sessionValue) as Session|null;
+      return await handleEmailDecision(req,session,sessionValue,c.allowed,c.writeEnabled,{seal:value=>seal(c,value),open:value=>open(c,value)},body=>registryGateway(new Request(url.origin+"/api/registry/decision",{method:"POST",headers:{origin:url.origin,"Content-Type":"application/json",cookie:"__Host-rfp-session="+sessionValue},body:JSON.stringify(body)}),env,true));
     }
     if(path==="/api/registry/share" && req.method==="POST"){
       if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
@@ -181,7 +187,11 @@ export async function registryGateway(req:Request,env:unknown):Promise<Response|
       let permitted:PursuitAction[]=[];
       try{
         const current=parseRegistry({...snap,retrievedAt:transitionAt.toISOString()}).opportunities.filter(o=>o.id===body.id);
-        if(current.length===1&&current[0])permitted=allowedDecisionActions(current[0],transitionAt);
+        if(current.length===1&&current[0]){
+          const existing=latestDecisionRun(snap.activity,body.id);
+          if(trustedEmailDecision&&existing&&current[0].decision===body.action)return json({ok:true,run:existing,replayed:true});
+          permitted=allowedDecisionActions(current[0],transitionAt);
+        }
       }catch{return json({error:"Registry schema unavailable"},409);}
       if(body.action==="Note"){
         if(!permitted.some(a=>a==="Pursue")||(latestManualNote(a,body.id)?.run??null)!==body.expectedNoteRun)return json({error:"Note changed or unavailable; refresh before retrying"},409);
