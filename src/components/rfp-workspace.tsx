@@ -1,4 +1,6 @@
 import { deadlineInstant } from "@/lib/deadline";
+import { EuropeanEngagementTag, EuropeanEngagementDetails } from "@/components/european-engagement-tag";
+import { displayEngagementScope, isEuropeanEngagement } from "@/lib/european-engagement";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
 import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, sourceBudgetDisplay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
@@ -35,11 +37,12 @@ function compareOpportunityDeadlines(a:Opportunity,b:Opportunity){
 }
 function OpportunityList({items,now,data,onOpen,onDecision,onMove,busy}:{items:Opportunity[];now:Date;data:Registry;onOpen?:(o:Opportunity)=>void;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;busy:boolean}){
  return <div className="grid gap-3">{items.map(o=>{const d=daysLeft(o.deadline,now),disposition=reviewDisposition(o);return <details key={o.id} className={panel}>
-   <summary className="cursor-pointer"><span className="font-semibold">{o.issuer}</span><span className="ml-2 text-xs text-teal-300">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}</span>
-   <p className="mt-1 text-sm text-slate-300">{o.scope}</p>
+   <summary className="cursor-pointer"><span className="font-semibold">{o.issuer}</span><EuropeanEngagementTag opportunity={o}/><span className="ml-2 text-xs text-teal-300">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}</span>
+   <p className="mt-1 text-sm text-slate-300">{displayEngagementScope(o.scope)}</p>
    <p className="mt-2 text-xs text-slate-400">{displayReviewDeadline(o.deadline)} · <span className={d!==null&&d>=0&&d<=7?"rfp-deadline-badge":""} data-urgency={d!==null&&d<=2?"urgent":"soon"}>{d===null?(deadlineKind(o.deadline)==="Rolling"?"Rolling submission":"Unknown date"):d<0?"Recorded date past":d+" calendar days"}</span> · {budgetDisplay(o,data.activity)}</p>
    <p className="mt-1 text-xs text-slate-400">Project timeframe: {projectTimeframe(o,data)}</p></summary>
    <div className="mt-4 border-t border-slate-800 pt-4 text-sm">
+   <EuropeanEngagementDetails opportunity={o}/>
    {latestManualNote(data.activity,o.id)?.note.text&&<p className="mb-3 whitespace-pre-wrap">{latestManualNote(data.activity,o.id)?.note.text}</p>}
    <div className="flex flex-wrap items-start gap-2">
    <OpportunitySourceLink opportunity={o} data={data} className={btn}/>
@@ -80,9 +83,10 @@ function OpportunityTable({items,now,data,onDecision,onMove,onTimeframe,busy,exp
   const scope=scopeDetail(o),note=latestManualNote(data.activity,o.id)?.note.text;
   return <tr className="border-t border-slate-800 align-top" key={o.id}>
    <td className="p-3 w-[48%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
-    <summary className="cursor-pointer font-medium">{o.issuer}</summary>
+    <summary className="cursor-pointer font-medium">{o.issuer}<EuropeanEngagementTag opportunity={o}/></summary>
     <div className="mt-3 space-y-3 text-sm">
      <div><h3 className="font-semibold">Scope of work</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
+     <EuropeanEngagementDetails opportunity={o}/>
      {note&&<div><h3 className="font-semibold">Key considerations</h3><p className="mt-1 whitespace-pre-wrap">{note}</p></div>}
      <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
     </div>
@@ -99,10 +103,11 @@ function OpportunityTable({items,now,data,onDecision,onMove,onTimeframe,busy,exp
  const q=qualificationRank(data,o.id),scope=scopeDetail(o),note=latestManualNote(data.activity,o.id)?.note.text;
  return <tr className="border-t border-slate-800 align-top" key={o.id}>
  <td className="p-3 w-[48%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
- <summary className="cursor-pointer font-medium">{o.issuer}</summary>
+ <summary className="cursor-pointer font-medium">{o.issuer}<EuropeanEngagementTag opportunity={o}/></summary>
  <div className="mt-3 space-y-3 text-sm">
  <div><h3 className="font-semibold">Scope of work</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
- {note&&<div><h3 className="font-semibold">Key considerations</h3><p className="whitespace-pre-wrap">{note}</p></div>}
+ <EuropeanEngagementDetails opportunity={o}/>
+     {note&&<div><h3 className="font-semibold">Key considerations</h3><p className="whitespace-pre-wrap">{note}</p></div>}
  {["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>}
  <details className="text-xs text-slate-400"><summary className="cursor-pointer">Research and evidence details</summary>
  <p className="mt-2 whitespace-pre-wrap">{o.notes}</p><p>{o.id}</p>
@@ -256,7 +261,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  const bucket=active==="Verification"?"Verification":active==="Market intelligence"?"Market intelligence":"Active";
  // Summary metric destinations use exactly the same record sets as their counts.
  const pool=active==="Opportunities"?(overviewScope==="all"?allRecords:overviewScope==="pending"?pendingReview:overviewScope==="ceilings"?ceilings:allRecords.filter(o=>lifecycle(o,now)!=="Archive")):active==="Pursuit"?activeReview:active==="Archive"?archiveReview:allRecords.filter(o=>lifecycle(o,now)===bucket);
- const items=pool.filter(o=>(!linkedId||o.id===linkedId)&&(!recordFocusId||o.id===recordFocusId)&&(filter==="All"||o.state===filter)&&[o.issuer,o.scope,o.notes,o.id].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="Qualification"?(data?qualificationRank(data,b.id)?.lower??-1:-1)-(data?qualificationRank(data,a.id)?.lower??-1:-1):sort==="Issuer"?a.issuer.localeCompare(b.issuer):sort==="Budget"?(workingBudgetSortValue(b,data?.activity??[])-workingBudgetSortValue(a,data?.activity??[])):compareOpportunityDeadlines(a,b));
+ const items=pool.filter(o=>(!linkedId||o.id===linkedId)&&(!recordFocusId||o.id===recordFocusId)&&(filter==="All"||o.state===filter)&&[o.issuer,o.scope,o.notes,o.id,isEuropeanEngagement(o)?"European Engagement":""].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="Qualification"?(data?qualificationRank(data,b.id)?.lower??-1:-1)-(data?qualificationRank(data,a.id)?.lower??-1:-1):sort==="Issuer"?a.issuer.localeCompare(b.issuer):sort==="Budget"?(workingBudgetSortValue(b,data?.activity??[])-workingBudgetSortValue(a,data?.activity??[])):compareOpportunityDeadlines(a,b));
  const selectWorkspace=(name:WorkspaceView)=>{resetWorkspaceScroll();setOverviewScope(null);setShowAdvanced(false);setShowAllReview(false);setActive(name);if(name==="Pursuit")setSort(s=>s==="Qualification"?"Deadline":s);setFilter("All");setQuery("");setExpandedId(null);setRecordFocusId(null);setLinkedId(null);setEmailPrompt(null);setEmailMessage("");setMoveMessage("");};
  const recordSection="records-"+active;
  const openMetric=(name:WorkspaceView,scope:"all"|"pending"|"ceilings"|null=null)=>{selectWorkspace(name);setOverviewScope(scope);setSort("Deadline");sections.setOpen("records-"+name,true);if(scope&&scope!=="pending")setShowAdvanced(true);if(scope==="pending")sections.setOpen("awaiting-decision",true);};

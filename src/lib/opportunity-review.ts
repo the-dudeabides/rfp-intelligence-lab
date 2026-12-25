@@ -1,4 +1,5 @@
 import { budgetFacts, comparableCeiling } from "./budget-facts";
+import { displayEngagementScope } from "./european-engagement";
 import type { Opportunity } from "./registry-model";
 import { deadlineInstant, deadlineParts } from "./deadline";
 import { recommendStaffing, type StaffingBudget } from "./staffing-recommendations";
@@ -39,7 +40,7 @@ export function awaitingDecision(o: Opportunity): boolean {
 }
 
 export function scopeSynopsis(scope:string):string {
-  const clean=scope.replace(/\s+/g," ").trim();
+  const clean=displayEngagementScope(scope).replace(/\s+/g," ").trim();
   if(!clean)return "No scope recorded.";
   const excerpt=clean.split(/(?<=[.!?])\s+/).slice(0,2).join(" ").trim();
   return excerpt.length<=360?excerpt:excerpt.slice(0,357).trimEnd()+"…";
@@ -95,8 +96,9 @@ export function scopeDetail(o: Opportunity): ScopeDetail {
     components:["Assess user needs and essential platform requirements.","Compare existing civic technology and development options.","Evaluate accessibility, privacy, security and consent.","Recommend an MVP, cost estimates and a phased roadmap."],
     source:"https://upcdn.io/kW15bXk/raw/RFPs/001j4000000i7FXAAY-1794515031684.pdf"
   };
-  const clean=o.scope.replace(/\s+/g," ").trim();
-  const components=o.scope.split(/[;\n]+/).map(s=>s.trim()).filter(Boolean);
+  const displayScope=displayEngagementScope(o.scope);
+  const clean=displayScope.replace(/\s+/g," ").trim();
+  const components=displayScope.split(/[;\n]+/).map(s=>s.trim()).filter(Boolean);
   return {overview: clean || "Scope has not been recorded.", components: components.length>1?components:[],};
 }
 
