@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { EuropeanEngagementTag, EuropeanEngagementDetails } from "@/components/european-engagement-tag";
+import { displayEngagementScope } from "@/lib/european-engagement";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { projectTimeframe } from "@/lib/opportunity-decision-controls";
@@ -45,7 +47,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  }
  return <article className="hph-card p-5" aria-label={"Review "+o.issuer}>
   <div className="flex flex-wrap items-start justify-between gap-4">
-   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}</h3><p className="mt-1 text-sm text-slate-300">{o.scope}</p>
+   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}<EuropeanEngagementTag opportunity={o}/></h3><p className="mt-1 text-sm text-slate-300">{displayEngagementScope(o.scope)}</p>
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
      <p><span className="text-slate-400">Deadline </span>{displayReviewDeadline(o.deadline)}</p>
      <div><p><span className="text-slate-400">Budget </span>{budgetDisplay(o,data.activity)}</p>{reported&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<p className="mt-1"><span className="text-slate-400">Project timeframe </span>{projectTimeframe(o,data)}</p></div>
@@ -77,6 +79,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {scope.components.length>0&&<ul className="mt-2 list-disc pl-5 text-sm text-slate-300">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}
    {unavailable&&<p className="mt-2 text-xs text-amber-200">Historical scope summary. The original posting is unavailable for verification.</p>}
    {!scope.source&&<p className="mt-2 text-xs text-slate-400">Recorded scope may be incomplete. Review the RFP for details.</p>}
+   <EuropeanEngagementDetails opportunity={o}/>
    {savedNote&&<><h4 className="mt-3 font-semibold">Recorded notes</h4><p className="whitespace-pre-wrap text-sm text-slate-300">{savedNote}</p></>}
    <OpportunityTeamBuilder opportunity={o} data={data}/>
    </>}
