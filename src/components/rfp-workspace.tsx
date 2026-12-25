@@ -3,6 +3,7 @@ import { budgetFacts, comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
 import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
+import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { decisionOrder, projectTimeframe, reviewIntents } from "@/lib/opportunity-decision-controls";
 import { OpportunityShare } from "@/components/opportunity-share";
 import { useEffect, useRef, useState } from "react";
@@ -78,6 +79,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,busy,expandId,showAc
     <div className="mt-3 space-y-3 text-sm">
      <div><h3 className="font-semibold">Scope of work</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
      {note&&<div><h3 className="font-semibold">Key considerations</h3><p className="mt-1 whitespace-pre-wrap">{note}</p></div>}
+     <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
     </div>
    </details></td>
    <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>

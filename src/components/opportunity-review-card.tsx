@@ -1,17 +1,12 @@
 import { useState } from "react";
+import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { decisionOrder, projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { OpportunityShare } from "@/components/opportunity-share";
 import { evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
-import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, reviewRoles, suggestedResponsibility, reviewDisposition, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { displayReviewDeadline, budgetDisplay, latestBudgetReport, latestManualNote, scopeDetail, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 type Decision="Pursue"|"Decline"|"Archive";
-function teamBuilderLink(o:Opportunity,data:Registry){
- const url=new URL("https://hph-command-hub.vercel.app/consultants/consultants.html");
- url.searchParams.set("opportunity",o.id);
- url.hash=new URLSearchParams({context:JSON.stringify({id:o.id,issuer:o.issuer.slice(0,200),scope:(scopeDetail(o).overview+" "+scopeDetail(o).components.join(" ")).slice(0,2000),version:2,snapshot:{budget:budgetDisplay(o,data.activity),deadline:displayReviewDeadline(o.deadline),disposition:reviewDisposition(o),retrievedAt:data.retrievedAt},roles:reviewRoles(o).map(label=>({label,duties:suggestedResponsibility(label)}))})}).toString();
- return url.href;
-}
 export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,busy,expanded=false}:{
  opportunity:Opportunity; data:Registry; onDecision:(id:string,action:PursuitAction)=>Promise<boolean>;
  onBudget:(id:string,report:BudgetReport)=>Promise<boolean>;
@@ -86,9 +81,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {unavailable&&<p className="mt-2 text-xs text-amber-200">Historical scope summary. The original posting is unavailable for verification.</p>}
    {!scope.source&&<p className="mt-2 text-xs text-slate-400">Recorded scope may be incomplete. Review the RFP for details.</p>}
    {savedNote&&<><h4 className="mt-3 font-semibold">Recorded notes</h4><p className="whitespace-pre-wrap text-sm text-slate-300">{savedNote}</p></>}
-   <h4 className="mt-3 font-semibold"><a className="text-teal-300 underline" href={teamBuilderLink(o,data)}>Suggested roles and responsibilities</a></h4>
-   <ul className="list-disc pl-5 text-sm text-slate-300">{reviewRoles(o).map(role=><li key={role}><strong>{role}</strong> · {suggestedResponsibility(role)}</li>)}</ul>
-   <a className={button+" mt-3 inline-block text-teal-300"} href={teamBuilderLink(o,data)}>Open Team Builder</a>
+   <OpportunityTeamBuilder opportunity={o} data={data}/>
    </>}
   </details>
  </article>;
