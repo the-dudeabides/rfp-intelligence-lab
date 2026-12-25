@@ -4,7 +4,7 @@
 // model, invented deliverable, candidate, fee, or registry mutation is needed.
 export type StaffingRole = { label: string; duties: string; skill: string };
 export type StaffingBudget = { amount: number | null; basis: "reported" | "published" | "range" | "qualified" | "unknown" };
-export type StaffingPlan = { roles: StaffingRole[]; cap: number; provisional: boolean; budget: StaffingBudget };
+export type StaffingPlan = { roles: StaffingRole[]; cap: number; provisional: boolean; budget: StaffingBudget; eligibilityWarning: boolean };
 type Signal = { tag: string; pattern: RegExp; skill: string; group: string; priority: number };
 const signal = (tag:string,pattern:RegExp,skill:string,group:string,priority=5):Signal=>({tag,pattern,skill,group,priority});
 const signals:Signal[]=[
@@ -51,24 +51,25 @@ function matchedEvidence(fragments:string[],pattern:RegExp):string {
  if(found.length<=125)return found.replace(/\.$/,"");
  const m=pattern.exec(found);
  if(!m)return clip(found,105);
- const near=Math.max(0,m.index-28);const start=near===0?0:found.lastIndexOf(" ",near)+1;const phrase=found.slice(start,start+125).trim();
+ const near=Math.max(0,m.index-28);const start=near===0?0:found.lastIndexOf(" ",near)+1;const phrase=found.slice(start).trim();
  return clip((start?"…":"")+phrase,125).replace(/\.$/,"");
 }
-function budgetCap(b:StaffingBudget):number{
- if(b.amount===null||b.basis==="unknown")return 2;
- if(b.amount<=10000)return 1;
- if(b.amount<=25000)return 2;
- if(b.amount<=75000)return 3;
- if(b.amount<=150000)return 3;
- return 4;
+// Budget is a bounded, continuous influence, never a mandatory staffing cut-off.
+// A strong independent delivery discipline can justify an additional specialist
+// even on a modest budget; a large budget never creates an unnecessary role.
+function budgetInfluence(b:StaffingBudget):number{
+ if(b.amount===null||b.basis==="unknown"||b.basis==="qualified")return -0.35;
+ return Math.max(-1.5,Math.min(1.5,Math.log10(Math.max(1,b.amount)/40000)));
 }
+export const PRINCIPAL_LABEL="Principal (Darian Rodriguez Heyman)";
 const single=/\b(?:individual consultant only|single consultant|one consultant|part-time consulting contract|fractional (?:fundraising|development)|executive in residence|grant writing contractor)\b/i;
 const uninformative=/^(?:rfp|rfq|itn|consultancy|consulting services|professional services|services|unknown|not recorded|scope has not been recorded)\.?$/i;
 type Workstream={signal:Signal; evidence:string};
 export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPlan {
  const source=clean(scope);
  const fragments=sourceFragments(scope);
- const cap=single.test(source)?1:budgetCap(budget);
+ const cap=3; // Principal plus one or two scope delivery roles.
+ const eligibilityWarning=single.test(source);
  const best=new Map<string,Workstream>();
  for(const s of signals){
   if(!s.pattern.test(source))continue;
@@ -89,21 +90,34 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
  
  if(best.has("ai")&&best.get("technical")?.signal.priority===6&&!/platform|prototype|engineering|system/i.test(source))best.delete("technical");
  const work=[...best.values()].sort((a,b)=>{const ap=a.signal.priority,bp=b.signal.priority;if(ap>=8&&bp>=8)return (a.signal.pattern.exec(source)?.index??0)-(b.signal.pattern.exec(source)?.index??0)||bp-ap;return bp-ap;});
- const provisional=budget.amount===null||budget.basis==="unknown"||budget.basis==="qualified"||source.length<100||!specific;
- if(!work.length){
-  if(!source||uninformative.test(source))return {roles:[],cap,provisional:true,budget};
-  return {roles:[],cap,provisional:true,budget};
+ const provisional=budget.amount===null||budget.basis==="unknown"||budget.basis==="qualified"||source.length<100||!specific||eligibilityWarning;
+ // Darian owns principal-level client stewardship, quality and appropriate
+ // stakeholder/strategic oversight; do not add a second facilitator by default.
+ const principal:StaffingRole={label:PRINCIPAL_LABEL,skill:"project management",duties:"Lead the client relationship, strategic oversight, quality assurance and final delivery review."};
+ const principalWork:Workstream[]=[];
+ const delivery=work.filter(w=>{
+  if(work.length>1&&w!==work[0]&&["engagement","implementation","strategy"].includes(w.signal.group)){
+   principalWork.push(w);return false;
+  }
+  return true;
+ });
+ if(principalWork.length)principal.duties=clip(principal.duties+" Oversee "+principalWork.map(w=>w.signal.tag.toLowerCase()).join(", ")+"; scope: "+principalWork.map(w=>w.evidence).filter(Boolean).join("; "),300);
+ if(!delivery.length){
+  const duties=!source||uninformative.test(source)?"Confirm the actual scope, deliverables and specialist expertise before assigning a consultant.":"Clarify the required delivery expertise and outputs. Recorded scope: "+clip(source,210);
+  return {roles:[principal,{label:"Delivery specialist (scope to confirm)",duties,skill:"project management"}],cap,provisional:true,budget,eligibilityWarning};
  }
- // Keep one slot per genuinely distinct discipline. Lower-priority facets
- // are grouped into the closest lead; cap is a ceiling, never a target.
+ // One delivery owner is always present. A second is recommended only for a
+ // materially different discipline, with budget modestly influencing the
+ // decision. Budget and actual scope drive recommendations, not fee bands.
  const groups:Workstream[][]=[];
  const supporting=new Set(["implementation","engagement","learning","finance"]);
- for(const w of work){
+ const influence=budgetInfluence(budget);
+ for(const w of delivery){
   const existing=groups.find(g=>g[0]!.signal.skill===w.signal.skill);
   if(existing){existing.push(w);continue;}
-  // Engagement is separate only where clearly required and the budget allows.
-  const separate=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/stakeholder|community engagement|public engagement|facilitat|engage (?:city|elected|leadership)|training|coaching|financial sustainability|cost modeling|financing/i.test(source));
-  if(groups.length===0||(groups.length<cap&&separate))groups.push([w]);else groups[0]!.push(w);
+  const distinct=w.signal.priority>=8&&(!supporting.has(w.signal.group)||/training|coaching|financial sustainability|cost modeling|financing/i.test(source));
+  const score=w.signal.priority+(w.evidence.length>=75?0.5:0)+influence;
+  if(groups.length===0||(groups.length<2&&distinct&&score>=9.25&&!eligibilityWarning))groups.push([w]);else groups[0]!.push(w);
  }
  // Preserve the procurement's specific subject on short records (rather
  // than naming every evaluation bid "Evaluation Specialist"). Longer scope
@@ -127,5 +141,5 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
   const duties=clip(g.map(actionFor).join("; ")+". RFP scope: "+evidence,300);
   return {label,duties,skill:primary.skill};
  });
- return {roles,cap,provisional,budget};
+ return {roles:[principal,...roles],cap,provisional,budget,eligibilityWarning};
 }
