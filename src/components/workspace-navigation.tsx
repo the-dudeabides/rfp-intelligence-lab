@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Archive, CalendarDays, ChevronDown, Database, LayoutDashboard, Radar, Search, ShieldCheck } from "lucide-react";
 
-export const primaryViews = ["Overview", "Opportunities", "Pursuit", "Archive"] as const;
-export const supportingViews = ["Deadlines", "Qualification", "Verification", "Market intelligence", "Evidence", "Activity", "Sources"] as const;
+export const primaryViews = ["Overview", "Opportunities", "Pursuit", "Calendar", "Archive"] as const;
+export const supportingViews = ["Qualification", "Verification", "Market intelligence", "Evidence", "Activity", "Sources"] as const;
 export type WorkspaceView = typeof primaryViews[number] | typeof supportingViews[number];
-const icons = {Overview:LayoutDashboard,Opportunities:Search,Pursuit:ShieldCheck,Archive,Deadlines:CalendarDays,
+const icons = {Overview:LayoutDashboard,Opportunities:Search,Pursuit:ShieldCheck,Archive,Calendar:CalendarDays,
  Qualification:ShieldCheck,Verification:ShieldCheck,"Market intelligence":Radar,Evidence:Database,Activity:Database,Sources:Database};
 const navButton="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-teal-300";
 
@@ -35,3 +35,4 @@ export function WorkspaceNavigation({active,onSelect}:{active:WorkspaceView;onSe
   </div>
  </nav>;
 }
+
