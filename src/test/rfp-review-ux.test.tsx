@@ -68,6 +68,40 @@ describe("review experience",()=>{
   }
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
+ it("uses scoped sticky sections and one semantic sticky table across workspace views",async()=>{
+  const snapshot={...initial(),shareEnabled:true,sources:[["Source","Status"],["Example","Active"]],runs:[["Run","Status"],["run-1","Complete"]]};
+  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
+  const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
+  const sticky=(name:string)=>expect(screen.getByRole("heading",{name,exact:true}).classList.contains("rfp-sticky-section-heading")).toBe(true);
+  const checkTable=()=>{
+   const table=screen.getByRole("table");
+   expect(table.closest(".rfp-sticky-table")).toBeTruthy();
+   expect(table.querySelector("thead")).toBeTruthy();
+   expect(table.closest(".rfp-sticky-table")?.querySelector(".rfp-sticky-table-mirror")?.getAttribute("aria-hidden")).toBe("true");
+  };
+  for(const name of ["Awaiting your decision","In pursuit","Budget Intelligence","Pipeline composition","Published ceilings","Due within 7 days"])sticky(name);
+  expect(screen.getByRole("navigation",{name:"Workspace"}).parentElement?.classList.contains("rfp-sticky-workspace")).toBe(true);
+  click(/^Pursuit$/);checkTable();
+  expect(screen.queryByRole("columnheader",{name:"Actions"})).toBeNull();
+  click(/^Archive$/);checkTable();
+  click(/^Opportunities$/);sticky("Awaiting your decision");
+  click("Show all opportunities and advanced fields");checkTable();
+  expect(screen.getByRole("columnheader",{name:"Actions"})).toBeTruthy();
+  click("More");click("Deadlines");
+  const groups=Array.from(document.querySelectorAll<HTMLElement>(".rfp-sticky-section-heading"));
+  expect(groups.length).toBe(2);
+  expect(groups[0].parentElement).not.toBe(groups[1].parentElement);
+  expect(groups.every(h=>h.parentElement?.tagName==="SECTION")).toBe(true);
+  for(const view of ["Verification","Market intelligence","Qualification","Activity"]){
+   click("More");click(view);checkTable();
+  }
+  click("More");click("Sources");
+  expect(screen.getAllByRole("table")).toHaveLength(2);
+  expect(screen.getAllByRole("table").every(t=>t.closest(".rfp-sticky-table"))).toBe(true);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+ });
  it("retains a failed decision in the queue and surfaces the server error",async()=>{
   vi.stubGlobal("fetch",vi.fn(async(_url:string,opts?:RequestInit)=>opts?.method==="POST"?Response.json({error:"Writer busy"},{status:423}):Response.json(initial())));
   render(<RfpWorkspace/>);
