@@ -149,15 +149,23 @@ export function reviewDisposition(o: Opportunity): "Active opportunities" | "Awa
       (!o.decision && ["Pursuing", "Shortlisted"].includes(o.state))) return "Active opportunities";
   return awaitingDecision(o) ? "Awaiting your decision" : "Other";
 }
-export function budgetDisplay(o: Opportunity, activity: unknown[][]): string {
+// Source figures are immutable evidence, separate from the working budget.
+export function sourceBudgetDisplay(o: Opportunity): string {
   const f=budgetFacts(o);
   if(o.id==="RFP-SHASTA-27-12"&&f.kind==="ceiling")return compactBudget(f.amount)+" (annual ceiling recorded, issuer unverified)";
   if(f.kind==="range")return compactBudget(f.low)+"–"+compactBudget(f.high)+" (published range)";
   if(f.kind==="ceiling")return compactBudget(f.amount)+" (published"+(f.qualified?", qualified":"")+")";
   if(f.kind==="published")return compactBudget(f.amount)+" (published)";
-  const report=latestBudgetReport(activity,o.id);
-  if(report)return compactBudget(report.report.amount)+" (reported)";
   return o.budget===null?"Unknown":compactBudget(o.budget)+" (basis unverified)";
+}
+// Activity is append-only and scoped by canonical ID, so a manual report
+// survives decisions, restores, automatic ingestion and source-version updates.
+export function budgetDisplay(o: Opportunity, activity: unknown[][]): string {
+  const report=latestBudgetReport(activity,o.id);
+  return report?compactBudget(report.report.amount)+" (reported)":sourceBudgetDisplay(o);
+}
+export function workingBudgetSortValue(o: Opportunity, activity: unknown[][]): number {
+  return latestBudgetReport(activity,o.id)?.report.amount ?? o.budget ?? -1;
 }
 export function publishedCeiling(o: Opportunity): number {
   return comparableCeiling(o)??0;
