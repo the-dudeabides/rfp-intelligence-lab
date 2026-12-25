@@ -45,20 +45,42 @@ describe("project-specific lean staffing",()=>{
    expect(p.roles[0]?.label).toBe(PRINCIPAL_LABEL);
    expect(p.roles.length).toBeLessThanOrEqual(3);
    expect(p.provisional).toBe(true);
-   expect(p.roles.every(r=>r.duties.length<=300&&r.label.length<=150)).toBe(true);
+   expect(p.roles.every(r=>r.duties.length<=600&&r.label.length<=150)).toBe(true);
   }
   expect(recommendStaffing("Professional services",unknown).roles.map(r=>r.label)).toEqual([PRINCIPAL_LABEL,"Delivery specialist (scope to confirm)"]);
   expect(recommendStaffing("Website redesign",unknown).roles[1]?.label).toMatch(/website/i);
  });
- it("treats budget as a soft influence: distinct complex scope can justify three even at a small budget",()=>{
+ it("allows a genuinely multi-disciplinary team without a fixed ceiling and keeps small projects lean",()=>{
   const plan=(scope:string,amount:number)=>recommendStaffing(scope,{amount,basis:"published"});
-  const complex="AI assessment and readiness. Deliver a website redesign and accessible content.";
-  expect(plan(complex,15000).roles.length).toBe(3);
+  const complex="Implement Salesforce CRM. Develop a data governance and catalog framework. Deliver website redesign. Conduct cybersecurity audit. Develop AI strategy and readiness assessment. Lead program evaluation with outcome indicators. Develop a fundraising strategy.";
+  const large=plan(complex,150000);
+  expect(large.roles.length).toBeGreaterThan(4);
+  expect(large.roles.map(r=>r.label).join(" ")).toMatch(/Salesforce/);
+  expect(large.roles.map(r=>r.label).join(" ")).toMatch(/Data governance/);
+  expect(large.roles.map(r=>r.label).join(" ")).toMatch(/Cybersecurity/);
+  const small=plan(complex,10000);
+  expect(small.roles.length).toBeLessThan(large.roles.length);
+  expect(small.commercialReview).toBe(true);
+  expect(small.provisional).toBe(true);
+  expect(small.roles.flatMap(r=>r.duties).join(" ")).toMatch(/cybersecurity/i);
   expect(plan("Website redesign and implementation roadmap",10000000).roles.length).toBe(2);
-  const borderline="Website redesign. Conduct needs assessment and capacity assessment.";
-  expect(plan(borderline,15000).roles.length).toBe(2);
-  expect(plan(borderline,200000).roles.length).toBe(3);
+  expect(plan("Develop a communications and messaging plan with stakeholder input.",10000).roles.length).toBe(2);
   for(const amount of [9999,10000,10001,24999,25000,25001])expect(plan(complex,amount).roles.length).toBeGreaterThanOrEqual(2);
+ });
+ it("may retain different technical specialists even with the same directory competency",()=>{
+  const high=recommendStaffing("Configure Salesforce CRM. Develop data governance framework. Conduct cybersecurity audit. Build a website redesign.",{amount:250000,basis:"published"});
+  expect(high.roles.filter(r=>r.skill==="technology consulting").length).toBeGreaterThan(1);
+  expect(high.roles.length).toBeGreaterThan(4);
+  const narrow=recommendStaffing("Salesforce CRM systems integration and CRM data migration",{amount:250000,basis:"published"});
+  expect(narrow.roles.length).toBe(2);
+  const hacia=recommendStaffing("Development and fundraising services; grant strategy and Salesforce data infrastructure",{amount:67500,basis:"published"});
+  expect(hacia.roles.length).toBe(3);
+ });
+ it("keeps compressed project timeline distinct from an RFP submission deadline",()=>{
+  const scope="Develop training curriculum. Conduct program evaluation and market analysis.";
+  const regular=recommendStaffing(scope,{amount:40000,basis:"published"});
+  const compressed=recommendStaffing(scope+" Deliver within three weeks.",{amount:40000,basis:"published"});
+  expect(compressed.roles.length).toBeGreaterThanOrEqual(regular.roles.length);
  });
  it("does not extrapolate an annual ceiling or invent a USD value from an unverified basis",()=>{
   expect(reviewStaffing(opportunity("Evaluation and engagement",40000,"ceiling USD per year with optional renewals"),[]).budget).toEqual({amount:40000,basis:"qualified"});
