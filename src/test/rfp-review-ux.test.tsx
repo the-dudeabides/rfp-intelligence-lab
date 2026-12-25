@@ -68,6 +68,44 @@ describe("review experience",()=>{
   }
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
+ it("renders Pursuit as a concise proposal workspace with only published budgets and safe RFP links",async()=>{
+  const snapshot=initial();
+  snapshot.opportunities.push(
+   ["RFP-RANGE","Range issuer","Engagement planning","RFP","2099-01-01",18000,"range USD 15000–18000","Research","Ingestion diagnostic","https://example.org/range",1],
+   ["RFP-UNKNOWN","Unknown issuer","Governance review","RFP","2099-01-01","","Unknown","Research","Internal trace","javascript:alert(1)",1],
+   ["RFP-FIXED","Fixed issuer","Planning","RFP","2099-01-01",25000,"fixed","Research","","https://example.org/fixed",1]);
+  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"],["RFP-RANGE",1,"APP:Pursue","APP-range"],["RFP-UNKNOWN",1,"APP:Pursue","APP-unknown"],["RFP-FIXED",1,"APP:Pursue","APP-fixed"],["RFP-UNKNOWN",1,'Budget report:{"amount":99999,"note":"Internal estimate"}',"BUDGET-test"],["RFP-RANGE",1,noteEvent({text:"Confirm local workshops"}),"NOTE-test"]);
+  const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
+  const table=screen.getByRole("table");
+  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Published budget","Decision"]);
+  const row=(name:string)=>within(table).getByText(name).closest("tr")!;
+  expect(within(row("City of Alpharetta")).getByText("Up to $125K")).toBeTruthy();
+  expect(within(row("Fixed issuer")).getByText("$25K")).toBeTruthy();
+  const rangeRow=row("Range issuer");
+  expect(within(rangeRow).getByText("$15K–$18K")).toBeTruthy();
+  fireEvent.click(within(rangeRow).getByText("Range issuer"));
+  expect(within(rangeRow).getByText("Engagement planning")).toBeTruthy();
+  expect(within(rangeRow).getByText("Confirm local workshops")).toBeTruthy();
+  expect(within(rangeRow).queryByText("Ingestion diagnostic")).toBeNull();
+  const link=within(rangeRow).getByRole("link",{name:"View RFP"});
+  expect(link.getAttribute("href")).toBe("https://example.org/range");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(within(rangeRow).getByRole("combobox",{name:"Move to Range issuer"})).toBeEnabled();
+  expect(within(row("Unknown issuer")).getByText("Not published")).toBeTruthy();
+  expect(within(row("Unknown issuer")).getByText("RFP link unavailable")).toBeTruthy();
+  expect(within(row("Unknown issuer")).queryByRole("link",{name:"View RFP"})).toBeNull();
+  expect(within(table).queryByTestId("legacy-milestone")).toBeNull();
+  expect(within(table).queryByText(/Budget intelligence/i)).toBeNull();
+  expect(screen.queryByRole("combobox",{name:"Filter status"})).toBeNull();
+  expect(screen.queryByText(/Writer mode:/)).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
+  fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
+  expect(within(screen.getByRole("table")).getAllByTestId("legacy-milestone").length).toBeGreaterThan(0);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+ });
  it("uses scoped sticky sections and one semantic sticky table across workspace views",async()=>{
   const snapshot={...initial(),shareEnabled:true,sources:[["Source","Status"],["Example","Active"]],runs:[["Run","Status"],["run-1","Complete"]]};
   snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
