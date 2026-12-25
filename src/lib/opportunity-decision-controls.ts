@@ -1,8 +1,11 @@
+import { latestTimeframeReport, reportedTimeframeDisplay } from "./timeframe-report";
 import { safeUrl, evidenceFor, type Opportunity, type Registry } from "./registry-model";
 
 // Only a deliberately recorded, source-associated issuer period is displayed.
 // Never derive contract length from a due date, scope, budget or fit score.
 export function projectTimeframe(o: Opportunity, data: Registry): string {
+ const manual=latestTimeframeReport(data.activity??[],o.id);
+ if(manual)return reportedTimeframeDisplay(manual.report);
  const sources = new Set([safeUrl(o.url), ...evidenceFor({...data,evidence:data.evidence??[]},o.id).map(e=>e.url)].filter(Boolean));
  const candidates = [o.notes];
  for(const r of (data.activity??[]).slice(1)){

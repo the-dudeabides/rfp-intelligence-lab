@@ -1,0 +1,46 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OpportunityTimeframeEditor } from "@/components/opportunity-timeframe-editor";
+import { OpportunityReviewCard } from "@/components/opportunity-review-card";
+import { projectTimeframe } from "@/lib/opportunity-decision-controls";
+import { latestTimeframeReport, timeframeEvent, validTimeframeReport, type TimeframeReport } from "@/lib/timeframe-report";
+import type { Opportunity, Registry } from "@/lib/registry-model";
+afterEach(cleanup);
+const opportunity:Opportunity={id:"RFP-TF",issuer:"Fixture",scope:"Strategy",type:"RFP",deadline:"Rolling until filled",budget:null,basis:"unknown",state:"Research",notes:"",url:"https://example.org/rfp",version:1};
+const data:Registry={retrievedAt:"2026-12-25T00:00:00Z",opportunities:[opportunity],qualification:[],runs:[],sources:[],evidence:[],activity:[["ID","Version","Event","Run"]],writable:true,integrityIssues:[],writerMode:"intelligence"};
+const report:TimeframeReport={status:"confirmed",period:"March–September 2027",evidence:"Issuer amendment",sourceUrl:"https://example.org/amendment"};
+describe("UX-15 project timeframe",()=>{
+ it("validates distinct statuses, flexible periods, evidence and safe links",()=>{
+  expect(validTimeframeReport(report)).toBe(true);
+  expect(validTimeframeReport({...report,evidence:"",sourceUrl:""})).toBe(false);
+  expect(validTimeframeReport({...report,sourceUrl:"javascript:alert(1)"})).toBe(false);
+  expect(validTimeframeReport({...report,status:"estimated",evidence:"",sourceUrl:"",period:"6 months"})).toBe(true);
+  expect(validTimeframeReport({...report,status:"unknown",period:"6 months"})).toBe(false);
+ });
+ it("keeps the last exact-record manual report even if issuer data or notes change",()=>{
+  const activity=[...data.activity,[opportunity.id,"1",timeframeEvent(report),"TIMEFRAME-1"],["RFP-OTHER","1",timeframeEvent({...report,period:"12 months"}),"TIMEFRAME-2"],[opportunity.id,"2","NOTE:"+JSON.stringify({text:"Period of performance: 8 months\nPeriod source: https://example.org/rfp"}),"NOTE-1"]];
+  expect(latestTimeframeReport(activity,opportunity.id)?.report).toEqual(report);
+  expect(projectTimeframe({...opportunity,version:2},{...data,activity})).toBe("March–September 2027 (confirmed by reviewer)");
+  expect(projectTimeframe(opportunity,{...data,activity:[...activity,[opportunity.id,"2",timeframeEvent({status:"unknown",period:"",evidence:"No longer confirmed",sourceUrl:""}),"TIMEFRAME-3"]]})).toBe("Research required");
+ });
+ it("opens a timeframe editor next to the budget control and submits only the timeframe",async()=>{
+  const onTimeframe=vi.fn().mockResolvedValue(true);
+  const onBudget=vi.fn();
+  render(<OpportunityReviewCard opportunity={opportunity} data={data} onDecision={vi.fn()} onBudget={onBudget} onNote={vi.fn()} onTimeframe={onTimeframe} busy={false}/>);
+  expect(screen.getByRole("button",{name:"Edit budget"})).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Edit timeframe"}));
+  fireEvent.change(screen.getByLabelText("Timeframe status"),{target:{value:"confirmed"}});
+  fireEvent.change(screen.getByLabelText("Project timeframe"),{target:{value:report.period}});
+  fireEvent.change(screen.getByLabelText("Evidence or source note"),{target:{value:report.evidence}});
+  fireEvent.change(screen.getByLabelText("Evidence URL (optional)"),{target:{value:report.sourceUrl}});
+  fireEvent.click(screen.getByRole("button",{name:"Save timeframe"}));
+  await waitFor(()=>expect(onTimeframe).toHaveBeenCalledWith(opportunity.id,report,null));
+  expect(onBudget).not.toHaveBeenCalled();
+  expect(await screen.findByText("Project timeframe saved.")).toBeTruthy();
+ });
+ it("renders saved timeframe in read-only pursuit context and hides editing",()=>{
+  render(<OpportunityTimeframeEditor opportunity={{...opportunity,decision:"Pursue"}} data={{...data,writable:false,activity:[...data.activity,[opportunity.id,"1",timeframeEvent(report),"TIMEFRAME-1"]]}} busy={false} onTimeframe={vi.fn()} showValue/>);
+  expect(screen.getByText("Project timeframe: March–September 2027 (confirmed by reviewer)")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Edit timeframe"})).toBeNull();
+ });
+});
