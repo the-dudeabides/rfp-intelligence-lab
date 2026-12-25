@@ -31,7 +31,7 @@ const fixture = {
 };
 const now = new Date(fixture.retrievedAt);
 const nav = (name: string) => {
-  if (["Deadlines","Qualification","Verification","Market intelligence","Evidence","Activity","Sources"].includes(name)) fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name: "More" }));
+  if (["Qualification","Verification","Market intelligence","Evidence","Activity","Sources"].includes(name)) fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name: "More" }));
   fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name }));
   const advanced=screen.queryByRole("button",{name:"Show all opportunities and advanced fields"});
   if(name==="Opportunities"&&advanced) fireEvent.click(advanced);
@@ -148,7 +148,7 @@ describe("Combined opportunity workflow UI", () => {
 
   it("shows deadline diagnostics limits and run-type caveat", async () => {
     await load();
-    nav("Deadlines");
+    nav("Calendar");
     expect(screen.getByText(/does not provide a complete set of mandatory intermediate deadlines/)).toBeTruthy();
     nav("Sources");
     expect(screen.getByText("Search run history")).toBeTruthy();
@@ -196,4 +196,5 @@ describe("Registry failure handling", () => {
   it("clears data after a failed /api/registry response", () => check(async () => new Response(null, { status: 503 }), "Registry configuration incomplete"));
   it("clears data after a network rejection", () => check(() => Promise.reject(new TypeError("network")), "Registry unavailable"));
 });
+
 

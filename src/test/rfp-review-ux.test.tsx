@@ -210,11 +210,10 @@ describe("review experience",()=>{
   click(/^Opportunities$/);sticky("Awaiting your decision");
   click("Show all opportunities and advanced fields");checkTable();
   expect(screen.getByRole("columnheader",{name:"Actions"})).toBeTruthy();
-  click("More");click("Deadlines");
-  const groups=Array.from(document.querySelectorAll<HTMLElement>(".rfp-sticky-section-heading"));
-  expect(groups.length).toBe(3);
-  expect(groups[0]!.parentElement).not.toBe(groups[1]!.parentElement);
-  expect(groups.every(h=>h.parentElement?.tagName==="SECTION")).toBe(true);
+  click("Calendar");
+  expect(screen.getByRole("table",{name:/submission calendar/})).toBeTruthy();
+  expect(screen.getByRole("button",{name:"List",exact:true})).toBeTruthy();
+  expect(screen.getByText("Deadline diagnostics").closest("details")?.open).toBe(false);
   for(const view of ["Verification","Market intelligence","Qualification","Activity"]){
    click("More");click(view);checkTable();
   }
@@ -291,5 +290,6 @@ describe("review experience",()=>{
   expect(fetcher).toHaveBeenCalledTimes(1);
  },20000);
 });
+
 
 
