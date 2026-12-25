@@ -64,7 +64,7 @@ export function StickyTable({ headers, children, tableClassName = "", scrollClas
       const widths = cells.map(cell => cell.getBoundingClientRect().width);
       const visibleWidth = scroll.clientWidth;
       if (!cells.length || height <= 0 || visibleWidth <= 0 || widths.some(width => width <= 0)) {
-        delete frame.dataset.headerReady;
+        delete frame.dataset["headerReady"];
         frame.style.removeProperty("--rfp-table-header-height");
         return;
       }
@@ -72,7 +72,7 @@ export function StickyTable({ headers, children, tableClassName = "", scrollClas
       visual.style.width = visibleWidth + "px";
       visual.style.marginLeft = scroll.clientLeft + "px";
       grid.style.gridTemplateColumns = widths.map(width => width + "px").join(" ");
-      frame.dataset.headerReady = "true";
+      frame.dataset["headerReady"] = "true";
       syncScroll();
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -86,7 +86,7 @@ export function StickyTable({ headers, children, tableClassName = "", scrollClas
       observer?.disconnect();
       scroll.removeEventListener("scroll", syncScroll);
       window.removeEventListener("resize", measure);
-      delete frame.dataset.headerReady;
+      delete frame.dataset["headerReady"];
       frame.style.removeProperty("--rfp-table-header-height");
     };
   }, [headerKey]);
