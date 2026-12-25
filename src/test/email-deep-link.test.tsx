@@ -96,7 +96,7 @@ describe("Email opportunity deep links", () => {
     expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
     expect(writes(fetchMock)).toHaveLength(0);
   });
-  it.each(["shortlist", "decline", "explore"])(
+  it.each(["shortlist", "pursue", "decline", "archive", "explore"])(
     "opens exactly the canonical record for %s without writing",
     async (intent) => {
       const { fetchMock } = await setup(intent);
@@ -117,7 +117,7 @@ describe("Email opportunity deep links", () => {
       else
         expect(
           screen.getByRole("button", {
-            name: intent === "shortlist" ? "Confirm Shortlist" : "Confirm Decline",
+            name: `Confirm ${intent.charAt(0).toUpperCase()+intent.slice(1)}`,
           }),
         ).toBeTruthy();
     },
@@ -125,6 +125,8 @@ describe("Email opportunity deep links", () => {
   it.each([
     ["shortlist", "Shortlist"],
     ["decline", "Decline"],
+    ["pursue", "Pursue"],
+    ["archive", "Archive"],
   ])(
     "requires explicit confirmation for %s and uses the current version",
     async (intent, action) => {
@@ -169,12 +171,12 @@ describe("Email opportunity deep links", () => {
     expect(writes(fetchMock)).toHaveLength(0);
   });
   it("rejects unsupported intent rather than defaulting to a decision", async () => {
-    const { fetchMock } = await setup("pursue");
+    const { fetchMock } = await setup("auto-pursue");
     expect(screen.getByText("Unsupported email action. No decision submitted.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
     expect(writes(fetchMock)).toHaveLength(0);
   });
-  it.each(["shortlist", "decline", "explore"])(
+  it.each(["shortlist", "pursue", "decline", "archive", "explore"])(
     "reload and preview of %s are inert",
     async (intent) => {
       const { fetchMock, unmount } = await setup(intent);

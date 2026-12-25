@@ -3,6 +3,7 @@ import { readRegistrySnapshot } from "./sheets-registry.server";
 import { registryIntegrity } from "./registry-integrity";
 import { parseRegistry, qualificationRank, safeUrl, type Registry, type Opportunity } from "./registry-model";
 import { budgetDisplay, displayReviewDeadline } from "./opportunity-review";
+import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { escapeHtml } from "./digest-email-html.server";
 import { gmail, type Letter } from "./daily-mail.server";
 import { createSupabaseDigestDeliveryAuthorityStore, type DigestDeliveryAuthorityStore } from "./digest-delivery-authority.server";
@@ -52,10 +53,11 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     ["Opportunity", o.scope || "Not recorded"],
     ["Deadline", displayReviewDeadline(o.deadline)],
     ["Budget", budgetDisplay(o, data.activity)],
+    ["Project timeframe", projectTimeframe(o,data)],
     ["Stored fit", q ? q.tier + " · " + q.lower + "–" + q.upper + " · " + q.coverage + "% evidence coverage" : "Not scored"],
     ["Review status", o.state || "Not recorded"],
   ];
-  const text = ["Helping People Help | RFP Intelligence Lab", ...rows.map(([k,v]) => k + ": " + v),
+  const text = ["Helping People Help | RFP Intelligence Lab", decisionEmailText(productionOrigin,o.id), ...rows.map(([k,v]) => k + ": " + v),
     ...(note ? ["Personal note from " + name + ":\n" + note] : []),
     "Open opportunity: " + link.href, ...(url ? ["Official source: " + url] : []),
     "Recorded information, not fresh issuer verification. Opening this link does not change any decision.",
@@ -68,6 +70,7 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-bottom:3px solid #ccb00d;background:#ffffff"><tr>' +
     '<td width="100" style="width:100px;padding:4px 12px 14px 0;vertical-align:middle"><img src="'+escapeHtml(logo)+'" width="86" alt="Helping People Help" style="display:block;width:86px;max-width:100%;height:auto;border:0;color:#141414;font-size:12px"></td>' +
     '<td style="padding:4px 0 14px;vertical-align:middle"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#575757">Helping People Help | RFP Intelligence Lab</p><h2 style="margin:0;color:#141414;font-size:22px;line-height:1.25;font-weight:900">RFP opportunity shared</h2></td></tr></table>' +
+    decisionEmailHtml(productionOrigin,o.id) +
     rows.map(([k,v])=>'<p style="margin:14px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
     (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "") +
     '<p style="margin:18px 0"><a style="background:#141414;color:#ffffff;padding:12px 18px;display:inline-block;border:1px solid #141414;border-radius:4px;font-weight:700;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></p>' +

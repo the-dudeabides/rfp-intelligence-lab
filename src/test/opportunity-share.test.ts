@@ -63,7 +63,12 @@ describe("two-way opportunity sharing",()=>{
   expect(branded.html).toContain('href="'+origin+'/?opportunityId=RFP-FIXTURE&amp;emailAction=explore"');
   expect(branded.html).toContain('href="https://example.com/rfp"');
   expect(branded.html).not.toContain("emailAction=shortlist");
-  expect(branded.html).not.toContain("emailAction=decline");
+  expect(branded.html).toContain("emailAction=decline");
+  expect(branded.html).toContain("emailAction=pursue");
+  expect(branded.html).toContain("emailAction=archive");
+  expect(branded.html).not.toContain("emailAction=auto");
+  expect(branded.html).toContain("Auto-Pursue (not available)");
+  expect(branded.html).toContain("Project timeframe");
  });
  it("records a verified share and suppresses replay in the isolated mail namespace",async()=>{
   const store=createMemoryDigestDeliveryAuthorityStore();

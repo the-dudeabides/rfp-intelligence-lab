@@ -5,11 +5,13 @@ export const emailLinkSearchSchema = z.object({
   emailAction: z.string().default("").catch("[invalid]"),
 });
 export type EmailLinkSearch = z.infer<typeof emailLinkSearchSchema>;
-export type EmailIntent = "shortlist" | "decline" | "explore";
+export type EmailIntent = "shortlist" | "decline" | "explore" | "pursue" | "archive";
 export function emailLinkIntent(search: EmailLinkSearch): EmailIntent | null {
   return search.emailAction === "shortlist" ||
     search.emailAction === "decline" ||
-    search.emailAction === "explore"
+    search.emailAction === "explore" ||
+    search.emailAction === "pursue" ||
+    search.emailAction === "archive"
     ? search.emailAction
     : null;
 }

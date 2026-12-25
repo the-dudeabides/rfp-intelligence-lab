@@ -1,4 +1,5 @@
 import { applicationOrigin, type RegistryConfig } from "./registry-config.server";
+import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import type { Opportunity, Registry } from "./registry-model";
 import { qualificationRank, safeUrl } from "./registry-model";
 
@@ -48,19 +49,15 @@ export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject:
       const qualify = qualificationSummary(registry, o.id);
       return `<section style="margin:0 0 24px;padding:16px;border:1px solid #1e293b;border-radius:12px;background:#0f172a;color:#e2e8f0;font-family:Segoe UI,system-ui,sans-serif;">
   <h2 style="margin:0 0 8px;font-size:18px;color:#f8fafc;">${escapeHtml(o.issuer)}</h2>
+  ${decisionEmailHtml(appOrigin(config),o.id)}
   <p style="margin:0 0 6px;font-size:13px;color:#94a3b8;">${escapeHtml(o.id)} · ${escapeHtml(o.type)}</p>
   <p style="margin:0 0 10px;font-size:14px;line-height:1.45;">${escapeHtml(o.scope)}</p>
   <p style="margin:0 0 6px;font-size:13px;"><strong>Deadline:</strong> ${escapeHtml(o.deadline || "Unknown")}</p>
   <p style="margin:0 0 6px;font-size:13px;"><strong>Budget:</strong> ${escapeHtml(budgetLine(o))}</p>
+  <p style="margin:0 0 6px;font-size:13px;"><strong>Project timeframe:</strong> ${escapeHtml(projectTimeframe(o,registry))}</p>
   <p style="margin:0 0 12px;font-size:13px;">${escapeHtml(qualify)}</p>
   ${official ? `<p style="margin:0 0 12px;font-size:13px;"><a href="${escapeAttr(official)}" style="color:#2dd4bf;">Official RFP link</a></p>` : ""}
   <p style="margin:0 0 14px;font-size:13px;"><a href="${escapeAttr(dashboardLink(config, o.id, "explore"))}" style="color:#38bdf8;">Open in dashboard</a></p>
-  <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0;"><tr>
-    <td style="padding-right:8px;"><a href="${escapeAttr(dashboardLink(config, o.id, "shortlist"))}" style="display:inline-block;padding:8px 14px;background:#0d9488;color:#fff;text-decoration:none;border-radius:8px;font-size:13px;">Interested</a></td>
-    <td style="padding-right:8px;"><a href="${escapeAttr(dashboardLink(config, o.id, "decline"))}" style="display:inline-block;padding:8px 14px;background:#475569;color:#fff;text-decoration:none;border-radius:8px;font-size:13px;">Don't Pursue</a></td>
-    <td><a href="${escapeAttr(dashboardLink(config, o.id, "explore"))}" style="display:inline-block;padding:8px 14px;background:#1d4ed8;color:#fff;text-decoration:none;border-radius:8px;font-size:13px;">Explore</a></td>
-  </tr></table>
-  <p style="margin:12px 0 0;font-size:11px;color:#64748b;">Email actions open the dashboard; sign in and confirm to submit a decision.</p>
 </section>`;
     })
     .join("\n");
@@ -70,7 +67,7 @@ export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject:
   const text = opportunities
     .map(
       (o) =>
-        `${o.issuer} (${o.id})\n${o.scope}\nDeadline: ${o.deadline || "Unknown"}\n${budgetLine(o)}\n${qualificationSummary(registry, o.id)}\nDashboard: ${dashboardLink(config, o.id, "explore")}\n`,
+        `${o.issuer} (${o.id})\n${decisionEmailText(appOrigin(config),o.id)}\n${o.scope}\nDeadline: ${o.deadline || "Unknown"}\n${budgetLine(o)}\nProject timeframe: ${projectTimeframe(o,registry)}\n${qualificationSummary(registry, o.id)}\nDashboard: ${dashboardLink(config, o.id, "explore")}\n`,
     )
     .join("\n---\n");
 
