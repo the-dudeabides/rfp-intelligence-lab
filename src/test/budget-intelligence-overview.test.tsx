@@ -111,10 +111,10 @@ describe("Budget Intelligence Overview", () => {
     const details=document.querySelector<HTMLDetailsElement>('[data-opportunity-details="RFP-PEW-2026-PHDI-02"]');
     fireEvent.click(within(details!).getByText("The Pew Charitable Trusts"));
     await waitFor(()=>expect(details?.open).toBe(true));
-    expect(screen.getByLabelText("Budget intelligence for RFP-PEW-2026-PHDI-02")).toBeTruthy();
-    expect(
-      screen.getByText("Preliminary scoped price scenarios exist; feasibility undetermined."),
-    ).toBeTruthy();
+    expect(screen.queryByLabelText("Budget intelligence for RFP-PEW-2026-PHDI-02")).toBeNull();
+    expect(screen.queryByText("Illustrative labor pricing calculator")).toBeNull();
+    expect(screen.queryByText("Open manual research brief")).toBeNull();
+    expect(within(screen.getByRole("table")).getByText("$75K (published)")).toBeTruthy();
     const decisionButtons = within(screen.getByRole("table"))
       .getAllByRole("button")
       .filter((button) =>
