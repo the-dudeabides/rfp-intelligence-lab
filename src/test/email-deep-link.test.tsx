@@ -154,7 +154,7 @@ describe("Email opportunity deep links", () => {
     const data=structuredClone(fixture);
     data.activity.push([id+"-OTHER","2","APP:Pursue","APP-other"]);
     const {fetchMock}=await setup("pursue",id,data);
-    expect(screen.queryByRole("button",{name:"Pursue",exact:true})).toBeNull();
+    expect(screen.queryByRole("button",{name:"Pursue"})).toBeNull();
     fireEvent.click(screen.getByRole("button",{name:"Confirm Pursue"}));
     await screen.findByText("Pursue confirmed by the registry. Opened Pursuit.");
     await screen.findByText("2 matching records");
