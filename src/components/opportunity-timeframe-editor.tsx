@@ -3,7 +3,7 @@ import { allowedDecisionActions, type Opportunity, type Registry } from "@/lib/r
 import { projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { latestTimeframeReport, validTimeframeReport, type TimeframeReport } from "@/lib/timeframe-report";
 export type SaveTimeframe=(id:string,report:TimeframeReport,expectedRun:string|null)=>Promise<boolean>;
-export function OpportunityTimeframeEditor({opportunity:o,data,busy,onTimeframe,showValue=false}:{opportunity:Opportunity;data:Registry;busy:boolean;onTimeframe?:SaveTimeframe;showValue?:boolean}){
+export function OpportunityTimeframeEditor({opportunity:o,data,busy,onTimeframe,showValue=false}:{opportunity:Opportunity;data:Registry;busy:boolean;onTimeframe?:SaveTimeframe|undefined;showValue?:boolean}){
  const saved=latestTimeframeReport(data.activity,o.id);
  const [editing,setEditing]=useState(false);
  const [report,setReport]=useState<TimeframeReport>({status:"estimated",period:"",evidence:"",sourceUrl:""});
