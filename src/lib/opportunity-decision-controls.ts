@@ -13,10 +13,11 @@ export function projectTimeframe(o: Opportunity, data: Registry): string {
  for(const candidate of candidates){
   const lines=candidate.split(/\r?\n/);
   for(let i=0;i<lines.length-1;i++){
-   const match=lines[i].match(/^Period of performance: (.{1,200})$/);
-   const source=lines[i+1].match(/^Period source: (\S+)$/);
-   const url=source&&safeUrl(source[1]);
-   if(match&&url&&sources.has(url)&&match[1].trim())period=match[1].trim();
+   const match=(lines[i]??"").match(/^Period of performance: (.{1,200})$/);
+   const source=(lines[i+1]??"").match(/^Period source: (\S+)$/);
+   const url=source?.[1]&&safeUrl(source[1]);
+   const value=match?.[1]?.trim();
+   if(value&&url&&sources.has(url))period=value;
   }
  }
  return period;
