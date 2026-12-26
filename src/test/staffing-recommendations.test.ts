@@ -87,3 +87,14 @@ describe("project-specific lean staffing",()=>{
   expect(reviewStaffing(opportunity("Evaluation and engagement",50000,"unknown; reported estimate"),[]).budget).toEqual({amount:null,basis:"unknown"});
  });
 });
+
+describe("HPH-CI-ENH-04 MarComms terminology",()=>{
+ it.each(["MarComms strategy","MarCom planning","Mar-Comms strategy","strategic messaging","brand strategy","integrated marketing strategy","audience engagement strategy","content strategy","social media strategy","communications campaign"])("maps %s to the canonical marketing communications skill",(scope)=>{
+  const plan=recommendStaffing(scope,{amount:50000,basis:"published"});
+  expect(plan.roles.filter(r=>r.label===PRINCIPAL_LABEL)).toHaveLength(1);
+  expect(plan.roles.some(r=>r.skill==="marketing communications")).toBe(true);
+ });
+ it.each(["Salesforce implementation","AI governance","Program evaluation","Website redesign"])("does not manufacture a MarComms role for %s",(scope)=>{
+  expect(recommendStaffing(scope,{amount:50000,basis:"published"}).roles.some(r=>r.skill==="marketing communications")).toBe(false);
+ });
+});
