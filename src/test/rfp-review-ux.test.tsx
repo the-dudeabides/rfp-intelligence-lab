@@ -252,7 +252,7 @@ describe("review experience",()=>{
   const snapshot={...initial(),shareEnabled:true,sources:[["Source","Status"],["Example","Active"]],runs:[["Run","Status"],["run-1","Complete"]]};
   snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
   const fetcher=vi.fn().mockResolvedValue(Response.json(snapshot));vi.stubGlobal("fetch",fetcher);
-  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  render(<RfpWorkspace operatorMode/>);await screen.findByText("Connected");
   const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
   const sticky=(name:string)=>expect(screen.getByRole("heading",{name}).classList.contains("rfp-sticky-section-heading")).toBe(true);
   const checkTable=()=>{
@@ -275,9 +275,9 @@ describe("review experience",()=>{
   expect(screen.getByRole("button",{name:"List"})).toBeTruthy();
   expect(screen.getByText("Deadline diagnostics").closest("details")?.open).toBe(false);
   for(const view of ["Verification","Market intelligence","Qualification","Activity"]){
-   click("More");click(view);checkTable();
+   click(view);checkTable();
   }
-  click("More");click("Sources");
+  click("Sources");
   expect(screen.getAllByRole("table")).toHaveLength(2);
   expect(screen.getAllByRole("table").every(t=>t.closest(".rfp-sticky-table"))).toBe(true);
   expect(fetcher).toHaveBeenCalledTimes(1);
