@@ -5,7 +5,7 @@ import { latestTimeframeReport } from "./timeframe-report";
 import { sourceTimeframeReport } from "./opportunity-decision-controls";
 import type { Opportunity, Registry } from "./registry-model";
 
-// These exact procurement IDs are explicitly North American in the current source
+// These exact procurement IDs are explicitly North American in the current canonical registry and source
 // catalog (state/municipal/institutional jurisdiction or Canadian procurement).
 // Do not classify arbitrary records by issuer name, currency, timezone or TLD.
 // Canadian engagements retain the existing International tag (non-US), but the
@@ -25,7 +25,45 @@ const northAmericaIds=new Set([
  "RFP-COLLEGE-OF-MARIN-MCCD27-DWPS-02","RFP-VALLEY-WATER-VW0765-STRATEGIC-LEADERSHIP",
  "RFP-CITY-OF-SEAFORD-DE-WEBSITE-2027","RFP-CITY-OF-ARNOLD-MO-WEBSITE-2027",
  "RFP-CEDAR-CITY-UT-WEBSITE-HOST-REDESIGN-2027","RFP-SASKATCHEWAN-RFSQ-0586-1-INFO-MANAGEMENT",
- "RFP-PENNSYLVANIA-DGS-4400035343-CONSULTING-ITQ"
+ "RFP-PENNSYLVANIA-DGS-4400035343-CONSULTING-ITQ",
+ // Additional exact IDs audited against recorded regional delivery/issuer evidence, Dec 26.
+ "RFP-THORNBURG-20261204-AIDO",
+ "RFP-DTID-202611-WEB",
+ "RFP-FRIENDSSTPAUL-20261116-WEB",
+ "RFP-TREASURY-2099AC27N00006",
+ "RFP-RISE-20261204-STRATEGY",
+ "RFP-NEWPORTNEWS-27-2371-3608",
+ "RFP-PIEDMONT-20261124-WEB",
+ "RFP-VTC-27-058",
+ "RFP-OTIC-19-2026",
+ "RFP-ACAM-GHOYC-SP-2026-27",
+ "RFP-CDI-20261130-WEB",
+ "RFP-CHA-13200-STRATEGY",
+ "RFP-CHUGACH-26-27",
+ "RFP-APUGLOBAL-2026-SSE-02",
+ "RFP-MARC-20261201-STRATEGY",
+ "RFP-CAPSTJOE-20261123-STRATEGY",
+ "RFP-LIFEPATH-ADMIN-2027-002",
+ "RFP-MCF-20261201-AI-EIR",
+ "RFP-FSWVA-20261116-STRATEGY",
+ "RFP-SCRTD-2026-1111",
+ "RFP-ACCESSLIVING-AI-INDEPENDENCE-PILOT",
+ "RFP-PENINSULA-FAMILY-SERVICE-COMMS-PLANNING-2027",
+ "RFP-CAAA-COP3-EVALUATION-2027",
+ "RFP-WILLAMETTE-RURAL-HEALTH-EVALUATION-2027",
+ "RFP-ECIDA-MARKETING-PLAN-2027",
+ "RFP-ECIDA-REBRANDING-2027",
+ "RFP-HILLSBOROUGH-LITHIA-COMMUNITY-ENGAGEMENT",
+ "RFP-OSBHA-RESOURCE-DEVELOPMENT-2027",
+ "RFP-GLOBAL-GROWERS-COMMUNICATIONS-2027",
+ "RFP-TRIANGLE-COMMUNITY-CENTER-FRACTIONAL-DEVELOPMENT-2027",
+ "RFP-CHICO-2027-COUNCIL-STRATEGIC-PLANNING",
+ "RFP-GLISTEN-POLICY-LANDSCAPE-2027",
+ "RFP-CRG-MEDIATOR-PATHWAYS-2027",
+ "RFP-HAZELWOOD-HSDSTRPLAN26",
+ "RFP-SAN-MARINO-2026-REQ-034",
+ "RFP-CONCORD-FREE-PUBLIC-LIBRARY-27-2035",
+ "RFP-PDR-COALITION-COORDINATION-2027",
 ]);
 export function geography(o:Opportunity):"north-america"|"international"|"unknown" {
  if(northAmericaIds.has(o.id)||/(?:^|\n)\s*Geography flag:\s*North America\s*(?:$|\n)/i.test(o.notes))return "north-america";
@@ -33,7 +71,7 @@ export function geography(o:Opportunity):"north-america"|"international"|"unknow
 }
 
 export const filterOptions={
- geography:[["all","All geographies"],["north-america","North America"],["international","International / global"],["unknown","Geography unclassified"]],
+ geography:[["all","All geographies"],["north-america","North America"],["international","International / global (outside North America)"],["unknown","Geography unclassified"]],
  deadline:[["all","Any deadline"],["7","Next 7 days (PT)"],["30","Next 30 days (PT)"],["rolling","Rolling"],["unknown","Deadline unknown"]],
  budget:[["all","Any budget"],["under25","Under $25K"],["25to75","$25K–<$75K"],["75to150","$75K–<$150K"],["150plus","$150K+"],["unknown","Unknown / non-comparable"]],
  quality:[["all","Any evidence state"],["timeframe","Timeframe research needed"],["budget","Budget research needed"],["scope","Scope research needed"],["complete","No unresolved evidence gaps"]],

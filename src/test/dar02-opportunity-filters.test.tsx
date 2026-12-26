@@ -17,6 +17,8 @@ describe("DAR-02 opportunity filters and evidence",()=>{
   expect(geography(na)).toBe("north-america");expect(geography(global)).toBe("international");
   expect(geography({...unknown,issuer:"North America US Canada"})).toBe("unknown");
   expect(geography({...global,id:"RFP-INNOVATION-SASKATCHEWAN-S-26-13-AI"})).toBe("north-america");
+  expect(geography({...unknown,id:"RFP-PENINSULA-FAMILY-SERVICE-COMMS-PLANNING-2027"})).toBe("north-america");
+  expect(geography({...unknown,id:"RFP-PDR-COALITION-COORDINATION-2027"})).toBe("north-america");
   expect(matchesOpportunity(na,data,now,{...emptyFilters,geography:"north-america",skill:"marketing communications",budget:"25to75",deadline:"7"})).toBe(true);
   expect(matchesOpportunity(na,data,now,{...emptyFilters,geography:"international"})).toBe(false);
   expect(matchesOpportunity(unknown,data,now,{...emptyFilters,budget:"unknown"})).toBe(true);
