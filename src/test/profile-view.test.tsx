@@ -31,14 +31,14 @@ const fixture = {
 };
 const now = new Date(fixture.retrievedAt);
 const nav = (name: string) => {
-  if (["Qualification","Verification","Market intelligence","Evidence","Activity","Sources"].includes(name)) fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name: "More" }));
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace" })).getByRole("button", { name }));
+  const ops=["Qualification","Verification","Market intelligence","Evidence","Activity","Sources"].includes(name);
+  fireEvent.click(within(screen.getByRole("navigation", { name: ops?"Operational diagnostics":"Workspace" })).getByRole("button", { name }));
   const advanced=screen.queryByRole("button",{name:"Show all opportunities and advanced fields"});
   if(name==="Opportunities"&&advanced) fireEvent.click(advanced);
 };
-const load = async (data: unknown = fixture) => {
+const load = async (data: unknown = fixture,operatorMode=false) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
-  render(<RfpWorkspace />);
+  render(<RfpWorkspace operatorMode={operatorMode}/>);
   await screen.findByText("Connected");
 };
 
@@ -65,27 +65,27 @@ describe("Combined canonical registry read model", () => {
 });
 
 describe("Combined opportunity workflow UI", () => {
-  it("removes profile modes and keeps overview counts on the full registry", async () => {
+  it("removes profile modes and counts general opportunities without internal market intelligence", async () => {
     await load();
     expect(screen.queryByRole("combobox", { name: "Profile view" })).toBeNull();
     expect(screen.queryByText("All canonical records")).toBeNull();
     expect(screen.queryByText("LAB-US-01 v0.3 candidate view")).toBeNull();
     expect(screen.queryByText("v0.3 website-led exclusions")).toBeNull();
-    expect(screen.getByRole("button",{name:"Total opportunities 30"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Total opportunities 28"})).toBeTruthy();
     expect(screen.queryByTestId("view-state-counts")).toBeNull();
     expect(screen.queryByTestId("registry-counts")).toBeNull();
     expect(screen.queryByRole("heading",{name:"Pipeline composition"})).toBeNull();
   });
 
-  it("shows all 26 non-archived lifecycle records with row-level relevance and disabled actions", async () => {
+  it("shows all 24 actionable non-archived records, including verification, with disabled actions", async () => {
     await load();
     nav("Opportunities");
-    expect(screen.getByText("26 matching records")).toBeTruthy();
+    expect(screen.getByText("24 matching records")).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Profile relevance" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Lifecycle" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Qualification (stored v0.2)" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Profile view" })).toBeNull();
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(27);
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(25);
 
     const excludedRow = screen.getByText("Issuer " + v03WebsiteLedExclusions[0]).closest("tr")!;
     expect(within(excludedRow.nextElementSibling as HTMLElement).getByTestId("profile-cell").textContent).toBe("Excluded · website-led project");
@@ -96,7 +96,7 @@ describe("Combined opportunity workflow UI", () => {
     const reviewRow = screen.getByText("Issuer RFP-KEEP-R0").closest("tr")!;
     expect(within(reviewRow.nextElementSibling as HTMLElement).getByTestId("profile-cell").textContent).toBe("Needs relevance review");
     expect(within(screen.getByText("Issuer RFP-VERIFY-0").closest("tr")!.nextElementSibling as HTMLElement).getByTestId("lifecycle-cell").textContent).toContain("Verification");
-    expect(within(screen.getByText("Issuer RFP-MARKET-0").closest("tr")!.nextElementSibling as HTMLElement).getByTestId("lifecycle-cell").textContent).toContain("Market intelligence");
+    expect(screen.queryByText("Issuer RFP-MARKET-0")).toBeNull();
     for (const id of ["RFP-OLD", "RFP-ARCHIVED", "RFP-CLOSED", "RFP-NOBID"]) expect(screen.queryByText("Issuer " + id)).toBeNull();
     const decisionButtons = within(screen.getByRole("table")).getAllByRole("button").filter((button) => ["Archive", "Restore", "Shortlist", "Pursue", "Decline"].includes(button.textContent ?? ""));
     expect(decisionButtons.length).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ describe("Combined opportunity workflow UI", () => {
     expect(screen.getByText("0 matching records")).toBeTruthy();
     expect(screen.queryByText("Issuer RFP-OLD")).toBeNull();
     fireEvent.change(screen.getByRole("textbox", { name: "Search opportunities" }), { target: { value: "RFP-MARKET-1" } });
-    expect(screen.getByText("1 matching records")).toBeTruthy();
+    expect(screen.getByText("0 matching records")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Search opportunities" }), { target: { value: "" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Filter status" }), { target: { value: "Verifying" } });
     expect(screen.getByText("5 matching records")).toBeTruthy();
@@ -131,7 +131,9 @@ describe("Combined opportunity workflow UI", () => {
     const ex = v03WebsiteLedExclusions[0]!;
     data.evidence.push([ex, "https://example.com/ex", "RUN-1", "Original only"]);
     const snapshot = JSON.stringify(data);
-    await load(data);
+    await load(data,true);
+    nav("Market intelligence");
+    expect(screen.getByText("Issuer RFP-MARKET-0")).toBeTruthy();
     nav("Qualification");
     expect(screen.getByText(ex)).toBeTruthy();
     nav("Evidence");
@@ -147,7 +149,7 @@ describe("Combined opportunity workflow UI", () => {
   });
 
   it("shows deadline diagnostics limits and run-type caveat", async () => {
-    await load();
+    await load(fixture,true);
     nav("Calendar");
     expect(screen.getByText(/does not provide a complete set of mandatory intermediate deadlines/)).toBeTruthy();
     nav("Sources");
@@ -165,7 +167,7 @@ describe("Canonical commercial metrics", () => {
   });
 
   it("keeps all-registry counts without displaying the removed commercial section", async () => {
-    await load({ ...data, runs: [["Run ID", "Date", "Profile", "Count", "Notes"], ["RUN-1", "2026-12-09", "LAB-US-01 v0.2", 1, "x"]] });
+    await load({ ...data, runs: [["Run ID", "Date", "Profile", "Count", "Notes"], ["RUN-1", "2026-12-09", "LAB-US-01 v0.2", 1, "x"]] },true);
     expect(screen.getByRole("button",{name:"Total opportunities 5"})).toBeTruthy();
     expect(screen.queryByText(/Published ranges across active/)).toBeNull();
     expect(screen.queryByTestId("registry-counts")).toBeNull();
