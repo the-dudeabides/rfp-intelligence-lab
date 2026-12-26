@@ -5,6 +5,7 @@ import { latestTimeframeReport } from "./timeframe-report";
 import { sourceTimeframeReport } from "./opportunity-decision-controls";
 import { scopeServiceSkills } from "./staffing-recommendations";
 import type { Opportunity, Registry } from "./registry-model";
+import { requiresVerification } from "./opportunity-visibility";
 
 // These exact procurement IDs are explicitly North American in the current source
 // catalog (state/municipal/institutional jurisdiction or Canadian procurement).
@@ -75,7 +76,7 @@ export const filterOptions={
  geography:[["all","All geographies"],["north-america","North America"],["international","International"],["europe","Europe"],["other-international","International (region unclassified)"],["unknown","Geography unknown"]],
  deadline:[["all","Any deadline"],["7","Next 7 days (PT)"],["8to14","8–14 days (PT)"],["15to30","15–30 days (PT)"],["30plus","31+ days (PT)"],["rolling","Rolling"],["expired","Past deadline"],["unknown","Deadline unknown"]],
  budget:[["all","Any budget"],["under25","Under $25K"],["25to50","$25K–<$50K"],["50to100","$50K–<$100K"],["100to250","$100K–<$250K"],["250plus","$250K+"],["unknown","Budget undisclosed / non-comparable"]],
- quality:[["all","Any evidence state"],["timeframe","Timeframe research needed"],["budget","Budget research needed"],["scope","Scope research needed"],["complete","No unresolved evidence gaps"]],
+ quality:[["all","Any evidence state"],["verification","Verification required"],["timeframe","Timeframe research needed"],["budget","Budget research needed"],["scope","Scope research needed"],["complete","No unresolved evidence gaps"]],
  skill:[["all","All service areas"],["artificial intelligence","AI"],["technology consulting","Technology / CRM / data"],["web development","Web development"],["strategic planning","Strategic planning"],["marketing communications","Marketing & communications"],["evaluation","Research & evaluation"],["fundraising","Fundraising"],["organizational development","Organizational development / capacity building"],["facilitation","Facilitation"],["finance","Finance"],["unknown","Service area unclassified"]],
  delivery:[["all","Any delivery model"],["remote","Remote"],["hybrid","Hybrid"],["onsite","On-site"],["unknown","Delivery model unspecified"]],
  discovered:[["all","Any discovery date"],["today","Discovered today"],["7","Discovered 1–7 days ago"],["30","Discovered 8–30 days ago"],["older","Discovered 31+ days ago"],["unknown","Discovery date unknown"]],
@@ -159,6 +160,7 @@ export function opportunityCategories(o:Opportunity,data:Registry,now:Date):Reco
  const skills=scopeServiceSkills(detail.source?[o.scope,detail.overview,...detail.components].join("; "):o.scope);
  const recognized=skills.filter(s=>filterOptions.skill.some(([v])=>v===s));
  const quality=Object.entries(gaps).filter(([,v])=>v).map(([k])=>k);
+ if(requiresVerification(o,now))quality.unshift("verification");
  return {geography:geo==="international"?[geo,isEurope(o)?"europe":"other-international"]:[geo],deadline:[deadlineBand(o,now)],budget:[budgetBand(budgetFloor(o,data))],quality:quality.length?quality:["complete"],skill:recognized.length?recognized:["unknown"],delivery:[deliveryModel(o)],discovered:[discoveryBand(o,data,now)],duration:[durationBand(durationMonths(o,data))]};
 }
 export function opportunityTags(o:Opportunity,data:Registry,now:Date):OpportunityTag[]{

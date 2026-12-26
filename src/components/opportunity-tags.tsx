@@ -7,7 +7,8 @@ export function OpportunityTags({opportunity,data,now,filters,onFilter}:{opportu
   {geography(opportunity)==="north-america"&&isInternationalEngagement(opportunity)&&<span title="Existing non-US engagement flag; included in the North America filter" className="inline-flex rounded-full border border-border px-2 py-0.5 text-xs leading-5">Non-US engagement</span>}
   {opportunityTags(opportunity,data,now).map(({key,value,label})=>{
    const selected=filters?.[key]===value;
-   const style="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs leading-5 "+(selected?"border-[#b9a93c] bg-[#f4efcd] font-semibold text-[#29230a]":"border-border bg-background text-foreground");
+   const warning=key==="quality"&&value==="verification";
+   const style="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs leading-5 "+(warning?"border-amber-400 bg-amber-50 font-medium text-amber-900":selected?"border-[#b9a93c] bg-[#f4efcd] font-semibold text-[#29230a]":"border-border bg-background text-foreground");
    return onFilter?<button type="button" key={key+":"+value} aria-label={"Filter by "+label} aria-pressed={selected} title={"Filter by "+label} className={style+" hover:border-[#b9a93c] focus-visible:outline-2 focus-visible:outline-offset-2"} onClick={()=>onFilter(key,selected?"all":value)}>{label}</button>:<span key={key+":"+value} className={style}>{label}</span>;
   })}
  </div>;
