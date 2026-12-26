@@ -35,8 +35,10 @@ describe("UX-14 unified decision review",()=>{
   const snapshot=fixture();
   const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{if(opts?.method==="POST"){const body=JSON.parse(String(opts.body));snapshot.activity.push([body.id,String(body.expectedVersion),"APP:"+body.action,"APP-2"]);return Response.json({ok:true,run:"APP-2"});}return Response.json(snapshot);});
   vi.stubGlobal("fetch",fetcher);render(<RfpWorkspace/>);await screen.findByText("Connected");
-  const entry=urgent().querySelector("details")!;
-  fireEvent.click(entry.querySelector("summary")!);
+  const entry=within(urgent()).getByRole("article",{name:"Review Pending issuer"});
+  expect(within(entry).getByRole("button",{name:"Edit budget"})).toBeEnabled();
+  expect(within(entry).getByRole("button",{name:"Edit timeframe"})).toBeEnabled();
+  expect(within(entry).getByRole("button",{name:"Add Notes"})).toBeEnabled();
   expect(within(entry).getByRole("button",{name:"Share Pending issuer"})).toBeTruthy();
   expect(within(entry).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
   fireEvent.click(within(entry).getByRole("button",{name:action}));

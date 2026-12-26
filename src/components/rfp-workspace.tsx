@@ -1,22 +1,22 @@
 import { OpportunityCalendar } from "@/components/opportunity-calendar";
 import { deadlineInstant } from "@/lib/deadline";
 import { EuropeanEngagementTag, EuropeanEngagementDetails } from "@/components/european-engagement-tag";
-import { displayEngagementScope, isEuropeanEngagement } from "@/lib/european-engagement";
+import { isEuropeanEngagement } from "@/lib/european-engagement";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
-import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { timeframeEvent, type TimeframeReport } from "@/lib/timeframe-report";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
 import { OpportunityBudgetNotes, OpportunityManualNotes, type SaveBudget, type SaveNote } from "@/components/opportunity-budget-notes";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
-import { projectTimeframe, reviewIntents } from "@/lib/opportunity-decision-controls";
+import { reviewIntents } from "@/lib/opportunity-decision-controls";
 import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision } from "@/components/opportunity-review-actions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { WorkspaceNavigation, type WorkspaceView } from "@/components/workspace-navigation";
 import { StickySectionHeading, StickyTable, useStickyWorkspace } from "@/components/sticky-workspace";
-import { daysLeft, deadlineKind, lifecycle, evidenceFor, qualificationRank, parseRegistry, allowedDecisionActions, type Registry, type Opportunity, type PursuitAction } from "@/lib/registry-model";
+import { daysLeft, lifecycle, evidenceFor, qualificationRank, parseRegistry, allowedDecisionActions, type Registry, type Opportunity, type PursuitAction } from "@/lib/registry-model";
 import { legacyMilestone } from "@/lib/milestone-shadow";
 import { profileLabel } from "@/lib/profile-view";
 import { Button } from "@/components/ui/button";
@@ -36,21 +36,6 @@ function compareOpportunityDeadlines(a:Opportunity,b:Opportunity){
  return key(dayA).localeCompare(key(dayB)) ||
   (deadlineInstant(a.deadline)??Infinity)-(deadlineInstant(b.deadline)??Infinity) ||
   a.issuer.localeCompare(b.issuer)||a.id.localeCompare(b.id);
-}
-function OpportunityList({items,now,data,onOpen,onDecision,onMove,busy}:{items:Opportunity[];now:Date;data:Registry;onOpen?:(o:Opportunity)=>void;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;busy:boolean}){
- return <div className="grid gap-3">{items.map(o=>{const d=daysLeft(o.deadline,now),disposition=reviewDisposition(o);return <details key={o.id} className={panel}>
-   <summary className="cursor-pointer"><span className="font-semibold">{o.issuer}</span><EuropeanEngagementTag opportunity={o}/><span className="ml-2 text-xs text-teal-300">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}</span>{o.decision&&o.decision!=="Restore"&&<span className="ml-2"><RecordedDecision opportunity={o}/></span>}
-   <p className="mt-1 text-sm text-slate-300">{displayEngagementScope(o.scope)}</p>
-   <p className="mt-2 text-xs text-slate-400">{displayReviewDeadline(o.deadline)} · <span className={d!==null&&d>=0&&d<=7?"rfp-deadline-badge":""} data-urgency={d!==null&&d<=2?"urgent":"soon"}>{d===null?(deadlineKind(o.deadline)==="Rolling"?"Rolling submission":"Unknown date"):d<0?"Recorded date past":d+" calendar days"}</span> · {budgetDisplay(o,data.activity)}</p>
-   <p className="mt-1 text-xs text-slate-400">Project timeframe: {projectTimeframe(o,data)}</p></summary>
-   <div className="mt-4 border-t border-slate-800 pt-4 text-sm">
-   <EuropeanEngagementDetails opportunity={o}/>
-   {latestManualNote(data.activity,o.id)?.note.text&&<p className="mb-3 whitespace-pre-wrap">{latestManualNote(data.activity,o.id)?.note.text}</p>}
-   <div className="flex flex-wrap items-start gap-2">
-   <OpportunitySourceLink opportunity={o} data={data} className={btn}/>
-   {disposition==="Active opportunities"?<PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>:<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}
-   {onOpen&&<button className={btn} onClick={()=>onOpen(o)}>Open {o.issuer} in {disposition==="Active opportunities"?"Pursuit":"Opportunities"}</button>}
-   </div></div></details>})}{!items.length&&<p className="text-slate-400">No matching opportunities.</p>}</div>;
 }
 const layoutKey="rfp-ux13-section-layout-v1";
 function useSectionLayout(){
@@ -293,7 +278,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
   setExpandedId(id);
  };
  const dueReview=eligible.filter(o=>{const d=daysLeft(o.deadline,now);return d!==null&&d>=0&&d<=7;}).sort(byDeadline);
- const reviewCards=(opportunities:Opportunity[],all=showAllReview,toggle=()=>setShowAllReview(v=>!v))=>data&&<div className="grid gap-3">{(all?opportunities:opportunities.slice(0,5)).map(o=><OpportunityReviewCard key={o.id} opportunity={o} data={data} onDecision={decide} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing}/>)}{!opportunities.length&&<p className="text-slate-400">No matching opportunities.</p>}{opportunities.length>5&&<button className={btn+" justify-self-start"} onClick={toggle}>{all?"Show fewer":"Show all "+opportunities.length+" opportunities"}</button>}</div>;
+ const reviewCards=(opportunities:Opportunity[],paginate=false)=>data&&<div className="grid gap-3">{(!paginate||showAllReview?opportunities:opportunities.slice(0,5)).map(o=><OpportunityReviewCard key={o.id} opportunity={o} data={data} now={now} onDecision={decide} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} pursuitActions={reviewDisposition(o)==="Active opportunities"?<PursuitMoveMenu o={o} now={now} data={data} busy={busy||refreshing} onMove={moveOpportunity}/>:undefined}/>)}{!opportunities.length&&<p className="text-slate-400">No matching opportunities.</p>}{paginate&&opportunities.length>5&&<button className={btn+" justify-self-start"} onClick={()=>setShowAllReview(v=>!v)}>{showAllReview?"Show fewer":"Show all "+opportunities.length+" opportunities"}</button>}</div>;
  const jumpTo=(id:string)=>{sections.setOpen(id,true);const el=document.getElementById(id);if(el){el.scrollIntoView?.({behavior:"smooth",block:"start"});el.focus({preventScroll:true});}};
  const summaryCards=[
    {label:"Total opportunities",value:data?allRecords.length:undefined,onClick:()=>openMetric("Opportunities","all")},
@@ -320,12 +305,12 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  {data&&active!=="Pursuit"&&(active!=="Opportunities"||!data.writable)&&<p className="mt-3 text-xs text-slate-400">Retrieved {new Date(data.retrievedAt).toLocaleString("en-US",{timeZone:"America/New_York"})} ET · Writer mode: {data.writerMode||"Unknown"} · {data.writable?"Decision writeback enabled":"Read-only"} · Recorded status is not fresh issuer verification.</p>}
  {active==="Overview"&&<><div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summaryCards.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} disabled={!data} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value??"Unavailable"}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
  {data&&<><div className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Budget and deadline metrics">{secondaryMetrics.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
- <CollapsibleSection {...fold("due-soon")} title="Due within 7 days" count={dueReview.length} className={panel+" mt-6"}><OpportunityList items={dueReview} now={now} data={data} onOpen={openOpportunity} onDecision={decide} onMove={moveOpportunity} busy={busy||refreshing}/></CollapsibleSection></>}</>}
+ <CollapsibleSection {...fold("due-soon")} title="Due within 7 days" count={dueReview.length} className="mt-6">{reviewCards(dueReview)}</CollapsibleSection></>}</>}
  {data&&active==="Opportunities"&&!linkedId&&(!overviewScope||overviewScope==="pending")&&<CollapsibleSection {...fold("awaiting-decision")} title="Awaiting your decision" count={pendingReview.length} className="mt-6">
   <button className={btn+" mb-4"} onClick={()=>setShowAdvanced(v=>!v)}>{showAdvanced?"Hide":"Show"} all opportunities and advanced fields</button>
-  {!showAdvanced&&<>{overviewScope==="pending"&&<p className="mb-3 text-sm text-slate-400">{pendingReview.length} matching records</p>}{reviewCards(pendingReview)}</>}
+  {!showAdvanced&&<>{overviewScope==="pending"&&<p className="mb-3 text-sm text-slate-400">{pendingReview.length} matching records</p>}{reviewCards(pendingReview,true)}</>}
  </CollapsibleSection>}
- {data&&active==="Opportunities"&&!overviewScope&&!showAdvanced&&!linkedId&&<CollapsibleSection {...fold("active-opportunities")} title="Active opportunities" count={activeReview.length} className="mt-6"><OpportunityList items={activeReview} now={now} data={data} onOpen={openOpportunity} onDecision={decide} onMove={moveOpportunity} busy={busy||refreshing}/></CollapsibleSection>}
+ {data&&active==="Opportunities"&&!overviewScope&&!showAdvanced&&!linkedId&&<CollapsibleSection {...fold("active-opportunities")} title="Active opportunities" count={activeReview.length} className="mt-6">{reviewCards(activeReview)}</CollapsibleSection>}
  {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}<div className="mb-4 flex flex-wrap gap-2"><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>setFilter(e.target.value)}>{["All",...Array.from(new Set(pool.map(o=>o.state)))].map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Issuer","Budget"]:["Deadline","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></div>{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"}/></CollapsibleSection>}
  {data&&active==="Calendar"&&<OpportunityCalendar opportunities={data.opportunities} data={data} now={now} onOpen={openOpportunity}/>}
  {data&&active==="Qualification"&&<CollapsibleSection {...fold("qualification-records")} title="Qualification records" className={panel+" mt-6"}><p className="mb-3 text-sm text-slate-400">Stored LAB-US-01 v0.2 qualification scores only, across the full canonical registry; no v0.3 scores exist. Zero evidence coverage is not a scored opportunity.</p><Rows rows={data.qualification.filter((r,i)=>i===0||data!.opportunities.some(o=>o.id===r[0]&&["Active","Verification"].includes(lifecycle(o,now))))}/></CollapsibleSection>}
