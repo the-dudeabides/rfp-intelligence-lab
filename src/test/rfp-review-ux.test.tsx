@@ -70,7 +70,7 @@ describe("review experience",()=>{
   const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   await waitFor(()=>expect(within(row()).getByText("$150K (reported)")).toBeTruthy());
   fireEvent.click(within(row()).getByText("City of Alpharetta"));
-  const href=within(row()).getByRole("link",{name:"Open Team Builder"}).getAttribute("href")!;
+  const href=within(row().nextElementSibling as HTMLElement).getByRole("link",{name:"Open Team Builder"}).getAttribute("href")!;
   expect(JSON.parse(new URLSearchParams(new URL(href).hash.slice(1)).get("context")!).snapshot.budget).toBe("$150K (reported)");
   await waitFor(()=>expect(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled());
   fireEvent.change(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"}),{target:{value:"Restore"}});
@@ -126,9 +126,9 @@ describe("review experience",()=>{
   const rangeRow=row("Range issuer");
   expect(within(rangeRow).getByText("$15K–$18K (published range)")).toBeTruthy();
   fireEvent.click(within(rangeRow).getByText("Range issuer"));
-  expect(within(rangeRow).getByText("Engagement planning")).toBeTruthy();
-  expect(within(rangeRow).getByText("Confirm local workshops")).toBeTruthy();
-  expect(within(rangeRow).queryByText("Ingestion diagnostic")).toBeNull();
+  expect(within(rangeRow.nextElementSibling as HTMLElement).getByText("Engagement planning")).toBeTruthy();
+  expect(within(rangeRow.nextElementSibling as HTMLElement).getByText("Confirm local workshops")).toBeTruthy();
+  expect(within(rangeRow.nextElementSibling as HTMLElement).queryByText("Ingestion diagnostic")).toBeNull();
   const link=within(rangeRow).getByRole("link",{name:"View RFP"});
   expect(link.getAttribute("href")).toBe("https://example.org/range");
   expect(link.getAttribute("target")).toBe("_blank");
@@ -139,7 +139,7 @@ describe("review experience",()=>{
   expect(within(row("Unknown issuer")).getByText("RFP link unavailable")).toBeTruthy();
   expect(within(row("Unknown issuer")).queryByRole("link",{name:"View RFP"})).toBeNull();
   fireEvent.change(screen.getByRole("combobox",{name:"Sort opportunities"}),{target:{value:"Budget"}});
-  expect(within(table).getAllByRole("row").slice(1).map(r=>r.querySelector("summary")?.textContent)).toEqual(["City of Alpharetta","Unknown issuer","Fixed issuer","Range issuer"]);
+  expect(within(table).getAllByRole("row").slice(1).filter(r=>!r.hasAttribute("data-opportunity-detail-row")).map(r=>r.querySelector("summary")?.textContent)).toEqual(["City of Alpharetta","Unknown issuer","Fixed issuer","Range issuer"]);
 
   expect(within(table).queryByTestId("legacy-milestone")).toBeNull();
   expect(within(table).queryByText(/Budget intelligence/i)).toBeNull();
@@ -169,15 +169,15 @@ describe("review experience",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
   const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   fireEvent.click(within(row()).getByText("City of Alpharetta"));
-  expect(within(row()).queryByRole("heading",{name:"Notes"})).toBeNull();
-  expect(within(row()).queryByText("Internal system note")).toBeNull();
-  expect(within(row()).queryByText(/Budget guidance|Recommended team only|Key considerations|Full recorded scope/i)).toBeNull();
-  expect(within(row()).getByText(/Darian as principal \+ \d+ delivery roles?/)).toBeTruthy();
+  expect(within(row().nextElementSibling as HTMLElement).queryByRole("heading",{name:"Notes"})).toBeNull();
+  expect(within(row().nextElementSibling as HTMLElement).queryByText("Internal system note")).toBeNull();
+  expect(within(row().nextElementSibling as HTMLElement).queryByText(/Budget guidance|Recommended team only|Key considerations|Full recorded scope/i)).toBeNull();
+  expect(within(row().nextElementSibling as HTMLElement).getByText(/Darian as principal \+ \d+ delivery roles?/)).toBeTruthy();
   expect(within(row()).getByRole("button",{name:"Edit budget"}).closest("td")).not.toBe(within(row()).getByRole("button",{name:"Edit timeframe"}).closest("td"));
   fireEvent.click(within(row()).getByRole("button",{name:"Add Notes"}));
   fireEvent.change(within(row()).getByLabelText("Opportunity notes"),{target:{value:"Confirm workshops"}});
   fireEvent.click(within(row()).getByRole("button",{name:"Save notes"}));
-  await waitFor(()=>expect(within(row()).getByText("Confirm workshops")).toBeTruthy());
+  await waitFor(()=>expect(within(row().nextElementSibling as HTMLElement).getByText("Confirm workshops")).toBeTruthy());
   await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit notes"})).toBeEnabled());
   fireEvent.click(within(row()).getByRole("button",{name:"Edit timeframe"}));
   fireEvent.change(within(row()).getByLabelText("Project timeframe"),{target:{value:"February–July 2027"}});
@@ -198,7 +198,7 @@ describe("review experience",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
   fireEvent.click(within(row()).getByText("City of Alpharetta"));
-  expect(within(row()).getByText("Confirm workshops")).toBeTruthy();
+  expect(within(row().nextElementSibling as HTMLElement).getByText("Confirm workshops")).toBeTruthy();
   expect(within(row()).getByText("$140K (reported)")).toBeTruthy();
   expect(within(row()).getByText(/February–July 2027/)).toBeTruthy();
   fireEvent.click(within(row()).getByRole("button",{name:"Edit notes"}));
@@ -215,9 +215,9 @@ describe("review experience",()=>{
   fireEvent.click(screen.getByRole("button",{name:/^Total opportunities/}));
   const overview=within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   fireEvent.click(within(overview).getByText("City of Alpharetta"));
-  const original=within(overview).getByRole("link",{name:"Open Team Builder"});
+  const original=within(overview.nextElementSibling as HTMLElement).getByRole("link",{name:"Open Team Builder"});
   const originalHref=original.getAttribute("href");
-  const originalSection=within(overview).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
+  const originalSection=within(overview.nextElementSibling as HTMLElement).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   const originalRoles=within(originalSection).getAllByRole("listitem").map(x=>x.textContent);
   expect(originalRoles.length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button",{name:/^Pursuit$/}));
@@ -227,8 +227,12 @@ describe("review experience",()=>{
   expect(expansion.open).toBe(false);
   fireEvent.click(within(alpha).getByText("City of Alpharetta"));
   expect(expansion.open).toBe(true);
-  expect(within(alpha).getByRole("heading",{name:"Suggested roles and responsibilities"})).toBeTruthy();
-  const next=within(alpha).getByRole("link",{name:"Open Team Builder"});
+  const detailRow=alpha.nextElementSibling as HTMLTableRowElement;
+  expect(detailRow.hidden).toBe(false);
+  expect(detailRow.cells[0]?.colSpan).toBe(5);
+  expect(within(detailRow).getByRole("heading",{name:"Scope summary"})).toBeVisible();
+  expect(within(alpha.nextElementSibling as HTMLElement).getByRole("heading",{name:"Suggested roles and responsibilities"})).toBeTruthy();
+  const next=within(alpha.nextElementSibling as HTMLElement).getByRole("link",{name:"Open Team Builder"});
   expect(next.getAttribute("href")).toBe(originalHref);
   const url=new URL(next.getAttribute("href")!);
   expect(url.origin).toBe("https://hph-command-hub.vercel.app");
@@ -237,7 +241,7 @@ describe("review experience",()=>{
   const context=JSON.parse(new URLSearchParams(url.hash.slice(1)).get("context")!);
   expect(context).toMatchObject({id:"RFP-ALPHA",issuer:"City of Alpharetta",version:3,snapshot:{deadline:"1/7/27 7:00 AM PT",disposition:"Active opportunities"}});
   expect(context.roles.map((r:{label:string;duties:string})=>r.label+" · "+r.duties)).toEqual(originalRoles);
-  const pursuitSection=within(alpha).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
+  const pursuitSection=within(alpha.nextElementSibling as HTMLElement).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   expect(within(pursuitSection).getAllByRole("listitem").map(x=>x.textContent)).toEqual(originalRoles);
   expect(within(alpha).getByRole("link",{name:"View RFP"})).toBeTruthy();
   expect(within(alpha).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled();

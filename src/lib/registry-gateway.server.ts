@@ -3,8 +3,8 @@ import { registryIntegrity } from "./registry-integrity";
 import { scopeEnrichments } from "./scope-enrichment-catalog";
 import { latestDecisionRun } from "./decision-state";
 import { timeframeEvent, latestTimeframeReport, validTimeframeReport } from "./timeframe-report";
-import { budgetEvent, latestBudgetReport, validBudgetReport, noteEvent, latestManualNote, validManualNote } from "./opportunity-review";
-import { allowedDecisionActions, parseRegistry, type PursuitAction } from "./registry-model";
+import { budgetEvent, latestBudgetReport, validBudgetReport, noteEvent, latestManualNote, validManualNote, scopeDetail, reviewStaffing } from "./opportunity-review";
+import { allowedDecisionActions, parseRegistry, lifecycle, type PursuitAction } from "./registry-model";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
 import { createWriterAuthorityStore } from "./writer-authority.server";
@@ -77,7 +77,7 @@ async function googleGrant(c:Config,returnTo:string,hubEmail?:string,silent=fals
 
 export async function registryGateway(req:Request,env:unknown,trustedEmailDecision=false):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share",EMAIL_DECISION_PATH].includes(path))return null;
+  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share","/api/registry/team",EMAIL_DECISION_PATH].includes(path))return null;
   const c=config(env);
   if(!c)return json({error:"Registry configuration incomplete"},503);
   if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
@@ -137,6 +137,37 @@ export async function registryGateway(req:Request,env:unknown,trustedEmailDecisi
       let body:unknown;
       try{const raw=await req.text();if(raw.length>16000)return json({error:"Share request too large"},413);body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
       return await shareOpportunity(full,env,s,body,{seal:value=>seal(c,value),open:value=>open(c,value)});
+    }
+    if(path==="/api/registry/team" && req.method==="POST"){
+      if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);
+      const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
+      if(!s||typeof s.token!=="string"||!Number.isFinite(s.exp)||s.exp<=Date.now()||!c.allowed.includes(s.email))return json({error:"Sign in required"},401);
+      if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"JSON required"},415);
+      let body:{id?:unknown;action?:unknown;revision?:unknown;signature?:unknown;assignments?:unknown};
+      try{const raw=await req.text();if(raw.length>16000)return json({error:"Team request too large"},413);body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+      if(!body||typeof body.id!=="string"||!/^RFP-[A-Za-z0-9_-]{1,180}$/.test(body.id)||!["load","save"].includes(String(body.action)))return json({error:"Invalid team request"},400);
+      if(body.action==="save"&&(!Array.isArray(body.assignments)||body.assignments.length<1||body.assignments.length>20||typeof body.signature!=="string"||!/^[a-f0-9]{64}$/.test(body.signature)||!(body.revision===null||Number.isSafeInteger(body.revision))))return json({error:"Reload the team before saving."},400);
+      const target=new URL("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(c.sheet)+"/values:batchGet");
+      for(const range of ["Opportunities!A:K","Qualification!A:H","Search runs!A:E","Sources!A:C","Activity!A:D","Evidence!A:D"])target.searchParams.append("ranges",range);
+      target.searchParams.set("valueRenderOption","UNFORMATTED_VALUE");
+      const result=await fetch(target,{headers:{Authorization:"Bearer "+s.token}});
+      if(!result.ok)return json({error:"Registry unavailable. Sign in again if necessary."},result.status===401?401:502);
+      const values=await result.json() as {valueRanges?:{values?:unknown[][]}[]};
+      if(values.valueRanges?.length!==6)return json({error:"Registry schema unavailable"},502);
+      const snapshot={opportunities:values.valueRanges[0]?.values||[],qualification:values.valueRanges[1]?.values||[],runs:values.valueRanges[2]?.values||[],sources:values.valueRanges[3]?.values||[],activity:values.valueRanges[4]?.values||[],evidence:values.valueRanges[5]?.values||[]};
+      if(registryIntegrity(snapshot).length)return json({error:"Registry integrity check failed"},409);
+      const registry=parseRegistry({...snapshot,scopeEnrichments:scopeEnrichments(snapshot.opportunities),retrievedAt:new Date().toISOString()});
+      const o=registry.opportunities.find(o=>o.id===body.id);
+      if(!o||!["Active","Verification"].includes(lifecycle(o,new Date())))return json({error:"Active opportunity unavailable"},404);
+      const workload=req.headers.get("x-vercel-oidc-token")||process.env.VERCEL_OIDC_TOKEN;
+      if(!workload)return json({error:"Team Builder connection unavailable. Use Open Team Builder."},503);
+      const detail=scopeDetail(o);
+      const context={id:o.id,issuer:o.issuer.slice(0,200),scope:(detail.overview+" "+detail.components.join(" ")).trim().slice(0,2000),roles:reviewStaffing(o,registry.activity).roles};
+      const bridge=await fetch("https://hph-command-hub.vercel.app/api/hub?action=rfp-team",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+workload},body:JSON.stringify({email:s.email.toLowerCase(),context,action:body.action,revision:body.revision,signature:body.signature,assignments:body.assignments}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(50000)});
+      const value=await bridge.json().catch(()=>null);
+      if(!bridge.ok)return json({error:typeof value?.error==="string"?value.error.slice(0,250):"Team Builder unavailable. Reload before retrying."},[400,401,403,404,409,503].includes(bridge.status)?bridge.status:502);
+      if(value?.opportunityId!==o.id||!Array.isArray(value.roles)||!Array.isArray(value.directory)||typeof value.signature!=="string")return json({error:"Team identity could not be verified."},502);
+      return json(value);
     }
     if(path==="/api/registry/decision" && req.method==="POST"){
       if(req.headers.get("origin")!==url.origin)return json({error:"Invalid origin"},403);

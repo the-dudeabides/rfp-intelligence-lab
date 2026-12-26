@@ -81,8 +81,8 @@ describe("UX-14 unified decision review",()=>{
   const row=within(table).getByText("Pending issuer").closest("tr")!;
   expect(within(row).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
   fireEvent.click(within(row).getByText("Pending issuer"));
-  expect(within(row).getByText("Internal milestone trace")).not.toBeVisible();
-  expect(within(row).getByText("Research and evidence details").closest("details")).not.toHaveAttribute("open");
-  expect(within(row).queryByText(/Budget intelligence/i)).toBeNull();
+  expect(within(row.nextElementSibling as HTMLElement).getByText("Internal milestone trace")).not.toBeVisible();
+  expect(within(row.nextElementSibling as HTMLElement).getByText("Research and evidence details").closest("details")).not.toHaveAttribute("open");
+  expect(within(row.nextElementSibling as HTMLElement).queryByText(/Budget intelligence/i)).toBeNull();
  });
 });
