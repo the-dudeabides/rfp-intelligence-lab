@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { allowedDecisionActions, type Opportunity, type Registry } from "@/lib/registry-model";
-import { budgetDisplay, latestBudgetReport, latestManualNote, sourceBudgetDisplay, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { budgetDisplay, latestBudgetReport, visibleManualNote, sourceBudgetDisplay, validBudgetReport, validManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 export type SaveBudget=(id:string,report:BudgetReport)=>Promise<boolean>;
 export type SaveNote=(id:string,note:ManualNote)=>Promise<boolean>;
@@ -11,7 +11,7 @@ const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slat
 // existing exact-record guarded Budget and Note actions.
 export function OpportunityBudgetNotes({opportunity:o,data,busy,onBudget,onNote}:{opportunity:Opportunity;data:Registry;busy:boolean;onBudget:SaveBudget;onNote:SaveNote}){
  const reported=latestBudgetReport(data.activity,o.id)?.report;
- const savedNote=latestManualNote(data.activity,o.id)?.note.text;
+ const savedNote=visibleManualNote(o,data)?.note.text;
  const [editing,setEditing]=useState<"budget"|"note"|null>(null);
  const [amount,setAmount]=useState("");
  const [budgetNote,setBudgetNote]=useState("");
@@ -52,6 +52,6 @@ export function OpportunityBudgetNotes({opportunity:o,data,busy,onBudget,onNote}
 }
 
 export function OpportunityManualNotes({opportunity:o,data}:{opportunity:Opportunity;data:Registry}){
- const note=latestManualNote(data.activity,o.id)?.note.text;
+ const note=visibleManualNote(o,data)?.note.text;
  return note?<div className="mt-3"><h4 className="font-semibold">Notes</h4><p className="whitespace-pre-wrap break-words text-sm">{note}</p></div>:null;
 }

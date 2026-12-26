@@ -4,7 +4,7 @@ import { EuropeanEngagementTag, EuropeanEngagementDetails } from "@/components/e
 import { displayEngagementScope, isEuropeanEngagement } from "@/lib/european-engagement";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
-import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, visibleManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { timeframeEvent, type TimeframeReport } from "@/lib/timeframe-report";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
@@ -45,7 +45,7 @@ function OpportunityList({items,now,data,onOpen,onDecision,onMove,busy}:{items:O
    <p className="mt-1 text-xs text-slate-400">Project timeframe: {projectTimeframe(o,data)}</p></summary>
    <div className="mt-4 border-t border-slate-800 pt-4 text-sm">
    <EuropeanEngagementDetails opportunity={o}/>
-   {latestManualNote(data.activity,o.id)?.note.text&&<p className="mb-3 whitespace-pre-wrap">{latestManualNote(data.activity,o.id)?.note.text}</p>}
+   {visibleManualNote(o,data)?.note.text&&<p className="mb-3 whitespace-pre-wrap">{visibleManualNote(o,data)?.note.text}</p>}
    <div className="flex flex-wrap items-start gap-2">
    <OpportunitySourceLink opportunity={o} data={data} className={btn}/>
    {disposition==="Active opportunities"?<PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>:<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}

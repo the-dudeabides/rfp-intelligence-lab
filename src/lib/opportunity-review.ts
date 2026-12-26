@@ -1,6 +1,6 @@
 import { budgetFacts, comparableCeiling } from "./budget-facts";
 import { displayEngagementScope } from "./european-engagement";
-import type { Opportunity } from "./registry-model";
+import { safeUrl, evidenceFor, type Opportunity, type Registry } from "./registry-model";
 import { deadlineInstant, deadlineParts } from "./deadline";
 import { recommendStaffing, type StaffingBudget } from "./staffing-recommendations";
 
@@ -127,6 +127,26 @@ export function reviewDisposition(o: Opportunity): "Active opportunities" | "Awa
   return awaitingDecision(o) ? "Awaiting your decision" : "Other";
 }
 // Source figures are immutable evidence, separate from the working budget.
+
+// Legacy timeframe backfills used NOTE events with an exact source-bound marker
+// pair. Such evidence is not a user-facing note. Preserve it verbatim in history
+// (and for timeframe derivation); do not discard mixed or ordinary note content.
+export function visibleManualNote(o:Opportunity,data:Registry) {
+  const sources=new Set([safeUrl(o.url),...evidenceFor(data,o.id).map(e=>e.url)].filter(Boolean));
+  const evidenceOnly=(row:unknown[])=>{
+    if(row[0]!==o.id||typeof row[2]!=="string"||!row[2].startsWith("NOTE:"))return false;
+    try {
+      const value:unknown=JSON.parse(row[2].slice(5));
+      if(!validManualNote(value))return false;
+      const lines=value.text.trim().split(/\r?\n/).filter(l=>l.trim());
+      const period=lines[0]?.match(/^Period of performance: (.{1,200})$/);
+      const source=lines[1]?.match(/^Period source: (\S+)$/);
+      const url=source?.[1]&&safeUrl(source[1]);
+      return Boolean(period?.[1]?.trim()&&url&&sources.has(url)&&(lines.length===2||lines.length===3&&lines[2]?.startsWith("Source: ")));
+    } catch { return false; }
+  };
+  return latestManualNote(data.activity.filter((row,index)=>index===0||!evidenceOnly(row)),o.id);
+}
 export function sourceBudgetDisplay(o: Opportunity): string {
   const f=budgetFacts(o);
   if(o.id==="RFP-SHASTA-27-12"&&f.kind==="ceiling")return compactBudget(f.amount)+" (annual ceiling recorded, issuer unverified)";

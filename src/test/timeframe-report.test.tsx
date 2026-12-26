@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpportunityTimeframeEditor } from "@/components/opportunity-timeframe-editor";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
+import { noteEvent, visibleManualNote } from "@/lib/opportunity-review";
 import { projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { latestTimeframeReport, timeframeEvent, validTimeframeReport, type TimeframeReport } from "@/lib/timeframe-report";
 import type { Opportunity, Registry } from "@/lib/registry-model";
@@ -22,6 +23,22 @@ describe("UX-15 project timeframe",()=>{
   expect(latestTimeframeReport(activity,opportunity.id)?.report).toEqual(report);
   expect(projectTimeframe({...opportunity,version:2},{...data,activity})).toBe("March–September 2027 (confirmed by reviewer)");
   expect(projectTimeframe(opportunity,{...data,activity:[...activity,[opportunity.id,"2",timeframeEvent({status:"unknown",period:"",evidence:"No longer confirmed",sourceUrl:""}),"TIMEFRAME-3"]]})).toBe("Research required");
+ });
+ it("keeps legacy source-bound timeframe evidence out of user notes without dropping real or mixed notes",()=>{
+  const evidence=noteEvent({text:"Period of performance: February–July 2027\nPeriod source: https://example.org/rfp\nSource: issuer-authored RFP, section 10."});
+  const saved={...data,activity:[...data.activity,[opportunity.id,"1",evidence,"NOTE-evidence"]]};
+  expect(projectTimeframe(opportunity,saved)).toBe("February–July 2027");
+  expect(visibleManualNote(opportunity,saved)).toBeNull();
+  render(<OpportunityReviewCard opportunity={opportunity} data={saved} busy={false} onBudget={vi.fn()} onNote={vi.fn()} onDecision={vi.fn()} onTimeframe={vi.fn()}/>);
+  expect(screen.getByRole("button",{name:"Add Notes"})).toBeTruthy();
+  expect(screen.queryByText(/Period source:/)).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Add Notes"}));
+  expect((screen.getByLabelText("Opportunity notes") as HTMLTextAreaElement).value).toBe("");
+  const ordinary=noteEvent({text:"Confirm workshops"});
+  const both={...saved,activity:[...data.activity,[opportunity.id,"1",ordinary,"NOTE-ordinary"],[opportunity.id,"1",evidence,"NOTE-evidence"]]};
+  expect(visibleManualNote(opportunity,both)?.note.text).toBe("Confirm workshops");
+  const mixed=noteEvent({text:"Period of performance: February–July 2027\nPeriod source: https://example.org/rfp\nConfirm local workshops."});
+  expect(visibleManualNote(opportunity,{...saved,activity:[...saved.activity,[opportunity.id,"1",mixed,"NOTE-mixed"]]})?.note.text).toContain("Confirm local workshops.");
  });
  it("opens a timeframe editor next to the budget control and submits only the timeframe",async()=>{
   const onTimeframe=vi.fn().mockResolvedValue(true);
