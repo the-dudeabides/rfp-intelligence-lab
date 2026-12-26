@@ -191,9 +191,9 @@ describe("review experience",()=>{
   fireEvent.click(within(row()).getByRole("button",{name:"Save budget"}));
   await waitFor(()=>expect(within(row()).getByText("$140K (reported)")).toBeTruthy());
   await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit notes"})).toBeEnabled());
-  expect(writes.map(w=>w.action)).toEqual(["Note","Timeframe","Budget"]);
-  expect(writes.every(w=>w.id==="RFP-ALPHA"&&w.expectedVersion===1&&w.expectedDecisionRun==="APP-one")).toBe(true);
-  expect(writes[0]?.expectedNoteRun).toBeNull();expect(writes[1]?.expectedTimeframeRun).toBeNull();expect(writes[2]?.expectedBudgetRun).toBeNull();
+  expect(writes.map(w=>w["action"])).toEqual(["Note","Timeframe","Budget"]);
+  expect(writes.every(w=>w["id"]==="RFP-ALPHA"&&w["expectedVersion"]===1&&w["expectedDecisionRun"]==="APP-one")).toBe(true);
+  expect(writes[0]?.["expectedNoteRun"]).toBeNull();expect(writes[1]?.["expectedTimeframeRun"]).toBeNull();expect(writes[2]?.["expectedBudgetRun"]).toBeNull();
   expect(snapshot.opportunities[1]![5]).toBe(125000);
   fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
