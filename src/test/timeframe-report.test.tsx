@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpportunityTimeframeEditor } from "@/components/opportunity-timeframe-editor";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
 import { noteEvent, visibleManualNote } from "@/lib/opportunity-review";
-import { projectTimeframe } from "@/lib/opportunity-decision-controls";
+import { projectTimeframe, sourceTimeframeReport } from "@/lib/opportunity-decision-controls";
 import { latestTimeframeReport, timeframeEvent, validTimeframeReport, type TimeframeReport } from "@/lib/timeframe-report";
 import type { Opportunity, Registry } from "@/lib/registry-model";
 afterEach(cleanup);
@@ -59,5 +59,41 @@ describe("UX-15 project timeframe",()=>{
   render(<OpportunityTimeframeEditor opportunity={{...opportunity,decision:"Pursue"}} data={{...data,writable:false,activity:[...data.activity,[opportunity.id,"1",timeframeEvent(report),"TIMEFRAME-1"]]}} busy={false} onTimeframe={vi.fn()} showValue/>);
   expect(screen.getByText("Project timeframe: March–September 2027 (confirmed by reviewer)")).toBeTruthy();
   expect(screen.queryByRole("button",{name:"Edit timeframe"})).toBeNull();
+ });
+});
+
+describe("INT-01 source-bound timeframe classification",()=>{
+ const published:TimeframeReport={status:"published",period:"6 months from award",evidence:"Issuer RFP, performance period.",sourceUrl:opportunity.url};
+ const marker=(r:TimeframeReport)=>"Timeframe evidence: "+JSON.stringify(r);
+ it("shows published durations and dates without inferring from the deadline",()=>{
+  const o={...opportunity,notes:marker(published)};
+  expect(projectTimeframe(o,data)).toBe("6 months from award");
+  expect(sourceTimeframeReport(o,data)).toEqual(published);
+  expect(projectTimeframe({...opportunity,notes:"Five-year strategic plan; bids due March 2027"},data)).toBe("Research required");
+ });
+ it("distinguishes reviewed no-period RFPs from unavailable sources and estimated periods",()=>{
+  const unspecified:TimeframeReport={...published,status:"not_specified",period:"",evidence:"Full solicitation and available addenda reviewed; no performance period specified."};
+  expect(projectTimeframe({...opportunity,notes:marker(unspecified)},data)).toBe("Not specified in RFP");
+  expect(validTimeframeReport({...unspecified,evidence:""})).toBe(false);
+  expect(validTimeframeReport({...unspecified,sourceUrl:""})).toBe(false);
+  expect(projectTimeframe({...opportunity,notes:marker({...published,status:"unknown",period:""})},data)).toBe("Research required");
+  expect(projectTimeframe({...opportunity,notes:marker({...published,status:"estimated"})},data)).toBe("6 months from award (estimated)");
+ });
+ it("rejects mismatched and malformed source evidence and preserves reviewer overrides",()=>{
+  expect(projectTimeframe({...opportunity,notes:marker({...published,sourceUrl:"https://unrelated.example/rfp"})},data)).toBe("Research required");
+  expect(projectTimeframe({...opportunity,notes:"Timeframe evidence: {broken"},data)).toBe("Research required");
+  const o={...opportunity,notes:marker(published)};
+  expect(projectTimeframe(o,{...data,activity:[...data.activity,[o.id,"1",timeframeEvent(report),"TIMEFRAME-manual"]]})).toContain("confirmed by reviewer");
+ });
+ it("recovers existing inline legacy records with source binding",()=>{
+  expect(projectTimeframe({...opportunity,notes:"Check eligibility. Period of performance: 15 months\nPeriod source: "+opportunity.url},data)).toBe("15 months");
+ });
+ it("opens source-derived classification with its evidence, not a duplicated status suffix",()=>{
+  const o={...opportunity,notes:marker(published)};
+  render(<OpportunityTimeframeEditor opportunity={o} data={data} busy={false} onTimeframe={vi.fn()} showValue/>);
+  fireEvent.click(screen.getByRole("button",{name:"Edit timeframe"}));
+  expect((screen.getByLabelText("Timeframe status") as HTMLSelectElement).value).toBe("published");
+  expect((screen.getByLabelText("Project timeframe") as HTMLInputElement).value).toBe(published.period);
+  expect((screen.getByLabelText("Evidence URL (optional)") as HTMLInputElement).value).toBe(opportunity.url);
  });
 });
