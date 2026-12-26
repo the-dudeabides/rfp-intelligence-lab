@@ -4,7 +4,7 @@ import { deadlineInstant } from "@/lib/deadline";
 import { displayReviewDeadline, reviewDeadlineDay, reviewDisposition } from "@/lib/opportunity-review";
 import { lifecycle, type Opportunity, type Registry } from "@/lib/registry-model";
 import { deadlineDiagnostics } from "@/lib/profile-view";
-import { EuropeanEngagementTag } from "@/components/european-engagement-tag";
+import { InternationalEngagementTag } from "@/components/european-engagement-tag";
 
 const dayFormatter = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Los_Angeles", year:"numeric", month:"2-digit", day:"2-digit"});
 const monthFormatter = new Intl.DateTimeFormat("en-US", {timeZone:"UTC", month:"long", year:"numeric"});
@@ -43,13 +43,13 @@ function shiftedMonth(month:string,delta:number){
  return date.toISOString().slice(0,7);
 }
 const pursuit = (o:Opportunity)=>reviewDisposition(o)==="Active opportunities";
-function EventLink({opportunity:o,onOpen,compact=false}:{opportunity:Opportunity;onOpen:(o:Opportunity)=>void;compact?:boolean}){
+function EventLink({opportunity:o,onOpen}:{opportunity:Opportunity;onOpen:(o:Opportunity)=>void}){
  const category=pursuit(o)?"Pursuit":"Opportunity";
  return <button type="button" onClick={()=>onOpen(o)} aria-label={"Open "+o.issuer+" ("+category+")"}
   className={"w-full rounded border px-2 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 "+(pursuit(o)?"bg-emerald-50 border-emerald-400 text-emerald-900":"bg-sky-50 border-sky-400 text-sky-900")}>
   <span className="block break-words font-semibold">{o.issuer}</span>
   <span className="block">{category} · {displayReviewDeadline(o.deadline)}</span>
-  {!compact&&<EuropeanEngagementTag opportunity={o}/>}
+  <InternationalEngagementTag opportunity={o}/>
  </button>;
 }
 export function OpportunityCalendar({opportunities,data,now,onOpen}:{opportunities:Opportunity[];data:Registry;now:Date;onOpen:(o:Opportunity)=>void}){
@@ -90,7 +90,7 @@ export function OpportunityCalendar({opportunities,data,now,onOpen}:{opportuniti
      const inMonth=day.startsWith(month+"-"),items=inMonth?(groups.get(day)??[]):[];
      return <td key={day} className={"h-24 align-top border border-slate-300 p-1.5 "+(!inMonth?"opacity-45":"")}>
       {items.length>0?<button type="button" className="mb-1 flex w-full items-center justify-between rounded px-1 text-left font-semibold underline focus-visible:outline-2" aria-current={day===today?"date":undefined} aria-label={day+": "+items.length+" deadlines"} onClick={()=>chooseDay(day,items)}><span>{Number(day.slice(8))}</span><span className="text-xs">{items.length}</span></button>:<span className={"block px-1 text-sm "+(day===today?"font-bold underline":"")} aria-current={day===today?"date":undefined}>{Number(day.slice(8))}</span>}
-      <div className="grid gap-1">{items.slice(0,2).map(o=><EventLink key={o.id} opportunity={o} onOpen={onOpen} compact/>)}{items.length>2&&<button className="text-left text-xs underline" onClick={()=>setSelected(day)}>+ {items.length-2} more</button>}</div>
+      <div className="grid gap-1">{items.slice(0,2).map(o=><EventLink key={o.id} opportunity={o} onOpen={onOpen}/>)}{items.length>2&&<button className="text-left text-xs underline" onClick={()=>setSelected(day)}>+ {items.length-2} more</button>}</div>
      </td>;
     })}</tr>)}</tbody>
    </table></div>:<div className="grid gap-3" aria-label={monthLabel+" deadline list"}>{monthEntries.length?monthEntries.map(([day,items])=><section key={day}><h3 className="mb-2 font-semibold">{day}</h3><div className="grid gap-2 sm:grid-cols-2">{items.map(o=><EventLink key={o.id} opportunity={o} onOpen={onOpen}/>)}</div></section>):<p>No submission deadlines in this month.</p>}</div>}

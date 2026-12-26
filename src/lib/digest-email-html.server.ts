@@ -1,33 +1,7 @@
-import { VIEW_RFP_LABEL } from "./rfp-link-label";
 import { applicationOrigin, type RegistryConfig } from "./registry-config.server";
-import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import type { Opportunity, Registry } from "./registry-model";
-import { qualificationRank, safeUrl } from "./registry-model";
-
-const appOrigin = (config: RegistryConfig) => applicationOrigin(config);
-
-function money(n: number | null): string {
-  if (n === null || !Number.isFinite(n)) return "Budget unknown";
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
-}
-
-function dashboardLink(config: RegistryConfig, opportunityId: string, emailAction: "shortlist" | "decline" | "explore"): string {
-  const params = new URLSearchParams({ opportunityId, emailAction });
-  return `${appOrigin(config)}/?${params.toString()}`;
-}
-
-function qualificationSummary(data: Registry, opportunityId: string): string {
-  const rank = qualificationRank(data, opportunityId);
-  if (!rank) return "Qualification: not recorded";
-  return `Qualification: ${rank.gate} · ${rank.tier} · coverage ${rank.coverage}% · range ${rank.lower}–${rank.upper}`;
-}
-
-function budgetLine(o: Opportunity): string {
-  const published = money(o.budget);
-  const basis = o.basis?.trim() || "unknown";
-  const verified = /^ceiling\s/i.test(basis) || /^range\s/i.test(basis) ? "issuer basis recorded" : "budget basis not issuer-verified";
-  return `${published} (${verified}; basis: ${basis})`;
-}
+import { escapeHtml, hphEmailCard, hphEmailFrame, hphLabNav, hphLabNavText, registeredEmailCard } from "./hph-email";
+export { escapeHtml } from "./hph-email";
 
 export type DigestEmailRenderInput = {
   config: RegistryConfig;
@@ -39,72 +13,24 @@ export type DigestEmailRenderInput = {
 };
 
 export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject: string; html: string; text: string } {
-  const { config, registry, opportunities, digestRunId, discoveryRunId } = input;
-  const count = opportunities.length;
-  if(count===0)return renderDigestStatusHtml(config,digestRunId,"Complete","No new eligible opportunities",
+ const {config,registry,opportunities,digestRunId}=input;
+ const count=opportunities.length;
+ if(count===0)return renderDigestStatusHtml(config,digestRunId,"Complete","No new eligible opportunities",
     "The completed discovery run found no new opportunities eligible for ingestion. Existing registry opportunities are not repeated.");
-  const subject = count === 1 ? `RFP digest · ${opportunities[0]?.issuer ?? "New opportunity"}` : `RFP digest · ${count} opportunities`;
-  const cards = opportunities
-    .map((o) => {
-      const official = safeUrl(o.url);
-      const qualify = qualificationSummary(registry, o.id);
-      return `<section style="margin:0 0 24px;padding:16px;border:1px solid #1e293b;border-radius:12px;background:#0f172a;color:#e2e8f0;font-family:Segoe UI,system-ui,sans-serif;">
-  <h2 style="margin:0 0 8px;font-size:18px;color:#f8fafc;">${escapeHtml(o.issuer)}</h2>
-  ${decisionEmailHtml(appOrigin(config),o.id)}
-  <p style="margin:0 0 6px;font-size:13px;color:#94a3b8;">${escapeHtml(o.id)} · ${escapeHtml(o.type)}</p>
-  <p style="margin:0 0 10px;font-size:14px;line-height:1.45;">${escapeHtml(o.scope)}</p>
-  <p style="margin:0 0 6px;font-size:13px;"><strong>Deadline:</strong> ${escapeHtml(o.deadline || "Unknown")}</p>
-  <p style="margin:0 0 6px;font-size:13px;"><strong>Budget:</strong> ${escapeHtml(budgetLine(o))}</p>
-  <p style="margin:0 0 6px;font-size:13px;"><strong>Project timeframe:</strong> ${escapeHtml(projectTimeframe(o,registry))}</p>
-  <p style="margin:0 0 12px;font-size:13px;">${escapeHtml(qualify)}</p>
-  ${official ? `<p style="margin:0 0 12px;font-size:13px;"><a href="${escapeAttr(official)}" style="color:#2dd4bf;">${VIEW_RFP_LABEL}</a></p>` : ""}
-  <p style="margin:0 0 14px;font-size:13px;"><a href="${escapeAttr(dashboardLink(config, o.id, "explore"))}" style="color:#38bdf8;">Open in dashboard</a></p>
-</section>`;
-    })
-    .join("\n");
-
-  const html = digestFrame(digestRunId,discoveryRunId,cards);
-
-  const text = opportunities
-    .map(
-      (o) =>
-        `${o.issuer} (${o.id})\n${decisionEmailText(appOrigin(config),o.id)}\n${o.scope}\nDeadline: ${o.deadline || "Unknown"}\n${budgetLine(o)}\nProject timeframe: ${projectTimeframe(o,registry)}\n${qualificationSummary(registry, o.id)}\n${safeUrl(o.url) ? `${VIEW_RFP_LABEL}: ${safeUrl(o.url)}\n` : ""}Dashboard: ${dashboardLink(config, o.id, "explore")}\n`,
-    )
-    .join("\n---\n");
-
-  return { subject, html, text };
+ const origin=applicationOrigin(config);
+ const subject=count===1?`RFP digest · ${opportunities[0]?.issuer??"New opportunity"}`:`RFP digest · ${count} opportunities`;
+ const cards=opportunities.map(o=>registeredEmailCard(origin,registry,o));
+ const heading="RFP Intelligence Lab · Daily digest";
+ const summary=count+" registered "+(count===1?"opportunity":"opportunities");
+ return {subject,html:hphEmailFrame(origin,heading,"",hphEmailCard("<p>"+escapeHtml(summary)+"</p>"+hphLabNav(origin,null))+cards.map(c=>c.html).join("")),
+  text:["Helping People Help | RFP Intelligence Lab",heading,summary,hphLabNavText(origin,null),...cards.map(c=>c.text)].join("\n\n")};
 }
 
-function digestFrame(digestRunId:string,discoveryRunId:string,cards:string):string {
-  return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#020617;">
-<header style="max-width:640px;margin:0 auto 16px;font-family:Segoe UI,system-ui,sans-serif;color:#e2e8f0;">
-  <h1 style="margin:0;font-size:20px;">RFP Intelligence Lab · Daily digest</h1>
-  <p style="margin:8px 0 0;font-size:13px;color:#94a3b8;">Run ${escapeHtml(digestRunId)} · Discovery ${escapeHtml(discoveryRunId)}</p>
-</header>
-<main style="max-width:640px;margin:0 auto;">${cards}</main>
-</body></html>`;
-}
-
-export function renderDigestStatusHtml(config:RegistryConfig,run:string,status:string,heading:string,message:string){
-  const card=`<section style="margin:0 0 24px;padding:16px;border:1px solid #1e293b;border-radius:12px;background:#0f172a;color:#e2e8f0;font-family:Segoe UI,system-ui,sans-serif;">
-  <h2 style="margin:0 0 8px;font-size:18px;color:#f8fafc;">${escapeHtml(heading)}</h2>
-  <p style="margin:0 0 14px;font-size:14px;line-height:1.45;">${escapeHtml(message)}</p>
-  <p style="margin:0;font-size:13px;"><a href="${escapeAttr(appOrigin(config))}" style="color:#38bdf8;">Open dashboard</a></p>
-</section>`;
-  return {subject:"RFP digest · "+heading,html:digestFrame(run,status,card),
-    text:heading+"\n"+message+"\nDashboard: "+appOrigin(config)};
-}
-
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function escapeAttr(value: string): string {
-  return escapeHtml(value).replace(/'/g, "&#39;");
+export function renderDigestStatusHtml(config:RegistryConfig,_run:string,_status:string,heading:string,message:string){
+ const origin=applicationOrigin(config);
+ const card=hphEmailCard('<h2 style="font-size:20px;margin:0 0 8px">'+escapeHtml(heading)+'</h2><p style="margin:0 0 8px">'+escapeHtml(message)+'</p>'+hphLabNav(origin,null));
+ return {subject:"RFP digest · "+heading,html:hphEmailFrame(origin,"RFP Intelligence Lab · Daily digest","",card),
+  text:"Helping People Help | RFP Intelligence Lab\nRFP Intelligence Lab · Daily digest\n"+heading+"\n"+message+"\n"+hphLabNavText(origin,null)};
 }
 
 export const SYNTHETIC_DIGEST_OPPORTUNITIES: Opportunity[] = [

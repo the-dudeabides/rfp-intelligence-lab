@@ -1,11 +1,9 @@
-import { VIEW_RFP_LABEL } from "./rfp-link-label";
 import { PRODUCTION_DIGEST_RECIPIENTS, jsonResponse, type RegistryConfig } from "./registry-config.server";
 import { readRegistrySnapshot } from "./sheets-registry.server";
 import { registryIntegrity } from "./registry-integrity";
 import { parseRegistry, safeUrl, type Registry, type Opportunity } from "./registry-model";
-import { budgetDisplay, displayReviewDeadline } from "./opportunity-review";
-import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
-import { escapeHtml } from "./digest-email-html.server";
+import { decisionEmailHtml, decisionEmailText } from "./opportunity-decision-controls";
+import { escapeHtml, hphEmailCard, hphEmailFrame, hphLabNav, hphLabNavText, internationalEmailBadge, opportunityEmailDetails } from "./hph-email";
 import { actionLinks, createEmailDecisionTokens, validEmailDecisionTokens, type EmailDecisionTokens } from "./email-decision.server";
 import { latestDecisionRun } from "./decision-state";
 import { gmail, type Letter } from "./daily-mail.server";
@@ -46,37 +44,22 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
   const name = sender === josh ? "Josh" : "Darian";
   const links=tokens?actionLinks(productionOrigin,tokens):undefined;
   const subject = "RFP Lab | Opportunity shared by " + name + " | " + o.id;
-  const link = new URL("/", productionOrigin);
-  link.searchParams.set("opportunityId", o.id);
-  link.searchParams.set("emailAction", "explore");
   const url = safeUrl(o.url);
-  const rows: Array<[string,string]> = [
-    ["Organization", o.issuer || "Not recorded"],
-    ["Opportunity", o.scope || "Not recorded"],
-    ["Deadline", displayReviewDeadline(o.deadline)],
-    ["Budget", budgetDisplay(o, data.activity)],
-    ["Project timeframe", projectTimeframe(o,data)],
-  ];
-  const text = ["Helping People Help | RFP Intelligence Lab", decisionEmailText(productionOrigin,o.id,links), ...rows.map(([k,v]) => k + ": " + v),
+  const details = opportunityEmailDetails(data,o,true);
+  const badge = internationalEmailBadge(o);
+  const disclosure = "Recorded information, not fresh issuer verification. Open Lab and View RFP do not change any decision.";
+  const text = ["Helping People Help | RFP Intelligence Lab", "RFP opportunity shared", o.issuer || "Not recorded", ...(badge?["International"]:[]),
+    decisionEmailText(productionOrigin,o.id,links), details.text,
     ...(note ? ["Personal note from " + name + ":\n" + note] : []),
-    "Open opportunity in Lab: " + link.href, ...(url ? [VIEW_RFP_LABEL + ": " + url] : []),
-    "Recorded information, not fresh issuer verification. Open Lab and View RFP do not change any decision.",
+    hphLabNavText(productionOrigin,url,o.id), disclosure,
   ].join("\n\n");
-  // Match HPH Design 1.0.0 (src/hph.css): white surface, ink, gold rule,
-  // warm canvas and the HPH primary button. Email-safe inline styles are
-  // intentional; the public logo has no per-recipient or tracking parameters.
-  const logo = productionOrigin + "/brand/hph.png";
-  const html = '<div style="font-family:Lato,Helvetica Neue,Arial,sans-serif;max-width:640px;margin:0 auto;color:#141414;background:#ffffff;padding:24px;font-size:14px;line-height:1.5">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border-bottom:3px solid #ccb00d;background:#ffffff"><tr>' +
-    '<td width="100" style="width:100px;padding:4px 12px 14px 0;vertical-align:middle"><img src="'+escapeHtml(logo)+'" width="86" alt="Helping People Help" style="display:block;width:86px;max-width:100%;height:auto;border:0;color:#141414;font-size:12px"></td>' +
-    '<td style="padding:4px 0 14px;vertical-align:middle"><p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#575757">Helping People Help | RFP Intelligence Lab</p><h2 style="margin:0;color:#141414;font-size:22px;line-height:1.25;font-weight:900">RFP opportunity shared</h2></td></tr></table>' +
-    decisionEmailHtml(productionOrigin,o.id,links) +
-    rows.map(([k,v])=>'<p style="margin:10px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
-    (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "") +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:18px 0;border-collapse:collapse"><tr><td '+(url?'width="50%" style="padding-right:8px"':'width="100%"')+'><a style="background:#141414;color:#ffffff;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></td>' +
-    (url ? '<td width="50%"><a style="background:#ffffff;color:#141414;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(url)+'">'+VIEW_RFP_LABEL+'</a></td>' : "") +
-    '</tr></table>' +
-    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Open Lab and View RFP do not change any decision.</p></div>';
+  const body = '<h2 style="margin:0 0 8px;font-size:20px;color:#141414">'+escapeHtml(o.issuer||"Not recorded")+'</h2>'+
+    (badge?'<p style="margin:4px 0 10px">'+badge+'</p>':"")+
+    decisionEmailHtml(productionOrigin,o.id,links)+details.html+
+    (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "")+
+    hphLabNav(productionOrigin,url,o.id)+
+    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">'+escapeHtml(disclosure)+'</p>';
+  const html = hphEmailFrame(productionOrigin,"RFP opportunity shared","",hphEmailCard(body));
   return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
 }
 

@@ -297,7 +297,7 @@ describe("RFP production certification regressions", () => {
       recipientEmail: "josh.hirsch@gmail.com",
     });
     expect(rendered.html).toContain("Auto-Pursue (not available)");
-    expect(rendered.html).toContain("Project timeframe:");
+    expect(rendered.html).toContain("Engagement timeline:");
     expect(rendered.html).toContain("Decline");
     expect(rendered.html).toContain("Archive");
     expect(rendered.html).toContain("Synthetic Certification Issuer");
