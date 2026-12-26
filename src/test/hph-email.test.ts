@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {renderIndependentDigest, HPH_EMAIL_ORIGIN, opportunityEmailDetails, orderDigestRecords} from "@/lib/hph-email";
+import {renderIndependentDigest, HPH_EMAIL_ORIGIN, opportunityEmailDetails, orderDigestRecords, digestStrategicFit} from "@/lib/hph-email";
 import type {Opportunity,Registry} from "@/lib/registry-model";
 const o:Opportunity={id:"RFP-FIXTURE-INTERNATIONAL",issuer:"Synthetic & issuer",scope:"Research program outcomes; prepare a research report and stakeholder workshops",notes:"Geography flag: International engagement\nPeriod of performance: March–November 2027\nPeriod source: https://example.com/rfp",url:"https://example.com/rfp",type:"RFP",deadline:"2027-01-22",budget:null,basis:"unknown",state:"Research",version:1};
 const data:Registry={opportunities:[o],retrievedAt:"2026-12-26T12:00:00Z",qualification:[],runs:[],sources:[],activity:[],evidence:[],integrityIssues:[],writerMode:"paused",writable:false};
@@ -116,5 +116,41 @@ describe("OPS-04B compact header and ordering",()=>{
   const result=renderIndependentDigest({...base,summary:"Discovery incomplete; intake failed for some leads."});
   expect(result.text).toContain("Discovery or intake may be incomplete.");
   expect(result.text.indexOf("Open RFP Lab")).toBeLessThan(result.text.indexOf("Discovery or intake may be incomplete."));
+ });
+});
+
+describe("OPS-04B strategic fit display",()=>{
+ const header=["ID","Profile","Gate status","Lower","Upper","Coverage %","Tier","Notes"];
+ const cases=[
+  {label:"High Fit",row:["PASS","85","95","90","PRIORITY"]},
+  {label:"High Fit",row:["PASS","70","90","80","STRONG"]},
+  {label:"Moderate Fit",row:["PASS","50","60","90","RESEARCH"]},
+  {label:"Moderate Fit (provisional)",row:["PASS","65","80","85","RESEARCH"]},
+  {label:"Low Fit",row:["PASS","30","40","90","LOW PRIORITY"]},
+  {label:"Low Fit (provisional)",row:["PASS","45","55","90","LOW PRIORITY"]},
+  {label:"Requires Verification",row:["UNKNOWN","72","92","80","RESEARCH"]},
+  {label:"Requires Verification",row:["PASS","45","80","65","RESEARCH"]},
+  {label:"Requires Verification",row:["PASS","85","90","95","RESEARCH"]},
+  {label:"Requires Verification",row:["PASS","","90","95","STRONG"]},
+  {label:"Does Not Meet Criteria",row:["FAIL","20","95","25","NO-BID"]},
+ ];
+ it.each(cases)("renders $label using the canonical qualification in both alternatives",({label,row})=>{
+  const registry={...data,qualification:[header,[o.id,"LAB-US-01 v0.2",...row,""]]};
+  expect(digestStrategicFit(registry,o.id)).toBe(label);
+  const result=renderIndependentDigest({...base,data:registry});
+  const doc=parse(result.html);
+  expect([...doc.querySelectorAll("span")].some(el=>el.textContent===label)).toBe(true);
+  expect(result.text.split("\n\n")).toContain(label);
+  expect([...doc.querySelectorAll("span")].some(el=>el.textContent==="Registered")).toBe(false);
+  expect(result.text.split("\n\n")).not.toContain("Registered");
+ });
+ it("preserves unscored registered records and never infers fit from text, state or alternate profiles",()=>{
+  const registry={...data,opportunities:[{...o,state:"Qualified",scope:"High fit strategic planning"}],qualification:[header,[o.id,"Other profile","PASS","90","90","100","PRIORITY",""]]};
+  const result=renderIndependentDigest({...base,data:registry});
+  expect(digestStrategicFit(registry,o.id)).toBe("Requires Verification");
+  expect(result.text.split("\n\n")).toContain("Requires Verification");
+  expect(parse(result.html).querySelectorAll("h2")).toHaveLength(1);
+  expect(result.html).toContain("emailAction=pursue");
+  expect(renderIndependentDigest({...base,data:null,newRecords:[],summary:"No new opportunities."}).text).not.toContain("Requires Verification");
  });
 });

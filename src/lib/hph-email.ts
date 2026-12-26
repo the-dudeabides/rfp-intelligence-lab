@@ -70,16 +70,32 @@ export function opportunityEmailDetails(data:Registry,o:Opportunity,workingBudge
  const text=[...fields.map(([k,v])=>k+": "+v),"Suggested roles and responsibilities",roleSummary,...roles.map(v=>"• "+v),...qualifications,"Extended description",overview,...bullets.map(v=>"• "+v),descriptionWarning].filter(Boolean).join("\n");
  return {html,text};
 }
+// Display the existing LAB-US-01 v0.2 qualification conservatively; never
+// infer fit from the opportunity's Research state, issuer, scope or registration.
+// The lower evidence-backed bound controls the category; incomplete/conflicting
+// qualification is explicitly unverified. This does not change scoring or order.
+export function digestStrategicFit(data:Registry,id:string){
+ const q=qualificationRank(data,id);
+ if(!q)return "Requires Verification";
+ const gate=q.gate.trim().toUpperCase(),tier=q.tier.trim().toUpperCase();
+ if(gate==="FAIL")return "Does Not Meet Criteria";
+ if(gate!=="PASS"||q.coverage<80)return "Requires Verification";
+ const band=(score:number)=>score>=70?"High Fit":score>=50?"Moderate Fit":"Low Fit";
+ const expected=q.lower>=85?"PRIORITY":q.lower>=70?"STRONG":q.lower>=50?"RESEARCH":"LOW PRIORITY";
+ if(tier!==expected)return "Requires Verification";
+ return band(q.lower)+(band(q.lower)!==band(q.upper)?" (provisional)":"");
+}
 export function registeredEmailCard(origin:string,data:Registry,o:Opportunity,title?:string,caveat?:string){
  const recorded=safeUrl(o.url);
  const source=recorded?.startsWith("https:")?recorded:null;
  const badge=internationalEmailBadge(o);
+ const fit=digestStrategicFit(data,o.id);
  const details=opportunityEmailDetails(data,o);
  const head='<h2 style="font-size:20px;line-height:1.25;margin:0 0 5px">'+escapeHtml(o.issuer)+'</h2>'+
-  (title?p('<strong>'+escapeHtml(title)+'</strong>'):"")+(badge?p(badge):"")+p('<span style="color:#575757;font-size:12px;font-weight:700">Registered</span>');
+  (title?p('<strong>'+escapeHtml(title)+'</strong>'):"")+(badge?p(badge):"")+p('<span style="color:#575757;font-size:12px;font-weight:700">'+escapeHtml(fit)+'</span>');
  const info=caveat||"Recorded solicitation information; check the source for current terms and eligibility.";
  const html=hphEmailCard(head+decisionEmailHtml(origin,o.id,undefined,true)+details.html+p('<span style="color:'+muted+'">'+escapeHtml(info)+'</span>')+hphLabNav(origin,source,o.id));
- const text=[o.issuer,title,badge?INTERNATIONAL_LABEL:"","Registered",decisionEmailText(origin,o.id,undefined,true),details.text,info,hphLabNavText(origin,source,o.id)].filter(Boolean).join("\n\n");
+ const text=[o.issuer,title,badge?INTERNATIONAL_LABEL:"",fit,decisionEmailText(origin,o.id,undefined,true),details.text,info,hphLabNavText(origin,source,o.id)].filter(Boolean).join("\n\n");
  return {html,text};
 }
 export type HeldEmailCandidate={issuer:string;title:string;deadline:string;budget:string;timeline:string;description:string;caveat:string;source:string;international?:boolean;status?:string};
