@@ -1,8 +1,9 @@
 import { decisionLink, decisionOrder, decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { INTERNATIONAL_LABEL, isInternationalEngagement } from "./european-engagement";
-import { budgetDisplay, displayReviewDeadline, reviewStaffing, scopeDetail, sourceBudgetDisplay } from "./opportunity-review";
+import { budgetDisplay, displayReviewDeadline, reviewStaffing, scopeDetail, scopeDetailNotice, sourceBudgetDisplay } from "./opportunity-review";
 import { safeUrl, type Opportunity, type Registry } from "./registry-model";
 import { VIEW_RFP_LABEL } from "./rfp-link-label";
+import { enrichOpportunityScope } from "./scope-enrichment-catalog";
 
 // HPH Design 1.0.0 (src/hph.css). Inline styles and nested centered tables
 // are intentional: email clients strip body/class styling and flex layouts.
@@ -45,10 +46,7 @@ export function internationalEmailBadge(o:Opportunity){ return isInternationalEn
 export function opportunityEmailDetails(data:Registry,o:Opportunity,workingBudget=false){
  // Use the same recommendation, scope summary and evidence-backed timeline
  // as the Lab. Never inflate a short scope to unsupported deliverables.
- const detail=o.id==="RFP-TEARFUND-BUSALICOM-BURUNDI-RESEARCH-2027"?{
-  overview:"The engagement examines community ownership, durable outcomes and exit strategies in Tearfund’s integrated programming in Burundi. The research compares program models through qualitative and quantitative methods. The consulting team will manage the study design, ethics review, local data gathering and analysis. Findings will be translated into practical research outputs and validated with stakeholders.",
-  components:["Study design and ethics review","Mixed-methods field research and analysis","Research report and learning briefs","Stakeholder validation and dissemination"],source:o.url
- }:scopeDetail(o);
+ const detail=scopeDetail(enrichOpportunityScope(o));
  const plan=reviewStaffing(o,data.activity??[]);
  const count=Math.max(0,plan.roles.length-1);
  const roleSummary="Darian as principal + "+count+" delivery "+(count===1?"role":"roles");
@@ -56,12 +54,9 @@ export function opportunityEmailDetails(data:Registry,o:Opportunity,workingBudge
  const qualifications=[plan.eligibilityWarning?"Confirm eligibility: the notice may restrict staffing to an individual consultant.":""].filter(Boolean);
  const budget=workingBudget?budgetDisplay(o,data.activity??[]):sourceBudgetDisplay(o);
  const fields:[string,string][]=[["Deadline",displayReviewDeadline(o.deadline)],["Budget",budget],["Engagement timeline",projectTimeframe(o,data)]];
- const components=detail.components;
- // Existing short generic scopes are repeated neither as invented sentences
- // nor as duplicate bullet points. Curated details have distinct overview and components.
- const overview=detail.source||components.length===0?detail.overview:components[0]??detail.overview;
- const bullets=detail.source?components:components.slice(1);
- const descriptionWarning=!detail.source&&detail.overview.length<100?"Further scope detail requires source review.":"";
+ const overview=detail.overview;
+ const bullets=detail.components;
+ const descriptionWarning=scopeDetailNotice(detail);
  const ul=(items:string[])=>items.length?'<ul style="margin:6px 0 12px;padding-left:20px;line-height:1.5">'+items.map(v=>'<li style="margin-bottom:5px">'+escapeHtml(v)+'</li>').join("")+'</ul>':"";
  const html=fields.map(([k,v])=>field(k,v)).join("")+
   '<h3 style="font-size:15px;margin:16px 0 6px;color:'+ink+'">Suggested roles and responsibilities</h3>'+p(escapeHtml(roleSummary))+ul(roles)+

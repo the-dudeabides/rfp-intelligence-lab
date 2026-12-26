@@ -23,9 +23,10 @@ describe("UX-02 shared presentation",()=>{
   expect(reviewDeadlineDay("Unknown")).toBe("Unknown");
  });
  it("includes source-supported scope and consistent role suggestions",()=>{
-  const o={...base,issuer:"The Lawyering Project",scope:"Strategic planning"};
+  const o={...base,id:"RFP-LAWYERING-202611-STRATEGY",issuer:"The Lawyering Project",scope:"Strategic planning"};
   expect(scopeDetail(o).components).toHaveLength(4);
   expect(scopeDetail(o).source).toContain("workable.com");
+  expect(scopeDetail({...o,id:"RFP-UNRELATED-STRATEGY"}).source).toBeUndefined();
   expect(reviewStaffing(o,[]).roles.some(r=>/stakeholder|facilitat/i.test(r.duties))).toBe(true);
   expect(reviewStaffing(base,[]).roles[1]?.skill).toBe("artificial intelligence");
  });

@@ -1,5 +1,6 @@
 import { enter, identity, clearFlow, denied } from './hub-oidc.server';
 import { registryIntegrity } from "./registry-integrity";
+import { scopeEnrichments } from "./scope-enrichment-catalog";
 import { latestDecisionRun } from "./decision-state";
 import { timeframeEvent, latestTimeframeReport, validTimeframeReport } from "./timeframe-report";
 import { budgetEvent, latestBudgetReport, validBudgetReport, noteEvent, latestManualNote, validManualNote } from "./opportunity-review";
@@ -252,7 +253,7 @@ export async function registryGateway(req:Request,env:unknown,trustedEmailDecisi
       const issues=registryIntegrity(snapshot);
       const viewerName=s.email.replace(/[+@].*$/,"").replace(/[._-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
       const full=fullRegistryConfig(env);
-      return json({viewerName,shareEnabled:!!full&&sharingAvailable(full,env,s.email)&&issues.length===0,retrievedAt:new Date().toISOString(),...snapshot,integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&permitsDecisionMode(writerMode)&&issues.length===0});
+      return json({viewerName,shareEnabled:!!full&&sharingAvailable(full,env,s.email)&&issues.length===0,retrievedAt:new Date().toISOString(),...snapshot,scopeEnrichments:issues.length===0?scopeEnrichments(snapshot.opportunities):[],integrityIssues:issues,writerMode,writable:c.writeEnabled&&s.writable===true&&permitsDecisionMode(writerMode)&&issues.length===0});
     }
     return json({error:"Method not allowed"},405);
   }catch{return json({error:"Registry or authorization unavailable"},502);}
