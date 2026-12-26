@@ -20,7 +20,7 @@ describe("UX-13 Overview command center",()=>{
   expect(document.querySelectorAll(".rfp-dashboard-card")).toHaveLength(6);
   expect(document.querySelector(".rfp-dashboard-card")!.compareDocumentPosition(due())&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   for(const title of ["Budget Intelligence","Pipeline composition","Published ceilings","Awaiting your decision","In pursuit"])expect(screen.queryByRole("heading",{name:title})).toBeNull();
-  const summaries=Array.from(due().querySelectorAll("summary")).map(s=>s.textContent);
+  const summaries=within(due()).getAllByRole("article").map(s=>s.textContent);
   expect(summaries).toHaveLength(2);
   expect(summaries[0]).toContain("Same issuer");expect(summaries[0]).toContain("Awaiting your decision");
   expect(summaries[1]).toContain("Pursued issuer");expect(summaries[1]).toContain("In pursuit");
@@ -28,14 +28,16 @@ describe("UX-13 Overview command center",()=>{
   expect(due().querySelectorAll("[data-urgency=soon]")).toHaveLength(1);
   // The old pilot price calculator and research brief must not render even
   // after the upcoming deadline record is expanded.
-  const entry=due().querySelector("details")!;
-  fireEvent.click(entry.querySelector("summary")!);
-  expect(entry.open).toBe(true);
+  const entry=within(due()).getByRole("article",{name:"Review Same issuer"});
+  const synopsis=entry.querySelector("details")!;
+  fireEvent.click(synopsis.querySelector("summary")!);
+  expect(synopsis.open).toBe(true);
   expect(within(entry).queryByText(/Budget intelligence/i)).toBeNull();
   expect(within(entry).queryByText(/Illustrative labor pricing calculator/i)).toBeNull();
   expect(within(entry).queryByText(/Open manual research brief/i)).toBeNull();
   expect(within(entry).getByText(/\$25K \(published\)/)).toBeTruthy();
-  expect(within(entry).getByRole("button",{name:"Open Same issuer in Opportunities"})).toBeTruthy();
+  expect(within(entry).queryByRole("button",{name:"Open Same issuer in Opportunities"})).toBeNull();
+  await waitFor(()=>expect(within(entry).getByText("Suggested roles and responsibilities")).toBeTruthy());
  });
  it("remembers collapsed sections, and the deadline KPI reopens and focuses the agenda",async()=>{
   const ui=await load();const toggle=()=>within(due()).getByRole("button",{name:"Due within 7 days"});
@@ -59,16 +61,27 @@ describe("UX-13 Overview command center",()=>{
   expect(within(screen.getByRole("table")).queryByText("Expired issuer")).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
- it("opens the exact deadline record even when issuer names repeat, routing pursuit to Pursuit",async()=>{
+ it("shows every due record without the pending queue’s five-card cap",async()=>{
+  const snapshot=fixture();
+  for(let i=0;i<6;i++)snapshot.opportunities.push(row("EXTRA-"+i,"Extra "+i,date(7),5000,"ceiling 5000"));
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(snapshot)));
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  expect(within(due()).getAllByRole("article")).toHaveLength(8);
+  expect(screen.getByRole("button",{name:"Due within 7 days 8"})).toBeTruthy();
+  expect(within(due()).queryByRole("button",{name:/Show all .* opportunities/})).toBeNull();
+ });
+ it("renders identical full opportunity cards in the dashboard and Opportunities, including pursuits",async()=>{
   const {fetcher}=await load();
-  const open=(issuer:string,target:string)=>{const detail=Array.from(due().querySelectorAll("details")).find(d=>d.querySelector("summary")?.textContent?.includes(issuer))!;fireEvent.click(detail.querySelector("summary")!);fireEvent.click(within(detail).getByRole("button",{name:"Open "+issuer+" in "+target}));};
-  open("Same issuer","Opportunities");
-  expect(screen.getByText("1 matching records")).toBeTruthy();
-  expect(document.querySelector<HTMLDetailsElement>('[data-opportunity-details="P"]')?.open).toBe(true);
-  expect(document.querySelector('[data-opportunity-details="P2"]')).toBeNull();
-  nav("Overview");open("Pursued issuer","Pursuit");
-  expect(screen.getByRole("heading",{name:"Pursuit",level:1})).toBeTruthy();
-  expect(document.querySelector<HTMLDetailsElement>('[data-opportunity-details="A"]')?.open).toBe(true);
+  const cards=()=>within(due()).getAllByRole("article");
+  expect(cards()).toHaveLength(2);
+  const pending=cards()[0]!, pursued=cards()[1]!;
+  const pendingHtml=pending.innerHTML, pursuedHtml=pursued.innerHTML;
+  expect(within(pending).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/P");
+  expect(within(pursued).getByRole("combobox",{name:"Move to Pursued issuer"})).toBeDisabled();
+  expect(within(due()).queryByRole("article",{name:"Review Expired issuer"})).toBeNull();
+  nav("Opportunities");
+  expect(within(document.getElementById("awaiting-decision")!).getAllByRole("article")[0]!.innerHTML).toBe(pendingHtml);
+  expect(within(document.getElementById("active-opportunities")!).getByRole("article",{name:"Review Pursued issuer"}).innerHTML).toBe(pursuedHtml);
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
 });

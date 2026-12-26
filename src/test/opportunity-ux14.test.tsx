@@ -35,14 +35,20 @@ describe("UX-14 unified decision review",()=>{
   const snapshot=fixture();
   const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{if(opts?.method==="POST"){const body=JSON.parse(String(opts.body));snapshot.activity.push([body.id,String(body.expectedVersion),"APP:"+body.action,"APP-2"]);return Response.json({ok:true,run:"APP-2"});}return Response.json(snapshot);});
   vi.stubGlobal("fetch",fetcher);render(<RfpWorkspace/>);await screen.findByText("Connected");
-  const entry=urgent().querySelector("details")!;
-  fireEvent.click(entry.querySelector("summary")!);
+  const entry=within(urgent()).getByRole("article",{name:"Review Pending issuer"});
+  expect(within(entry).getByRole("button",{name:"Edit budget"})).toBeEnabled();
+  expect(within(entry).getByRole("button",{name:"Edit timeframe"})).toBeEnabled();
+  expect(within(entry).getByRole("button",{name:"Add Notes"})).toBeEnabled();
   expect(within(entry).getByRole("button",{name:"Share Pending issuer"})).toBeTruthy();
   expect(within(entry).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
   fireEvent.click(within(entry).getByRole("button",{name:action}));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Awaiting your decision 1"})).toBeTruthy());
   expect(snapshot.activity.at(-1)).toEqual(["RFP-P","1","APP:"+action,"APP-2"]);
-  if(action==="Pursue")expect(screen.getByRole("button",{name:"In pursuit 2"})).toBeTruthy();
+  if(action==="Pursue"){
+   expect(screen.getByRole("button",{name:"In pursuit 2"})).toBeTruthy();
+   await waitFor(()=>expect(within(entry).queryByText("Saving pursue…")).toBeNull());
+   await waitFor(()=>expect(within(entry).getByRole("combobox",{name:"Move to Pending issuer"})).toBeEnabled());
+  }
   else expect(screen.getByRole("button",{name:"Archived / expired 2"})).toBeTruthy();
   openPending();expect(screen.queryByRole("article",{name:"Review Pending issuer"})).toBeNull();
  });
