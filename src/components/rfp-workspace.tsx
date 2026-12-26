@@ -85,7 +85,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
     <PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>
    </div></td>
   </tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
-     <div><h3 className="font-semibold">Scope summary</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
+     <div><h3 className="font-semibold">Scope summary</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
      <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
      <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
@@ -103,7 +103,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o}/></div>
  <div className="mt-2 flex flex-wrap items-start gap-2"><OpportunitySourceLink opportunity={o} data={data} className={btn}/>{showActions&&<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}</div>
  </td></tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
- <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
+ <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
  <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
  {["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>}
