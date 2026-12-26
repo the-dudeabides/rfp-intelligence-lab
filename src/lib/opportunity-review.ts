@@ -4,6 +4,7 @@ import { structuredScope, type ScopeDetail } from "./scope-presentation";
 export { scopeDetailNotice } from "./scope-presentation";
 import { safeUrl, evidenceFor, type Opportunity, type Registry } from "./registry-model";
 import { deadlineInstant, deadlineParts } from "./deadline";
+import { validTimeframeReport } from "./timeframe-report";
 import { recommendStaffing, type StaffingBudget } from "./staffing-recommendations";
 
 export type BudgetReport = { amount: number; note: string };
@@ -145,6 +146,11 @@ export function visibleManualNote(o:Opportunity,data:Registry) {
       const value:unknown=JSON.parse(row[2].slice(5));
       if(!validManualNote(value))return false;
       const lines=value.text.trim().split(/\r?\n/).filter(l=>l.trim());
+      const structured=lines.length===1&&lines[0]?.match(/^Timeframe evidence: (.+)$/);
+      if(structured){
+        const report:unknown=JSON.parse(structured[1]!);
+        return validTimeframeReport(report)&&["published","estimated","not_specified","unknown"].includes(report.status)&&Boolean(report.evidence.trim()&&sources.has(safeUrl(report.sourceUrl)));
+      }
       const period=lines[0]?.match(/^Period of performance: (.{1,200})$/);
       const source=lines[1]?.match(/^Period source: (\S+)$/);
       const url=source?.[1]&&safeUrl(source[1]);
