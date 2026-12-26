@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {fireEvent,render,screen,waitFor,cleanup} from "@testing-library/react";
 import {OpportunityTeamBuilder} from "@/components/opportunity-team-builder";
 import {parseRegistry} from "@/lib/registry-model";
-const fixture={retrievedAt:"2026-12-26T12:00:00Z",opportunities:[["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"],["RFP-TEST","Synthetic","Strategic planning","RFP","2099-01-01",100000,"fixed","Research","","https://example.org",1]]};
+const fixture={retrievedAt:"2026-12-26T12:00:00Z",qualification:[],runs:[],sources:[],opportunities:[["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"],["RFP-TEST","Synthetic","Strategic planning","RFP","2099-01-01",100000,"fixed","Research","","https://example.org",1]]};
 const data=parseRegistry(fixture);
 const shape={opportunityId:"RFP-TEST",workspaceId:"internal-test",revision:null,signature:"a".repeat(64),commercialAvailable:true,directory:[{id:"a",name:"Alice"},{id:"b",name:"Bob"}],roles:[{key:"strategy",label:"Strategy Lead",duties:"Plan",person:"",assignedName:"",response:"pending",principal:false,ranked:[{id:"a",name:"Alice",match:"Role preferred"},{id:"b",name:"Bob",match:"Direct skill match"}],choices:["a","b"]}]};
 afterEach(()=>{cleanup();vi.unstubAllGlobals()});
