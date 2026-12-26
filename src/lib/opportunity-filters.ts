@@ -116,9 +116,9 @@ export function deliveryModel(o:Opportunity){
  return found.length===1?found[0]!:"unknown";
 }
 export function discoveryDay(o:Opportunity,data:Registry):string|null{
- // Version 1 activity linked to an actual recorded ingestion run. Later
+ // Version 1 activity linked to an actual recorded intake/import run. Later
  // amendments or manual decisions never reset the original discovery date.
- const runIds=new Set(data.activity.slice(1).filter(r=>r[0]===o.id&&r[1]==="1"&&/^RFP-RUN-/.test(r[3]??"")&&!/^APP:/.test(r[2]??"")).map(r=>r[3]));
+ const runIds=new Set(data.activity.slice(1).filter(r=>r[0]===o.id&&r[1]==="1"&&!!r[3]&&!/^APP:/.test(r[2]??"")).map(r=>r[3]));
  const days=data.runs.slice(1).filter(r=>runIds.has(r[0])&&/^\d{4}-\d{2}-\d{2}$/.test(r[1]??"")&&Number.isFinite(Date.parse(r[1]!))).map(r=>r[1]!);
  return days.sort()[0]??null;
 }
@@ -126,16 +126,38 @@ function durationMonths(o:Opportunity,data:Registry):number|null{
  const r=latestTimeframeReport(data.activity,o.id)?.report??sourceTimeframeReport(o,data);
  if(!r||!["confirmed","published","estimated"].includes(r.status))return null;
  const p=r.period.trim().replace(/[–—]/g,"-");
- // Do not infer length from submission dates or open-ended/optional terms.
- if(/\b(?:up to|minimum|maximum|option|renewal|approximately|at least)\b/i.test(p))return null;
- const explicit=/^(\d+(?:\.\d+)?)\s*[- ]?\s*(months?|years?|weeks?)\b(?:\s*(?:contract|engagement|project|term|duration|period))?$/i.exec(p);
- if(explicit){const n=Number(explicit[1]);return n>0?n*(/^year/i.test(explicit[2]!)?12:/^week/i.test(explicit[2]!)?7/30.4375:1):null;}
+ // The existing evidence status remains visible in the timeframe field.
+ // Classify a known initial term, not optional renewals or submission dates.
+ const primary=p.replace(/^(?:initial|approximately|approx\.)\s+/i,"");
+ const nwords:Record<string,number>={one:1,two:2,three:3,four:4,five:5};
+ const number=(x:string)=>nwords[x.toLowerCase()]??Number(x);
+ const scale=(unit:string)=>/^year/i.test(unit)?12:/^week/i.test(unit)?7/30.4375:1;
+ const interval=/^(\d+(?:\.\d+)?)\s*(?:-|or|to)\s*(\d+(?:\.\d+)?)\s*[- ]?\s*(months?|years?|weeks?)\b/i.exec(primary);
+ if(interval){
+  const lo=Number(interval[1])*scale(interval[3]!),hi=Number(interval[2])*scale(interval[3]!);
+  return lo>0&&hi>=lo&&durationBand(lo)===durationBand(hi)?lo:null;
+ }
+ const explicit=/^(\d+(?:\.\d+)?|one|two|three|four|five)\s*[- ]?\s*(months?|years?|weeks?)\b/i.exec(primary);
+ if(explicit){
+  const n=number(explicit[1]!)*scale(explicit[2]!);
+  return n>0?n:null;
+ }
+ // Month-to-month and start/end date ranges; ignore trailing qualifications,
+ // but don't use a single target milestone or an unverified start.
  const months=["january","february","march","april","may","june","july","august","september","october","november","december"];
- const range=/^([a-z]+)(?:\s+(\d{4}))?\s*(?:-|to)\s*([a-z]+)\s+(\d{4})$/i.exec(p);
+ const range=/^([a-z]+)(?:\s+(\d{1,2}),?)?(?:\s+(\d{4}))?\s*(?:-|to)\s*([a-z]+)(?:\s+(\d{1,2}),?)?\s+(\d{4})(?=$|[\s;(])/i.exec(primary);
  if(!range)return null;
- const start=months.indexOf(range[1]!.toLowerCase()),end=months.indexOf(range[3]!.toLowerCase());
- if(start<0||end<0||(!range[2]&&end<start))return null;
- const n=(Number(range[4])-Number(range[2]??range[4]))*12+end-start+1;
+ const start=months.indexOf(range[1]!.toLowerCase()),end=months.indexOf(range[4]!.toLowerCase());
+ if(start<0||end<0||(!range[3]&&end<start))return null;
+ const y1=Number(range[3]??range[6]),y2=Number(range[6]);
+ if(range[2]&&range[5]){
+  const startDate=Date.UTC(y1,start,Number(range[2])),endDate=Date.UTC(y2,end,Number(range[5]));
+  if(new Date(startDate).getUTCMonth()!==start||new Date(endDate).getUTCMonth()!==end)return null;
+  const n=(endDate-startDate+86400000)/86400000/30.4375;
+  return n>0?n:null;
+ }
+ if(range[2]||range[5])return null;
+ const n=(y2-y1)*12+end-start+1;
  return n>0?n:null;
 }
 function budgetBand(n:number|null){return n===null?"unknown":n<25000?"under25":n<50000?"25to50":n<100000?"50to100":n<250000?"100to250":"250plus";}
