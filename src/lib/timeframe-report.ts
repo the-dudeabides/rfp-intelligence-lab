@@ -1,16 +1,17 @@
 import { safeUrl } from "./registry-model";
 
-export type TimeframeReport = { status:"confirmed"|"estimated"|"unknown"; period:string; evidence:string; sourceUrl:string };
+export type TimeframeReport = { status:"confirmed"|"published"|"estimated"|"not_specified"|"unknown"; period:string; evidence:string; sourceUrl:string };
 const prefix="TIMEFRAME:";
 export function validTimeframeReport(value:unknown):value is TimeframeReport {
  if(!value||typeof value!=="object")return false;
  const v=value as Partial<TimeframeReport>;
- return (v.status==="confirmed"||v.status==="estimated"||v.status==="unknown") &&
+ return (v.status==="confirmed"||v.status==="published"||v.status==="estimated"||v.status==="not_specified"||v.status==="unknown") &&
   typeof v.period==="string"&&v.period.length<=200&&!/[\r\n]/.test(v.period) &&
-  (v.status==="unknown"?v.period.trim()==="":v.period.trim().length>0) &&
+  (["unknown","not_specified"].includes(v.status??"")?v.period.trim()==="":v.period.trim().length>0) &&
   typeof v.evidence==="string"&&v.evidence.length<=500 &&
   typeof v.sourceUrl==="string"&&v.sourceUrl.length<=2000&&(!v.sourceUrl.trim()||safeUrl(v.sourceUrl.trim())!==null) &&
-  (v.status!=="confirmed"||Boolean(v.evidence.trim()||v.sourceUrl.trim()));
+  (v.status!=="confirmed"||Boolean(v.evidence.trim()||v.sourceUrl.trim())) &&
+  (!["published","not_specified"].includes(v.status??"")||Boolean(v.evidence.trim()&&v.sourceUrl.trim()));
 }
 export function timeframeEvent(report:TimeframeReport){
  if(!validTimeframeReport(report))throw Error("Invalid timeframe report");
@@ -25,5 +26,8 @@ export function latestTimeframeReport(activity:unknown[][],id:string):{report:Ti
  return result;
 }
 export function reportedTimeframeDisplay(report:TimeframeReport){
- return report.status==="unknown"?"Research required":report.period+" ("+(report.status==="confirmed"?"confirmed by reviewer":"estimated")+")";
+ if(report.status==="unknown")return "Research required";
+ if(report.status==="not_specified")return "Not specified in RFP";
+ if(report.status==="published")return report.period;
+ return report.period+" ("+(report.status==="confirmed"?"confirmed by reviewer":"estimated")+")";
 }
