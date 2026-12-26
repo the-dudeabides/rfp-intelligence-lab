@@ -48,6 +48,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    <h4 className="mt-3 font-semibold">Scope summary</h4><p className="text-sm text-slate-300">{scope.overview}</p>
    {scope.components.length>0&&<ul className="mt-2 list-disc pl-5 text-sm text-slate-300">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}
    {unavailable&&<p className="mt-2 text-xs text-amber-200">Historical scope summary. The original posting is unavailable for verification.</p>}
+   {scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}
    {scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}
    <InternationalEngagementDetails opportunity={o}/>
    <OpportunityTeamBuilder opportunity={o} data={data}/>
