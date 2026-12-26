@@ -15,12 +15,12 @@ describe("RFP inline Team Builder",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Load team recommendations"}));
   await screen.findByText("Top recommendation: Alice");
   expect(screen.getByText("Backup 1: Bob")).toBeTruthy();
-  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({id:"RFP-TEST",action:"load"});
+  expect(JSON.parse(fetcher.mock.calls[0]![1]!.body)).toEqual({id:"RFP-TEST",action:"load"});
   expect((screen.getByRole("button",{name:"Save assignments"}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Assign Strategy Lead"),{target:{value:"b"}});
   fireEvent.click(screen.getByRole("button",{name:"Save assignments"}));
   await screen.findByText("Assignments saved · revision 1");
-  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({id:"RFP-TEST",action:"save",revision:null,signature:shape.signature,assignments:[{key:"strategy",person:"b"}]});
+  expect(JSON.parse(fetcher.mock.calls[1]![1]!.body)).toEqual({id:"RFP-TEST",action:"save",revision:null,signature:shape.signature,assignments:[{key:"strategy",person:"b"}]});
   expect((screen.getByLabelText("Assign Strategy Lead") as HTMLSelectElement).value).toBe("b");
  });
  it("shows connection failure and preserves full Team Builder link",async()=>{

@@ -159,7 +159,7 @@ export async function registryGateway(req:Request,env:unknown,trustedEmailDecisi
       const registry=parseRegistry({...snapshot,scopeEnrichments:scopeEnrichments(snapshot.opportunities),retrievedAt:new Date().toISOString()});
       const o=registry.opportunities.find(o=>o.id===body.id);
       if(!o||!["Active","Verification"].includes(lifecycle(o,new Date())))return json({error:"Active opportunity unavailable"},404);
-      const workload=req.headers.get("x-vercel-oidc-token")||process.env.VERCEL_OIDC_TOKEN;
+      const workload=req.headers.get("x-vercel-oidc-token")||process.env["VERCEL_OIDC_TOKEN"];
       if(!workload)return json({error:"Team Builder connection unavailable. Use Open Team Builder."},503);
       const detail=scopeDetail(o);
       const context={id:o.id,issuer:o.issuer.slice(0,200),scope:(detail.overview+" "+detail.components.join(" ")).trim().slice(0,2000),roles:reviewStaffing(o,registry.activity).roles};
