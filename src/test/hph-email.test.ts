@@ -6,10 +6,20 @@ const data:Registry={opportunities:[o],retrievedAt:"2026-12-26T12:00:00Z",qualif
 const base={date:"2026-12-26",summary:"One registered opportunity.",data,newRecords:[{id:o.id,title:"Source <title>"}],earlierRecords:[],holds:[]};
 const parse=(html:string)=>new DOMParser().parseFromString(html,"text/html");
 describe("HPH digest layout and geography parity",()=>{
- it("uses official brand assets and centered email-safe tables, distinct action/navigation buttons",()=>{
+ it("uses official brand assets and a bounded left-anchored email frame, distinct action/navigation buttons",()=>{
   const result=renderIndependentDigest(base);
   const doc=parse(result.html);
-  expect(doc.querySelector('table[align="center"][width="100%"]')).toBeTruthy();
+  const frame=doc.body.querySelector('div[dir="ltr"]')!;
+  expect(frame.getAttribute("style")).toContain("max-width:664px");
+  expect(frame.getAttribute("style")).toContain("margin:0;padding:0;text-align:left;float:none");
+  const outer=frame.querySelector('table[align="left"][width="100%"]')!;
+  expect(outer).toBeTruthy();
+  expect(outer.getAttribute("style")).toContain("max-width:664px;margin:0;text-align:left;float:none;background:#f7f5ee");
+  expect(outer.querySelector("td")?.getAttribute("align")).toBe("left");
+  expect(outer.querySelector("td > table")?.getAttribute("style")).toContain("width:100%;margin:0;text-align:left;float:none");
+  expect(doc.querySelector('table[align="center"]')).toBeNull();
+  expect(result.html).not.toContain("margin:0 auto");
+  expect(doc.body.getAttribute("style")).toContain("background:#ffffff");
   expect(doc.querySelector("img")?.getAttribute("src")).toBe(HPH_EMAIL_ORIGIN+"/brand/hph-gear-180.png");
   expect(result.html).toContain("border-bottom:3px solid #ccb00d");
   expect(result.html).toContain("background:#f7f5ee");
@@ -52,6 +62,7 @@ describe("HPH digest layout and geography parity",()=>{
   expect(zero.html).toContain("No new eligible opportunities.");
   expect(zero.html).not.toContain("emailAction=");
   expect(zero.html).toContain("hph-gear-180.png");
+  expect(parse(zero.html).querySelector('div[dir="ltr"] > table[align="left"]')?.getAttribute("style")).toContain("max-width:664px");
   const partial=renderIndependentDigest({...base,data:null,newRecords:[],summary:"Discovery incomplete, not a confirmed zero-result search."});
   expect(partial.html).toContain("Discovery incomplete");
   expect(()=>renderIndependentDigest({...base,data:null})).toThrow();

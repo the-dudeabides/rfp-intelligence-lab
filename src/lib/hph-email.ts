@@ -5,8 +5,9 @@ import { safeUrl, type Opportunity, type Registry } from "./registry-model";
 import { VIEW_RFP_LABEL } from "./rfp-link-label";
 import { enrichOpportunityScope } from "./scope-enrichment-catalog";
 
-// HPH Design 1.0.0 (src/hph.css). Inline styles and nested centered tables
-// are intentional: email clients strip body/class styling and flex layouts.
+// HPH Design 1.0.0 (src/hph.css). One bounded, explicitly left-anchored
+// email frame avoids Gmail's wide-screen nested-centering/float regression.
+// The ivory canvas is limited to the message column, never the viewport.
 export const HPH_EMAIL_ORIGIN = "https://rfp-intelligence-lab.vercel.app";
 export const escapeHtml = (v:string) => v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const font="Lato,Helvetica Neue,Arial,sans-serif";
@@ -18,16 +19,17 @@ const p=(s:string)=>'<p style="margin:0 0 10px;font-size:14px;line-height:1.5">'
 const field=(name:string,value:string)=>p('<strong>'+escapeHtml(name)+':</strong> '+escapeHtml(value));
 export function hphEmailFrame(origin:string,title:string,subtitle:string,content:string){
  const logo=origin+"/brand/hph-gear-180.png";
- return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(title)+'</title></head><body style="margin:0;padding:0;background:'+canvas+';color:'+ink+';font-family:'+font+'">'+
-  '<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+canvas+'" style="width:100%;background:'+canvas+';border-collapse:collapse"><tr><td align="center" style="padding:16px 12px">'+
-  '<!--[if mso]><table role="presentation" align="center" width="640" cellpadding="0" cellspacing="0"><tr><td><![endif]-->'+
-  '<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;margin:0 auto;text-align:left;font-family:'+font+';color:'+ink+';border-collapse:collapse">'+
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(title)+'</title></head><body style="margin:0;padding:0;background:#ffffff;color:'+ink+';font-family:'+font+'">'+
+  '<div dir="ltr" style="width:100%;max-width:664px;margin:0;padding:0;text-align:left;float:none">'+
+  '<!--[if mso]><table role="presentation" align="left" width="664" cellpadding="0" cellspacing="0"><tr><td align="left"><![endif]-->'+
+  '<table role="presentation" align="left" width="100%" cellpadding="0" cellspacing="0" bgcolor="'+canvas+'" style="width:100%;max-width:664px;margin:0;text-align:left;float:none;background:'+canvas+';border-collapse:collapse;table-layout:fixed"><tr><td align="left" style="padding:16px 12px;text-align:left;overflow-wrap:break-word;word-break:break-word">'+
+  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:0;text-align:left;float:none;font-family:'+font+';color:'+ink+';border-collapse:collapse;table-layout:fixed">'+
   '<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid '+line+';border-bottom:3px solid '+gold+';padding:16px">'+
   '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="64" valign="middle" style="padding-right:14px"><img src="'+escapeHtml(logo)+'" width="54" height="54" alt="Helping People Help" style="display:block;border:0;width:54px;height:54px"></td>'+
   '<td valign="middle"><p style="margin:0 0 4px;color:'+muted+';font-size:12px;font-weight:700">Helping People Help | RFP Intelligence Lab</p><h1 style="margin:0;color:'+ink+';font-size:23px;font-weight:900;line-height:1.2">'+escapeHtml(title)+'</h1>'+
   (subtitle?'<p style="margin:6px 0 0;font-size:13px;color:'+muted+'">'+escapeHtml(subtitle)+'</p>':'')+'</td></tr></table></td></tr>'+
   '<tr><td style="padding:14px 0 0">'+content+'</td></tr></table>'+
-  '<!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>';
+  '</td></tr></table><!--[if mso]></td></tr></table><![endif]--></div></body></html>';
 }
 export function hphEmailCard(content:string){
  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;background:'+surface+';border-collapse:separate;border:1px solid '+line+';border-top:3px solid '+gold+';border-radius:4px;margin:0 0 16px"><tr><td style="padding:18px;text-align:left;font-family:'+font+';color:'+ink+';font-size:14px;line-height:1.5">'+content+'</td></tr></table>';
