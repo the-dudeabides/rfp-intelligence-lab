@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { isGeneralOpportunity } from "@/lib/opportunity-visibility";
+import { VerificationTag } from "@/components/verification-tag";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { deadlineInstant } from "@/lib/deadline";
 import { displayReviewDeadline, reviewDeadlineDay, reviewDisposition } from "@/lib/opportunity-review";
-import { lifecycle, type Opportunity, type Registry } from "@/lib/registry-model";
+import { type Opportunity, type Registry } from "@/lib/registry-model";
 import { deadlineDiagnostics } from "@/lib/profile-view";
 import { InternationalEngagementTag } from "@/components/european-engagement-tag";
 
@@ -27,7 +29,7 @@ export function calendarMonthDays(month:string) {
 }
 export function calendarGroups(opportunities:Opportunity[], now:Date) {
  const groups = new Map<string,Opportunity[]>();
- const eligible = opportunities.filter(o=>["Active","Verification"].includes(lifecycle(o,now)));
+ const eligible = opportunities.filter(o=>isGeneralOpportunity(o,now));
  for(const o of eligible){
   const key=reviewDeadlineDay(o.deadline);
   const group=groups.get(key)??[];
@@ -49,7 +51,7 @@ function EventLink({opportunity:o,onOpen}:{opportunity:Opportunity;onOpen:(o:Opp
   className={"w-full rounded border px-2 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 "+(pursuit(o)?"bg-emerald-50 border-emerald-400 text-emerald-900":"bg-sky-50 border-sky-400 text-sky-900")}>
   <span className="block break-words font-semibold">{o.issuer}</span>
   <span className="block">{category} · {displayReviewDeadline(o.deadline)}</span>
-  <InternationalEngagementTag opportunity={o}/>
+  <InternationalEngagementTag opportunity={o}/><VerificationTag opportunity={o}/>
  </button>;
 }
 export function OpportunityCalendar({opportunities,data,now,onOpen}:{opportunities:Opportunity[];data:Registry;now:Date;onOpen:(o:Opportunity)=>void}){
@@ -67,7 +69,7 @@ export function OpportunityCalendar({opportunities,data,now,onOpen}:{opportuniti
   if(items.length===1){onOpen(items[0]!);return;}
   setSelected(day);
  };
- const diagnostic=deadlineDiagnostics(data,opportunities.filter(o=>["Active","Verification"].includes(lifecycle(o,now))));
+ const diagnostic=deadlineDiagnostics(data,opportunities.filter(o=>isGeneralOpportunity(o,now)));
  return <section className="mt-6 space-y-4" aria-label="Opportunity calendar">
   <div className="hph-card p-4 sm:p-5">
    <div className="flex flex-wrap items-center justify-between gap-3">
