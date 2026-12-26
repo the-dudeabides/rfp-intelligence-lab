@@ -289,7 +289,8 @@ describe("review experience",()=>{
   expect(within(document.getElementById("awaiting-decision")!).getByText("City of Alpharetta")).toBeTruthy();
  });
  it("shows source-supported scope, hides system notes and links the specific opportunity",async()=>{
-  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(initial())));
+  const snapshot=initial();snapshot.opportunities[1]![0]="RFP-ALPHARETTA-27-104";
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(snapshot)));
   render(<RfpWorkspace/>);
   await screen.findByText("Connected");
   fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
@@ -299,7 +300,7 @@ describe("review experience",()=>{
   expect(within(card).queryByText("Internal system note")).toBeNull();
   expect(within(card).getByText(/Alpharetta seeks a consulting partner/)).toBeTruthy();
   const link=within(card).getByRole("link",{name:"Open Team Builder"}) as HTMLAnchorElement;
-  expect(new URL(link.href).searchParams.get("opportunity")).toBe("RFP-ALPHA");
+  expect(new URL(link.href).searchParams.get("opportunity")).toBe("RFP-ALPHARETTA-27-104");
   expect(scopeDetail({issuer:"Other",scope:"Research; interviews"} as Opportunity).components).toEqual(["Research","interviews"]);
   expect(latestManualNote([["header"],["RFP-ALPHA",1,noteEvent({text:"Review this"}),"NOTE-test"]],"RFP-ALPHA")?.note.text).toBe("Review this");
  });
