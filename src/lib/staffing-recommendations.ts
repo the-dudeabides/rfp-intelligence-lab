@@ -194,3 +194,13 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
  });
  return {roles:[principal,...roles],provisional:provisional||commercialReview,budget,eligibilityWarning,commercialReview};
 }
+
+
+// Service-area metadata uses the same scope signals, before staffing budget
+// or role consolidation. Tags can therefore represent several workstreams.
+export function scopeServiceSkills(scope:string):string[]{
+ const source=clean(scope);
+ const matched=signals.filter(s=>s.pattern.test(source));
+ const substantive=matched.filter(s=>s.priority>=8);
+ return [...new Set((substantive.length?substantive:matched).map(s=>s.skill))];
+}
