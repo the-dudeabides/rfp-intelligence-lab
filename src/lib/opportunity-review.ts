@@ -196,7 +196,8 @@ export function staffingBudget(o:Opportunity,activity:unknown[][]):StaffingBudge
 }
 export function reviewStaffing(o:Opportunity,activity:unknown[][]){
  // Phase 3 overlays are display enrichment, not a new staffing policy.
- const detail=scopeDetail(o.scopeEnrichment?{...o,scopeEnrichment:undefined}:o);
+ const {scopeEnrichment: _displayOnly,...recorded}=o;
+ const detail=scopeDetail(recorded);
  const scope=detail.source?[o.scope,detail.overview,...detail.components].join("; "):o.scope;
  return recommendStaffing(scope,staffingBudget(o,activity));
 }

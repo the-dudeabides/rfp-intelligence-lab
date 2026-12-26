@@ -7,9 +7,9 @@ const plain = (v:unknown,max:number):v is string => typeof v==="string"&&v.trim(
 export function validScopeDetail(value:unknown):value is ScopeDetail {
  if(!value||typeof value!=="object")return false;
  const v=value as Record<string,unknown>;
- return plain(v.overview,2400)&&Array.isArray(v.components)&&v.components.length<=8&&
-   v.components.every(c=>plain(c,400))&&typeof v.level==="string"&&levels.has(v.level)&&
-   (v.source===undefined||plain(v.source,2048));
+ return plain(v["overview"],2400)&&Array.isArray(v["components"])&&v["components"].length<=8&&
+   v["components"].every(c=>plain(c,400))&&typeof v["level"]==="string"&&levels.has(v["level"])&&
+   (v["source"]===undefined||plain(v["source"],2048));
 }
 export function boundScopeDetail(o:{id:string;version:number;url:string;scope:string},value:unknown):ScopeDetail|undefined{
  if(!value||typeof value!=="object")return;
@@ -25,7 +25,7 @@ export function structuredScope(raw:string):ScopeDetail|undefined {
  if(!m)return;
  const components=m[3]?m[3].split(/\r?\n/).filter(Boolean):[];
  if(!components.every(line=>line.startsWith("- ")))return;
- const detail:ScopeDetail={level:m[1] as ScopeLevel,overview:m[2].trim(),components:components.map(line=>line.slice(2).trim())};
+ const detail:ScopeDetail={level:m[1] as ScopeLevel,overview:m[2]!.trim(),components:components.map(line=>line.slice(2).trim())};
  if(!validScopeDetail(detail))return;
  if(detail.level==="reviewed"&&detail.components.length<3)return;
  return detail;
