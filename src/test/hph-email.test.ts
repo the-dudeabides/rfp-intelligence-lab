@@ -47,15 +47,22 @@ describe("HPH digest layout and geography parity",()=>{
   expect(detail.text).not.toContain("Stored fit:");
   expect(detail.text).not.toContain("Review status:");
  });
- it("for held candidates uses no decision or exact-ID links, even with untrusted source",()=>{
-  const result=renderIndependentDigest({...base,data:null,newRecords:[],holds:[{issuer:"Held <issuer>",title:"Research",deadline:"Unknown",budget:"Unknown",timeline:"Research required",description:"Scope",caveat:"Eligibility not verified.",source:"javascript:alert(1)",international:true}]});
-  const doc=parse(result.html);
-  expect(doc.body.textContent).toContain("Not registered");
-  expect(doc.body.textContent).toContain("Auto-Pursue");
-  expect(doc.querySelector('a[href*="emailAction="]')).toBeNull();
-  expect(doc.querySelector('a[href^="javascript:"]')).toBeNull();
-  expect(doc.querySelector("issuer")).toBeNull();
-  expect(result.text).toContain("Open RFP Lab: "+HPH_EMAIL_ORIGIN);
+ it("suppresses all unregistered candidates and their legacy summary in both MIME alternatives",()=>{
+  const hold={issuer:"Held <issuer>",title:"Eligibility hold",deadline:"Unknown",budget:"Unknown",timeline:"Research required",description:"Unregistered scope",caveat:"Eligibility not verified.",source:"https://example.com/unregistered",international:true};
+  const mixed=renderIndependentDigest({...base,summary:"Held <issuer> was not registered",holds:[hold]});
+  const empty=renderIndependentDigest({...base,data:null,newRecords:[],summary:"Held <issuer> was not registered",holds:[hold]});
+  for(const result of [mixed,empty]){
+   const doc=parse(result.html);
+   for(const forbidden of ["Held <issuer>","Eligibility hold","Unregistered scope","Not registered","https://example.com/unregistered"]){
+    expect(doc.body.textContent).not.toContain(forbidden);
+    expect(result.text).not.toContain(forbidden);
+    expect(result.html).not.toContain("https://example.com/unregistered");
+   }
+   expect(result.text).toContain("Discovery or intake may be incomplete.");
+  }
+  expect(parse(mixed.html).querySelectorAll('a[href*="emailAction="]')).toHaveLength(4);
+  expect(parse(empty.html).querySelector('a[href*="emailAction="]')).toBeNull();
+  expect(empty.text).toContain("No newly registered opportunities are ready for review.");
  });
  it("formats zero and incomplete results with the same brand and rejects uncertain or duplicate IDs",()=>{
   const zero=renderIndependentDigest({...base,data:null,newRecords:[],summary:"No new eligible opportunities."});
