@@ -38,6 +38,7 @@ export function OpportunityBudgetNotes({opportunity:o,data,busy,onBudget,onNote}
  }
  return <div className="min-w-0 space-y-2">
   <p className="font-medium">{budgetDisplay(o,data.activity)}</p>
+  {!reported&&o.budget===null&&o.scopeEnrichment?.budgetEvidence&&<a href={o.scopeEnrichment.budgetEvidence.source} target="_blank" rel="noopener noreferrer" className="text-xs text-teal-300 underline">Budget source</a>}
   {canWrite&&!editing&&<div className="flex flex-wrap gap-x-3 gap-y-1 text-sm"><button type="button" className="text-teal-300 underline" onClick={editBudget}>Edit budget</button><button type="button" className="text-teal-300 underline" onClick={editNote}>{savedNote?"Edit notes":"Add Notes"}</button></div>}
   {editing&&<form className="grid gap-2 border-t border-slate-700 pt-2 text-sm" onSubmit={e=>{e.preventDefault();void save();}}>
    {editing==="budget"?<>
