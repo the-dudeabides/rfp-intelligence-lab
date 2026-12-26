@@ -3,6 +3,8 @@ import { deadlineInstant } from "@/lib/deadline";
 import { InternationalEngagementTag, InternationalEngagementDetails } from "@/components/european-engagement-tag";
 import { OpportunityTags } from "@/components/opportunity-tags";
 import { OpportunityFiltersBar } from "@/components/opportunity-filters-bar";
+import { SavedFilterPresets } from "@/components/saved-filter-presets";
+import { isPresetView,presetStorageKey,type FilterSnapshot } from "@/lib/saved-filter-presets";
 import { activeFilterCount, discoveryDay, emptyFilters, matchesOpportunity, withinPacificDays, type FilterKey, type OpportunityFilters } from "@/lib/opportunity-filters";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
@@ -120,6 +122,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  const [overviewScope,setOverviewScope]=useState<"all"|"pending"|"ceilings"|null>(null);
  const [data,setData]=useState<Registry|null>(null);
  const [viewer,setViewer]=useState("");
+ const [preferenceAccount,setPreferenceAccount]=useState("");
  const [status,setStatus]=useState("Loading registry");
  const [revision,setRevision]=useState(0);
  const [query,setQuery]=useState("");
@@ -150,7 +153,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
   const controller=new AbortController();let live=true;pending.current=true;setRefreshing(true);setLastError("");
   fetch("/api/registry",{cache:"no-store",credentials:"same-origin",signal:controller.signal}).then(async r=>{
    if(!r.ok){if(live){setData(null);setStatus(r.status===401?"Sign in required":r.status===503?"Registry configuration incomplete":r.status===403?"Use the configured application origin":"Registry unavailable");setLastError("Refresh failed; registry data cleared.");}return;}
-   const snapshot=await r.json();const next=parseRegistry(snapshot);if(live){setViewer(typeof snapshot.viewerName==="string"?snapshot.viewerName:"");setData(next);setStatus("Connected");}
+   const snapshot=await r.json();const next=parseRegistry(snapshot);if(live){setViewer(typeof snapshot.viewerName==="string"?snapshot.viewerName:"");setPreferenceAccount(typeof snapshot.viewerPreferenceKey==="string"&&presetStorageKey(snapshot.viewerPreferenceKey)?snapshot.viewerPreferenceKey:"");setData(next);setStatus("Connected");}
   }).catch(()=>{if(live){setData(null);setStatus("Registry unavailable");setLastError("Refresh failed; registry data cleared.");}}).finally(()=>{if(live){pending.current=false;setRefreshing(false);}});
   return()=>{live=false;controller.abort();pending.current=false;};
  },[revision]);
@@ -269,6 +272,8 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  const filtered=Boolean(activeFilterCount(facets)||filter!=="All"||query.trim());
  const clearFilters=()=>{setFilter("All");setFacets({...emptyFilters});setQuery("");setRecordFocusId(null);setShowAllReview(false);};
  const selectWorkspace=(name:WorkspaceView)=>{resetWorkspaceScroll();setOverviewScope(null);setShowAdvanced(false);setShowAllReview(false);setActive(name);if(name==="Pursuit")setSort(s=>s==="Qualification"?"Deadline":s);setFilter("All");setFacets({...emptyFilters});setQuery("");setExpandedId(null);setRecordFocusId(null);setLinkedId(null);setEmailPrompt(null);setEmailMessage("");setMoveMessage("");};
+ const currentPreset:FilterSnapshot|null=isPresetView(active)&&!overviewScope&&!recordFocusId&&!linkedId?{view:active,facets,status:active==="Pursuit"?"All":filter,sort,query}:null;
+ const applyPreset=(snapshot:FilterSnapshot)=>{selectWorkspace(snapshot.view);setFacets({...snapshot.facets});setFilter(snapshot.status);setSort(snapshot.sort);setQuery(snapshot.query);sections.setOpen("records-"+snapshot.view,true);if(snapshot.view==="Opportunities"){sections.setOpen("awaiting-decision",true);sections.setOpen("active-opportunities",true);}};
  const recordSection="records-"+active;
  const openMetric=(name:WorkspaceView,scope:"all"|"pending"|"ceilings"|null=null)=>{selectWorkspace(name);setOverviewScope(scope);setSort("Deadline");sections.setOpen("records-"+name,true);if(scope&&scope!=="pending")setShowAdvanced(true);if(scope==="pending")sections.setOpen("awaiting-decision",true);};
  const openOpportunity=(o:Opportunity)=>{const destination=reviewDisposition(o)==="Active opportunities"?"Pursuit":"Opportunities";openMetric(destination,destination==="Opportunities"?(reviewDisposition(o)==="Awaiting your decision"?"pending":"all"):null);setShowAdvanced(true);setRecordFocusId(o.id);setQuery(o.issuer);setExpandedId(o.id);};
@@ -327,7 +332,8 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  {active==="Overview"&&<><div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summaryCards.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} disabled={!data} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value??"Unavailable"}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
  {data&&<><div className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Budget and deadline metrics">{secondaryMetrics.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
  <CollapsibleSection {...fold("due-soon")} title="Due within 7 days" count={dueReview.length} className="mt-6">{reviewCards(dueReview)}</CollapsibleSection></>}</>}
- {data&&!linkedId&&["Opportunities","Pursuit","Archive","Verification","Market intelligence"].includes(active)&&<OpportunityFiltersBar filters={facets} onChange={value=>{setFacets(value);setRecordFocusId(null);setShowAllReview(false);}} query={query||filter!=="All"?"active":""} onClear={clearFilters}><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);setShowAllReview(false);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>{setFilter(e.target.value);setShowAllReview(false);}}>{["All",...Array.from(new Set(pool.map(o=>o.state)))].map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Newest discovered","Issuer","Budget"]:["Deadline","Newest discovered","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></OpportunityFiltersBar>}
+ {data&&!linkedId&&isPresetView(active)&&preferenceAccount&&<SavedFilterPresets key={preferenceAccount} account={preferenceAccount} current={currentPreset} onApply={applyPreset}/>}
+ {data&&!linkedId&&["Opportunities","Pursuit","Archive","Verification","Market intelligence"].includes(active)&&<OpportunityFiltersBar filters={facets} onChange={value=>{setFacets(value);setRecordFocusId(null);setShowAllReview(false);}} query={query||filter!=="All"?"active":""} onClear={clearFilters}><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);setShowAllReview(false);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>{setFilter(e.target.value);setShowAllReview(false);}}>{Array.from(new Set(["All",filter,...pool.map(o=>o.state)])).map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Newest discovered","Issuer","Budget"]:["Deadline","Newest discovered","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></OpportunityFiltersBar>}
  {data&&active==="Opportunities"&&!linkedId&&(!overviewScope||overviewScope==="pending")&&<CollapsibleSection {...fold("awaiting-decision")} title="Awaiting your decision" count={shownPending.length} className="mt-6">
   <button className={btn+" mb-4"} onClick={()=>setShowAdvanced(v=>!v)}>{showAdvanced?"Hide":"Show"} all opportunities and advanced fields</button>
   {!showAdvanced&&<>{overviewScope==="pending"&&<p className="mb-3 text-sm text-slate-400">{shownPending.length} matching records</p>}{filtered&&!overviewScope&&<p className="mb-3 text-sm text-slate-400">{shownPending.length} of {pendingReview.length} awaiting decision</p>}{reviewCards(shownPending,true)}</>}
