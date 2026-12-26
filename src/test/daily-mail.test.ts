@@ -79,6 +79,8 @@ it("binds a single operator without exposing the other account or opening anothe
  expect(one.to).toEqual([group[0]]);
  expect(JSON.stringify(one)).not.toContain(group[1]);
  expect(one.html).toContain("emailAction=explore");
+ expect(one.html).toContain('href="https://example.com/synthetic-rfp-cert" style="color:#2dd4bf;">View RFP</a>');
+ expect(one.text).toContain("View RFP: https://example.com/synthetic-rfp-cert");
  for(const recipients of [[],[...group],[group[1]],["unknown@example.invalid"]]){
    expect(()=>envelope({...config,digestRecipients:recipients},"personal","test",data)).toThrow();
  }

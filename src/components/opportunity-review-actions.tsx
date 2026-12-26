@@ -1,3 +1,4 @@
+import { VIEW_RFP_LABEL } from "@/lib/rfp-link-label";
 import { OpportunityShare } from "@/components/opportunity-share";
 import { decisionOrder } from "@/lib/opportunity-decision-controls";
 import { allowedDecisionActions, evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
@@ -14,7 +15,7 @@ export function OpportunitySourceLink({opportunity:o,data,className=button}:{opp
    ??(official&&/\.pdf(?:$|[?#])/i.test(official)?official:null);
  const url=document??official;
  return <div className="flex flex-col items-start gap-1">
-  {url?<a className={className} href={url} target="_blank" rel="noopener noreferrer">{document?"View RFP":shasta?"Issuer portal":"Official procurement source"}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
+  {url?<a className={className} href={url} target="_blank" rel="noopener noreferrer">{VIEW_RFP_LABEL}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
   {url&&!document&&<span className="text-xs text-slate-400">Direct RFP document not verified</span>}
   {shasta&&<span className="text-xs text-amber-200">Portal and annual ceiling require issuer verification</span>}
   {o.id==="RFP-CFO-2026-DIGITALADVOCACY"&&<span className="text-xs text-amber-200">Recorded PDF · issuer provenance unverified</span>}

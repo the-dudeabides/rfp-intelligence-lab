@@ -1,3 +1,4 @@
+import { VIEW_RFP_LABEL } from "./rfp-link-label";
 import { applicationOrigin, type RegistryConfig } from "./registry-config.server";
 import { decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import type { Opportunity, Registry } from "./registry-model";
@@ -56,7 +57,7 @@ export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject:
   <p style="margin:0 0 6px;font-size:13px;"><strong>Budget:</strong> ${escapeHtml(budgetLine(o))}</p>
   <p style="margin:0 0 6px;font-size:13px;"><strong>Project timeframe:</strong> ${escapeHtml(projectTimeframe(o,registry))}</p>
   <p style="margin:0 0 12px;font-size:13px;">${escapeHtml(qualify)}</p>
-  ${official ? `<p style="margin:0 0 12px;font-size:13px;"><a href="${escapeAttr(official)}" style="color:#2dd4bf;">Official RFP link</a></p>` : ""}
+  ${official ? `<p style="margin:0 0 12px;font-size:13px;"><a href="${escapeAttr(official)}" style="color:#2dd4bf;">${VIEW_RFP_LABEL}</a></p>` : ""}
   <p style="margin:0 0 14px;font-size:13px;"><a href="${escapeAttr(dashboardLink(config, o.id, "explore"))}" style="color:#38bdf8;">Open in dashboard</a></p>
 </section>`;
     })
@@ -67,7 +68,7 @@ export function renderDigestEmailHtml(input: DigestEmailRenderInput): { subject:
   const text = opportunities
     .map(
       (o) =>
-        `${o.issuer} (${o.id})\n${decisionEmailText(appOrigin(config),o.id)}\n${o.scope}\nDeadline: ${o.deadline || "Unknown"}\n${budgetLine(o)}\nProject timeframe: ${projectTimeframe(o,registry)}\n${qualificationSummary(registry, o.id)}\nDashboard: ${dashboardLink(config, o.id, "explore")}\n`,
+        `${o.issuer} (${o.id})\n${decisionEmailText(appOrigin(config),o.id)}\n${o.scope}\nDeadline: ${o.deadline || "Unknown"}\n${budgetLine(o)}\nProject timeframe: ${projectTimeframe(o,registry)}\n${qualificationSummary(registry, o.id)}\n${safeUrl(o.url) ? `${VIEW_RFP_LABEL}: ${safeUrl(o.url)}\n` : ""}Dashboard: ${dashboardLink(config, o.id, "explore")}\n`,
     )
     .join("\n---\n");
 

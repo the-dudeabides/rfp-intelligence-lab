@@ -55,7 +55,7 @@ describe("two-way opportunity sharing",()=>{
   expect(a.html).not.toContain("Shared by:");
   expect(a.html).not.toContain("Stored fit:");
   expect(a.html).not.toContain("Review status:");
-  expect(a.text).toContain("Open RFP: https://example.com/rfp");
+  expect(a.text).toContain("View RFP: https://example.com/rfp");
  });
  it("uses the existing HPH logo, colors, typography, and action styling without changing the decision link",()=>{
   const branded=makeLetter();
@@ -68,7 +68,7 @@ describe("two-way opportunity sharing",()=>{
   expect(branded.html).toContain("background:#141414;color:#ffffff");
   expect(branded.html).toContain("background:#f7f5ee");
   expect(branded.html).toContain('href="'+origin+'/?opportunityId=RFP-FIXTURE&amp;emailAction=explore"');
-  expect(branded.html).toContain('href="https://example.com/rfp">Open RFP</a></td></tr></table>');
+  expect(branded.html).toContain('href="https://example.com/rfp">View RFP</a></td></tr></table>');
   expect(branded.html).toContain('Open opportunity in Lab</a></td><td width="50%">');
   expect(branded.html).not.toContain(">Official source</a>");
   expect(branded.html).not.toContain("emailAction=shortlist");
@@ -83,8 +83,8 @@ describe("two-way opportunity sharing",()=>{
   for(const url of ["", "javascript:alert(1)"]){
    const letter=renderShareLetter(config,data,{...o,url},josh,"");
    expect(letter.html).toContain("Open opportunity in Lab");
-   expect(letter.html).not.toContain(">Open RFP</a>");
-   expect(letter.text).not.toContain("Open RFP:");
+   expect(letter.html).not.toContain(">View RFP</a>");
+   expect(letter.text).not.toContain("View RFP:");
   }
  });
  it("records a verified share and suppresses replay in the isolated mail namespace",async()=>{
@@ -188,7 +188,7 @@ describe("recipient-bound share links",()=>{
    expect(letter.text).toContain(origin+"/api/registry/email-decision?token="+token);
   }
   expect(letter.html).toContain("opportunityId=RFP-FIXTURE&amp;emailAction=explore");
-  expect(letter.html).toContain("Open RFP");
+  expect(letter.html).toContain("View RFP");
   expect(letter.html).toContain("Auto-Pursue (not available)");
   expect(letter.html).not.toContain("Sign in and confirm in the Lab");
  });

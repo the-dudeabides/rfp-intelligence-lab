@@ -128,7 +128,7 @@ describe("review experience",()=>{
   expect(within(rangeRow).getByText("Engagement planning")).toBeTruthy();
   expect(within(rangeRow).getByText("Confirm local workshops")).toBeTruthy();
   expect(within(rangeRow).queryByText("Ingestion diagnostic")).toBeNull();
-  const link=within(rangeRow).getByRole("link",{name:"Official procurement source"});
+  const link=within(rangeRow).getByRole("link",{name:"View RFP"});
   expect(link.getAttribute("href")).toBe("https://example.org/range");
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -183,7 +183,7 @@ describe("review experience",()=>{
   expect(context.roles.map((r:{label:string;duties:string})=>r.label+" · "+r.duties)).toEqual(originalRoles);
   const pursuitSection=within(alpha).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
   expect(within(pursuitSection).getAllByRole("listitem").map(x=>x.textContent)).toEqual(originalRoles);
-  expect(within(alpha).getByRole("link",{name:"Official procurement source"})).toBeTruthy();
+  expect(within(alpha).getByRole("link",{name:"View RFP"})).toBeTruthy();
   expect(within(alpha).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled();
   expect(within(table).queryByTestId("legacy-milestone")).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);

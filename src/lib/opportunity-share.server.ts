@@ -1,3 +1,4 @@
+import { VIEW_RFP_LABEL } from "./rfp-link-label";
 import { PRODUCTION_DIGEST_RECIPIENTS, jsonResponse, type RegistryConfig } from "./registry-config.server";
 import { readRegistrySnapshot } from "./sheets-registry.server";
 import { registryIntegrity } from "./registry-integrity";
@@ -58,8 +59,8 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
   ];
   const text = ["Helping People Help | RFP Intelligence Lab", decisionEmailText(productionOrigin,o.id,links), ...rows.map(([k,v]) => k + ": " + v),
     ...(note ? ["Personal note from " + name + ":\n" + note] : []),
-    "Open opportunity in Lab: " + link.href, ...(url ? ["Open RFP: " + url] : []),
-    "Recorded information, not fresh issuer verification. Open Lab and Open RFP do not change any decision.",
+    "Open opportunity in Lab: " + link.href, ...(url ? [VIEW_RFP_LABEL + ": " + url] : []),
+    "Recorded information, not fresh issuer verification. Open Lab and View RFP do not change any decision.",
   ].join("\n\n");
   // Match HPH Design 1.0.0 (src/hph.css): white surface, ink, gold rule,
   // warm canvas and the HPH primary button. Email-safe inline styles are
@@ -73,9 +74,9 @@ export function renderShareLetter(config: RegistryConfig, data: Registry, o: Opp
     rows.map(([k,v])=>'<p style="margin:10px 0"><strong>'+escapeHtml(k)+':</strong> '+escapeHtml(v)+'</p>').join("") +
     (note ? '<div style="padding:14px;background:#f7f5ee;border:1px solid #d9d6cc;border-left:3px solid #ccb00d;border-radius:4px"><strong>Personal note from '+name+'</strong><p style="white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere">'+escapeHtml(note)+'</p></div>' : "") +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:18px 0;border-collapse:collapse"><tr><td '+(url?'width="50%" style="padding-right:8px"':'width="100%"')+'><a style="background:#141414;color:#ffffff;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(link.href)+'">Open opportunity in Lab</a></td>' +
-    (url ? '<td width="50%"><a style="background:#ffffff;color:#141414;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(url)+'">Open RFP</a></td>' : "") +
+    (url ? '<td width="50%"><a style="background:#ffffff;color:#141414;padding:12px 10px;display:block;border:1px solid #141414;border-radius:4px;font-weight:700;text-align:center;text-decoration:none" href="'+escapeHtml(url)+'">'+VIEW_RFP_LABEL+'</a></td>' : "") +
     '</tr></table>' +
-    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Open Lab and Open RFP do not change any decision.</p></div>';
+    '<p style="font-size:12px;line-height:1.5;color:#575757;margin:18px 0 0;border-top:1px solid #d9d6cc;padding-top:12px">Recorded information, not fresh issuer verification. Open Lab and View RFP do not change any decision.</p></div>';
   return { from:config.digestFromEmail.toLowerCase(), to:[recipient], subject, text, html };
 }
 
