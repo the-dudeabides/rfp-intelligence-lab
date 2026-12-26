@@ -143,7 +143,7 @@ describe("Reversible opportunity decisions",()=>{
 });
 
 describe("Email opportunity deep links", () => {
-  it("invalidates confirmation if the current record becomes archived after refresh", async () => {
+  it("invalidates the action if the current record becomes archived after refresh", async () => {
     const { fetchMock } = await setup("shortlist");
     const refreshed = structuredClone(fixture);
     refreshed.activity.push([id, "7", "APP:Archive", "APP-other-session"]);
@@ -151,7 +151,7 @@ describe("Email opportunity deep links", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await screen.findByText("This opportunity is now archived. No email decision submitted.");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Archive");
-    expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Shortlist opportunity" })).toBeNull();
     expect(writes(fetchMock)).toHaveLength(0);
   });
   it.each(["shortlist", "pursue", "decline", "archive", "explore"])(
@@ -175,7 +175,7 @@ describe("Email opportunity deep links", () => {
       else
         expect(
           screen.getByRole("button", {
-            name: `Confirm ${intent.charAt(0).toUpperCase()+intent.slice(1)}`,
+            name: `${intent.charAt(0).toUpperCase()+intent.slice(1)} opportunity`,
           }),
         ).toBeTruthy();
     },
@@ -186,12 +186,12 @@ describe("Email opportunity deep links", () => {
     ["pursue", "Pursue"],
     ["archive", "Archive"],
   ])(
-    "requires explicit confirmation for %s and uses the current version",
+    "records the explicit in-Lab action for %s and uses the current version",
     async (intent, action) => {
       if (!intent || !action) throw Error("Missing test case");
       const { fetchMock } = await setup(intent);
       expect(writes(fetchMock)).toHaveLength(0);
-      fireEvent.click(screen.getByRole("button", { name: `Confirm ${action}` }));
+      fireEvent.click(screen.getByRole("button", { name: `${action} opportunity` }));
       const destination=["Archive","Decline"].includes(action)?"Archive":"Pursuit";
       await screen.findByText(`${action} confirmed by the registry. Opened ${destination}.`);
       await waitFor(()=>expect(screen.getByRole("heading",{level:1}).textContent).toBe(destination));
@@ -205,15 +205,15 @@ describe("Email opportunity deep links", () => {
       expect(options.credentials).toBe("same-origin");
       expect(JSON.parse(String(options.body))).toMatchObject({ id, action, expectedVersion: 7 });
       expect(JSON.parse(String(options.body)).requestId).toMatch(/^[a-f0-9-]{36}$/i);
-      expect(screen.queryByRole("button", { name: `Confirm ${action}` })).toBeNull();
+      expect(screen.queryByRole("button", { name: `${action} opportunity` })).toBeNull();
     },
   );
   it("opens the whole Pursuit section and expands the exact record after a confirmed email decision",async()=>{
     const data=structuredClone(fixture);
     data.activity.push([id+"-OTHER","2","APP:Pursue","APP-other"]);
     const {fetchMock}=await setup("pursue",id,data);
-    expect(screen.queryByRole("button",{name:"Pursue"})).toBeNull();
-    fireEvent.click(screen.getByRole("button",{name:"Confirm Pursue"}));
+    expect(screen.queryByRole("button",{name:"Confirm Pursue"})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Pursue opportunity"}));
     await screen.findByText("Pursue confirmed by the registry. Opened Pursuit.");
     await screen.findByText("2 matching records");
     expect(screen.getByRole("heading",{level:1}).textContent).toBe("Pursuit");
@@ -227,23 +227,23 @@ describe("Email opportunity deep links", () => {
     const {fetchMock}=await setup("pursue",id,data);
     await screen.findByText("Pursue was already recorded. Opened Pursuit. No new decision submitted.");
     expect(screen.getByRole("heading",{level:1}).textContent).toBe("Pursuit");
-    expect(screen.queryByRole("button",{name:"Confirm Pursue"})).toBeNull();
+    expect(screen.queryByRole("button",{name:"Pursue opportunity"})).toBeNull();
     expect(writes(fetchMock)).toHaveLength(0);
   });
   it("cancels without a mutation", async () => {
     const { fetchMock } = await setup("decline");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all records" }));
     expect(screen.getByText("Email action cancelled. No decision submitted.")).toBeTruthy();
     expect(writes(fetchMock)).toHaveLength(0);
   });
   it.each([401, 403, 503])(
-    "does not offer confirmation when registry access fails with %s",
+    "does not offer an action when registry access fails with %s",
     async (status) => {
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status }));
       vi.stubGlobal("fetch", fetchMock);
       render(<RfpWorkspace emailLink={{ opportunityId: id, emailAction: "shortlist" }} />);
       await screen.findByText("Refresh failed; registry data cleared.");
-      expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Shortlist opportunity" })).toBeNull();
       expect(writes(fetchMock)).toHaveLength(0);
     },
   );
@@ -277,7 +277,7 @@ describe("Email opportunity deep links", () => {
     { writable: true, writerMode: "manual", integrityIssues: ["Conflict"] },
   ])("keeps write/integrity safeguards", async (config) => {
     const { fetchMock } = await setup("shortlist", id, { ...fixture, ...config });
-    expect(screen.getByRole("button", { name: "Confirm Shortlist" })).toHaveProperty(
+    expect(screen.getByRole("button", { name: "Shortlist opportunity" })).toHaveProperty(
       "disabled",
       true,
     );
@@ -286,7 +286,7 @@ describe("Email opportunity deep links", () => {
   it("handles version conflicts without success, retry or replay", async () => {
     const { fetchMock } = await setup("shortlist");
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 409 }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Shortlist" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shortlist opportunity" }));
     await screen.findByText(
       "Decision not confirmed. Refresh and reopen the email link before retrying.",
     );
@@ -294,7 +294,7 @@ describe("Email opportunity deep links", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await screen.findByText("Connected");
     expect(writes(fetchMock)).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Confirm Shortlist" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Shortlist opportunity" })).toBeNull();
   });
   it("retains archived records exclusively in Archive without a decision prompt", async () => {
     const data = structuredClone(fixture);

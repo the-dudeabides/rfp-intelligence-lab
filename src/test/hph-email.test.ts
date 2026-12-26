@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {renderIndependentDigest, HPH_EMAIL_ORIGIN, opportunityEmailDetails} from "@/lib/hph-email";
+import {renderIndependentDigest, HPH_EMAIL_ORIGIN, opportunityEmailDetails, orderDigestRecords} from "@/lib/hph-email";
 import type {Opportunity,Registry} from "@/lib/registry-model";
 const o:Opportunity={id:"RFP-FIXTURE-INTERNATIONAL",issuer:"Synthetic & issuer",scope:"Research program outcomes; prepare a research report and stakeholder workshops",notes:"Geography flag: International engagement\nPeriod of performance: March–November 2027\nPeriod source: https://example.com/rfp",url:"https://example.com/rfp",type:"RFP",deadline:"2027-01-22",budget:null,basis:"unknown",state:"Research",version:1};
 const data:Registry={opportunities:[o],retrievedAt:"2026-12-26T12:00:00Z",qualification:[],runs:[],sources:[],activity:[],evidence:[],integrityIssues:[],writerMode:"paused",writable:false};
@@ -74,5 +74,47 @@ describe("HPH digest layout and geography parity",()=>{
   expect(partial.html).toContain("Discovery incomplete");
   expect(()=>renderIndependentDigest({...base,data:null})).toThrow();
   expect(()=>renderIndependentDigest({...base,earlierRecords:base.newRecords})).toThrow();
+ });
+});
+
+describe("OPS-04B compact header and ordering",()=>{
+ it("puts the Lab link immediately below the single header and strips all test metadata and decision helper copy",()=>{
+  const result=renderIndependentDigest({...base,test:true,summary:"Layout test (existing records); not a new scheduled discovery report."});
+  const doc=parse(result.html);
+  expect(doc.querySelectorAll("h1")).toHaveLength(1);
+  expect(doc.querySelector("h1")?.textContent).toBe("RFP Intelligence Lab · Daily digest");
+  expect(doc.querySelector("a")?.textContent).toBe("Open RFP Lab");
+  expect(result.text.startsWith("RFP Intelligence Lab · Daily digest\n\nOpen RFP Lab:")).toBe(true);
+  for(const v of ["Helping People Help | RFP Intelligence Lab","Layout test (existing records)","Sign in and confirm in the Lab","Auto-Pursue is not available.","not a new scheduled discovery report"]){
+   expect(doc.body.textContent).not.toContain(v);expect(result.text).not.toContain(v);
+  }
+  expect(result.subject).toContain("test");
+ });
+ it("orders across discovery batches: urgent, supported fit, deadline, published budget, unknown deadline, stable ID",()=>{
+  const make=(suffix:string,deadline:string,budget:number|null=null):Opportunity=>({...o,id:"RFP-"+suffix,issuer:suffix,deadline,budget,basis:budget?"fixed USD":"unknown"});
+  const records=[make("UNKNOWN","Unknown"),make("LOW","2027-01-04"),make("URGENT","2026-12-29"),make("HIGH","2027-02-01"),make("BUDGET-A","2027-01-10",1000),make("BUDGET-B","2027-01-10",2000),make("STRONG-ROLLING","Rolling")];
+  const qualifications=[["ID","Profile","Gate status","Lower","Upper","Coverage %","Tier","Notes"],
+  ["RFP-HIGH","LAB-US-01 v0.2","PASS","85","90","95","PRIORITY",""],
+  ["RFP-STRONG-ROLLING","LAB-US-01 v0.2","PASS","80","85","95","STRONG",""]];
+  const registry={...data,opportunities:records,qualification:qualifications};
+  const refs=records.map(x=>({id:x.id}));
+  const expected=["RFP-URGENT","RFP-HIGH","RFP-STRONG-ROLLING","RFP-LOW","RFP-BUDGET-B","RFP-BUDGET-A","RFP-UNKNOWN"];
+  expect(orderDigestRecords(registry,refs,base.date).map(x=>x.id)).toEqual(expected);
+  expect(orderDigestRecords(registry,[...refs].reverse(),base.date).map(x=>x.id)).toEqual(expected);
+  const result=renderIndependentDigest({...base,data:registry,newRecords:refs.slice(0,3),earlierRecords:refs.slice(3)});
+  expect([...parse(result.html).querySelectorAll("h2")].map(el=>"RFP-"+el.textContent)).toEqual(expected);
+  expect(result.text).not.toContain("Newly registered from earlier discovery");
+ });
+ it("is transitive for timed and date-only cutoffs on the same date",()=>{
+  const sameDay=[{...o,id:"RFP-LATE",deadline:"2027-01-03 4:00 PM ET"},{...o,id:"RFP-UNKNOWN-TIME",deadline:"2027-01-03"},{...o,id:"RFP-EARLY",deadline:"2027-01-03 8:00 AM ET"}];
+  const refs=sameDay.map(x=>({id:x.id})),registry={...data,opportunities:sameDay};
+  const expected=["RFP-EARLY","RFP-LATE","RFP-UNKNOWN-TIME"];
+  expect(orderDigestRecords(registry,refs,base.date).map(x=>x.id)).toEqual(expected);
+  expect(orderDigestRecords(registry,[...refs].reverse(),base.date).map(x=>x.id)).toEqual(expected);
+ });
+ it("keeps a truthful incomplete status after the Lab banner even when there are cards",()=>{
+  const result=renderIndependentDigest({...base,summary:"Discovery incomplete; intake failed for some leads."});
+  expect(result.text).toContain("Discovery or intake may be incomplete.");
+  expect(result.text.indexOf("Open RFP Lab")).toBeLessThan(result.text.indexOf("Discovery or intake may be incomplete."));
  });
 });

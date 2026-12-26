@@ -1,7 +1,9 @@
 import { decisionLink, decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { INTERNATIONAL_LABEL, isInternationalEngagement } from "./european-engagement";
 import { budgetDisplay, displayReviewDeadline, reviewStaffing, scopeDetail, scopeDetailNotice, sourceBudgetDisplay } from "./opportunity-review";
-import { safeUrl, type Opportunity, type Registry } from "./registry-model";
+import { qualificationRank, safeUrl, type Opportunity, type Registry } from "./registry-model";
+import { deadlineParts, deadlineInstant } from "./deadline";
+import { budgetFacts } from "./budget-facts";
 import { VIEW_RFP_LABEL } from "./rfp-link-label";
 import { enrichOpportunityScope } from "./scope-enrichment-catalog";
 
@@ -17,7 +19,7 @@ const button=(url:string,label:string,primary=false)=>'<a href="'+escapeHtml(url
 const tag='<span style="display:inline-block;padding:3px 8px;border-radius:12px;border:1px solid #a8750b;background:#fef3c7;color:#78350f;font-size:12px;font-weight:700;vertical-align:middle">International</span>';
 const p=(s:string)=>'<p style="margin:0 0 10px;font-size:14px;line-height:1.5">'+s+'</p>';
 const field=(name:string,value:string)=>p('<strong>'+escapeHtml(name)+':</strong> '+escapeHtml(value));
-export function hphEmailFrame(origin:string,title:string,subtitle:string,content:string){
+export function hphEmailFrame(origin:string,title:string,subtitle:string,content:string,compact=false){
  const logo=origin+"/brand/hph-gear-180.png";
  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(title)+'</title></head><body style="margin:0;padding:0;background:#ffffff;color:'+ink+';font-family:'+font+'">'+
   '<div dir="ltr" style="width:100%;max-width:664px;margin:0;padding:0;text-align:left;float:none">'+
@@ -26,7 +28,7 @@ export function hphEmailFrame(origin:string,title:string,subtitle:string,content
   '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:0;text-align:left;float:none;font-family:'+font+';color:'+ink+';border-collapse:collapse;table-layout:fixed">'+
   '<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid '+line+';border-bottom:3px solid '+gold+';padding:16px">'+
   '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="64" valign="middle" style="padding-right:14px"><img src="'+escapeHtml(logo)+'" width="54" height="54" alt="Helping People Help" style="display:block;border:0;width:54px;height:54px"></td>'+
-  '<td valign="middle"><p style="margin:0 0 4px;color:'+muted+';font-size:12px;font-weight:700">Helping People Help | RFP Intelligence Lab</p><h1 style="margin:0;color:'+ink+';font-size:23px;font-weight:900;line-height:1.2">'+escapeHtml(title)+'</h1>'+
+  '<td valign="middle">'+(compact?"":'<p style="margin:0 0 4px;color:'+muted+';font-size:12px;font-weight:700">Helping People Help | RFP Intelligence Lab</p>')+'<h1 style="margin:0;color:'+ink+';font-size:23px;font-weight:900;line-height:1.2">'+escapeHtml(title)+'</h1>'+
   (subtitle?'<p style="margin:6px 0 0;font-size:13px;color:'+muted+'">'+escapeHtml(subtitle)+'</p>':'')+'</td></tr></table></td></tr>'+
   '<tr><td style="padding:14px 0 0">'+content+'</td></tr></table>'+
   '</td></tr></table><!--[if mso]></td></tr></table><![endif]--></div></body></html>';
@@ -76,8 +78,8 @@ export function registeredEmailCard(origin:string,data:Registry,o:Opportunity,ti
  const head='<h2 style="font-size:20px;line-height:1.25;margin:0 0 5px">'+escapeHtml(o.issuer)+'</h2>'+
   (title?p('<strong>'+escapeHtml(title)+'</strong>'):"")+(badge?p(badge):"")+p('<span style="color:#575757;font-size:12px;font-weight:700">Registered</span>');
  const info=caveat||"Recorded solicitation information; check the source for current terms and eligibility.";
- const html=hphEmailCard(head+decisionEmailHtml(origin,o.id)+details.html+p('<span style="color:'+muted+'">'+escapeHtml(info)+'</span>')+hphLabNav(origin,source,o.id));
- const text=[o.issuer,title,badge?INTERNATIONAL_LABEL:"","Registered",decisionEmailText(origin,o.id),details.text,info,hphLabNavText(origin,source,o.id)].filter(Boolean).join("\n\n");
+ const html=hphEmailCard(head+decisionEmailHtml(origin,o.id,undefined,true)+details.html+p('<span style="color:'+muted+'">'+escapeHtml(info)+'</span>')+hphLabNav(origin,source,o.id));
+ const text=[o.issuer,title,badge?INTERNATIONAL_LABEL:"","Registered",decisionEmailText(origin,o.id,undefined,true),details.text,info,hphLabNavText(origin,source,o.id)].filter(Boolean).join("\n\n");
  return {html,text};
 }
 export type HeldEmailCandidate={issuer:string;title:string;deadline:string;budget:string;timeline:string;description:string;caveat:string;source:string;international?:boolean;status?:string};
@@ -88,31 +90,51 @@ export type IndependentDigestInput = {
  earlierRecords:{id:string;title?:string;caveat?:string}[];
  holds:HeldEmailCandidate[]; test?:boolean;
 };
+// Order only the verified new registrations supplied by the runner. No inclusion,
+// eligibility or disposition changes. Unknown terms remain unknown.
+type DigestRecord = IndependentDigestInput["newRecords"][number];
+type RankedRecord = {record:DigestRecord; opportunity:Opportunity; bucket:number; fit:number; day:number; instant:number|null; amount:number};
+export function orderDigestRecords(data:Registry|null,records:DigestRecord[],date:string):DigestRecord[]{
+ const today=Date.parse(date+"T00:00:00Z");
+ const ranked:RankedRecord[]=records.map(record=>{
+  const matches=data?.opportunities.filter(o=>o.id===record.id&&o.version>0)??[];
+  if(!data||matches.length!==1)throw Error("Canonical digest record not independently verified");
+  const opportunity=matches[0]!;
+  const cutoff=deadlineParts(opportunity.deadline),day=cutoff?.date??Infinity;
+  const rank=qualificationRank(data,opportunity.id);
+  const fit=rank?.lower??-1;
+  const strong=rank?.gate.toUpperCase()==="PASS"&&(rank.coverage>=80)&&["PRIORITY","STRONG"].includes(rank.tier.toUpperCase());
+  const urgent=!!cutoff&&day>=today&&day<=today+7*86400000;
+  // Urgent first; fixed dates and strong documented alignment next; other
+  // rolling/unknown deadlines last. Use official comparable terms only to break ties.
+  const bucket=urgent?0:cutoff||strong?1:2;
+  const budget=budgetFacts(opportunity);
+  const amount=budget.kind==="published"?budget.amount:budget.kind==="range"?budget.low:budget.kind==="ceiling"&&!budget.qualified?budget.amount:-1;
+  return {record,opportunity,bucket,fit,day,instant:deadlineInstant(opportunity.deadline),amount};
+ });
+ return ranked.sort((a,b)=>a.bucket-b.bucket||b.fit-a.fit||
+  (a.day===b.day?0:a.day<b.day?-1:1)||
+  (a.instant===b.instant?0:(a.instant??Infinity)<(b.instant??Infinity)?-1:1)||
+  b.amount-a.amount||(a.opportunity.id<b.opportunity.id?-1:a.opportunity.id>b.opportunity.id?1:0)).map(v=>v.record);
+}
 export function renderIndependentDigest(input:IndependentDigestInput){
  const origin=HPH_EMAIL_ORIGIN;
  if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||!Number.isFinite(Date.parse(input.date+"T00:00:00Z"))||!input.summary.trim())throw Error("Invalid digest date or status");
  const records=[...input.newRecords,...input.earlierRecords];
  if(new Set(records.map(r=>r.id)).size!==records.length)throw Error("Duplicate digest record");
- const card=(r:{id:string;title?:string;caveat?:string})=>{
-  const matches=input.data?.opportunities.filter(o=>o.id===r.id&&o.version>0)??[];
-  if(!input.data||matches.length!==1)throw Error("Canonical digest record not independently verified");
-  return registeredEmailCard(origin,input.data,matches[0]!,r.title,r.caveat);
- };
- const displayDate=new Intl.DateTimeFormat("en-US",{timeZone:"UTC",month:"long",day:"numeric",year:"numeric"}).format(new Date(input.date+"T00:00:00Z"));
+ const ordered=orderDigestRecords(input.data,records,input.date);
+ const sections=ordered.map(r=>registeredEmailCard(origin,input.data!,input.data!.opportunities.find(o=>o.id===r.id)!,r.title,r.caveat));
  const title="RFP Intelligence Lab · Daily digest";
- const subtitle=displayDate+" ET"+(input.test?" · Layout test (existing records)":"");
- const sections:{html:string;text:string}[]=[];
- for(const r of input.newRecords)sections.push(card(r));
- if(input.earlierRecords.length){
-  sections.push({html:'<h2 style="font-size:17px;margin:12px 0;color:#141414">Newly registered from earlier discovery</h2>',text:"Newly registered from earlier discovery"});
-  for(const r of input.earlierRecords)sections.push(card(r));
- }
- // Never turn an unregistered finding into a decision card, even if a legacy caller supplies holds.
- const summary=input.holds.length ? (records.length ? `${records.length} registered ${records.length===1?"opportunity":"opportunities"} ready for review. Discovery or intake may be incomplete.` : "No newly registered opportunities are ready for review. Discovery or intake may be incomplete.") : input.summary;
- const intro=hphEmailCard(p(escapeHtml(summary))+hphLabNav(origin,null));
+ // The Lab banner is the first content after the single heading. Keep necessary
+ // failure/zero status, but do not repeat test, registration or operational metadata.
+ const incomplete=input.holds.length>0||(!input.test&&/\b(incomplete|partial|blocked|failed|unavailable|could not|not confirmed)\b/i.test(input.summary));
+ const status=records.length===0
+  ? (input.holds.length?"No newly registered opportunities are ready for review. Discovery or intake may be incomplete.":input.summary)
+  : incomplete?"Discovery or intake may be incomplete.":"";
+ const intro=hphEmailCard(hphLabNav(origin,null)+(status?'<div style="margin:12px 0 0">'+p(escapeHtml(status))+'</div>':""));
  return {
   subject:"RFP Intelligence Lab · "+(input.test?"Branded digest test":"Daily digest")+" · "+input.date,
-  html:hphEmailFrame(origin,title,subtitle,intro+sections.map(s=>s.html).join("")),
-  text:["Helping People Help | RFP Intelligence Lab",title,subtitle,summary,hphLabNavText(origin,null),...sections.map(s=>s.text)].join("\n\n")
+  html:hphEmailFrame(origin,title,"",intro+sections.map(s=>s.html).join(""),true),
+  text:[title,hphLabNavText(origin,null),status,...sections.map(s=>s.text)].filter(Boolean).join("\n\n")
  };
 }
