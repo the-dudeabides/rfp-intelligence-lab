@@ -17,6 +17,7 @@ import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision } from "
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { WorkspaceNavigation, type WorkspaceView } from "@/components/workspace-navigation";
+import { isGeneralOpportunity } from "@/lib/opportunity-visibility";
 import { StickySectionHeading, StickyTable, useStickyWorkspace } from "@/components/sticky-workspace";
 import { lifecycle, evidenceFor, qualificationRank, parseRegistry, allowedDecisionActions, type Registry, type Opportunity, type PursuitAction } from "@/lib/registry-model";
 import { legacyMilestone } from "@/lib/milestone-shadow";
@@ -58,7 +59,7 @@ function destinationAfterEmailDecision(o:Opportunity,action:PursuitAction):Works
  const destination=lifecycle(next,new Date());
  if(destination==="Archive")return "Archive";
  if(destination==="Market intelligence")return "Market intelligence";
- return reviewDisposition(next)==="Active opportunities"?"Pursuit":destination==="Verification"?"Verification":"Opportunities";
+ return reviewDisposition(next)==="Active opportunities"?"Pursuit":"Opportunities";
 }
 function PursuitMoveMenu({o,now,data,busy,onMove}:{o:Opportunity;now:Date;data:Registry;busy:boolean;onMove:(id:string,action:PursuitAction)=>void}){
  const allowed=allowedDecisionActions(o,now);
@@ -113,7 +114,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  {(()=>{const l=legacyMilestone(o.deadline);return <div className="mt-2 border-l border-amber-700 pl-2 text-xs" data-testid="legacy-milestone"><p className="font-medium">Legacy milestone observation</p><p>Raw deadline: {l.raw}</p><p className="text-slate-400">Role: {l.role} · Timezone label: {l.timezoneLabel??"Not present"} · Normalized UTC: {l.normalizedUtc} · Verified at: {l.verifiedAt} · Controlling status: {l.controlling}</p><p className="text-slate-400">Current lifecycle still uses the existing deadline rule.</p></div>;})()}<p className="mt-2 text-xs text-slate-400">Record-associated evidence only. Milestone link, verification timestamp and amendment ID: unavailable in the current schema.</p>{evidenceFor(data,o.id).map((e,i)=><div key={i} className="mt-2 border-l border-slate-700 pl-2 text-xs"><p>{e.status||"Verification unknown"}</p><p className="text-slate-400">{e.origin}</p><p className="text-slate-400">Milestone link: Unavailable · Verified at: Unavailable · Amendment ID: Unavailable</p>{e.url&&<a className="text-teal-300 underline" href={e.url} target="_blank" rel="noopener noreferrer">Evidence document {i+1}</a>}</div>)}
  </details></div></td></tr></Fragment>})}</tbody></StickyTable>{!items.length&&<p className="p-4 text-slate-400">No matching opportunities.</p>}</>;
 }
-export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emailLink?:EmailLinkSearch}={}){
+export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operatorMode=false}:{emailLink?:EmailLinkSearch;operatorMode?:boolean}={}){
  const workspaceRef=useStickyWorkspace();
  const [active,setActive]=useState<WorkspaceView>("Overview");
  const [overviewScope,setOverviewScope]=useState<"all"|"pending"|"ceilings"|null>(null);
@@ -250,16 +251,17 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  const resetWorkspaceScroll=()=>{if(typeof window!=="undefined"&&window.scrollY>0)window.scrollTo({top:0,behavior:"auto"});};
  const now=new Date(clock);
  const allRecords=data?.opportunities??[];
- const eligible=(data?.opportunities||[]).filter(o=>["Active","Verification"].includes(lifecycle(o,now)));
+ const eligible=allRecords.filter(o=>isGeneralOpportunity(o,now));
  const byDeadline=compareOpportunityDeadlines;
  const ceilings=eligible.filter(o=>comparableCeiling(o)!==null);
  const activeReview=eligible.filter(o=>reviewDisposition(o)==="Active opportunities").sort(byDeadline);
  const activeIds=new Set(activeReview.map(o=>o.id));
  const pendingReview=eligible.filter(o=>!activeIds.has(o.id)&&reviewDisposition(o)==="Awaiting your decision").sort(byDeadline);
  const archiveReview=allRecords.filter(o=>lifecycle(o,now)==="Archive");
+ const generalRecords=[...eligible,...archiveReview];
  const bucket=active==="Verification"?"Verification":active==="Market intelligence"?"Market intelligence":"Active";
  // Summary metric destinations use exactly the same record sets as their counts.
- const pool=active==="Opportunities"?(overviewScope==="all"?allRecords:overviewScope==="pending"?pendingReview:overviewScope==="ceilings"?ceilings:allRecords.filter(o=>lifecycle(o,now)!=="Archive")):active==="Pursuit"?activeReview:active==="Archive"?archiveReview:allRecords.filter(o=>lifecycle(o,now)===bucket);
+ const pool=active==="Opportunities"?(overviewScope==="all"?generalRecords:overviewScope==="pending"?pendingReview:overviewScope==="ceilings"?ceilings:linkedId?allRecords:eligible):active==="Pursuit"?activeReview:active==="Archive"?archiveReview:allRecords.filter(o=>lifecycle(o,now)===bucket);
  const matches=(o:Opportunity)=>Boolean(data&&(filter==="All"||o.state===filter)&&matchesOpportunity(o,data,now,facets,query));
  const sortItems=(records:Opportunity[])=>records.sort((a,b)=>sort==="Qualification"?(data?qualificationRank(data,b.id)?.lower??-1:-1)-(data?qualificationRank(data,a.id)?.lower??-1:-1):sort==="Issuer"?a.issuer.localeCompare(b.issuer):sort==="Newest discovered"&&data?(discoveryDay(b,data)??"").localeCompare(discoveryDay(a,data)??"")||compareOpportunityDeadlines(a,b):sort==="Budget"?(workingBudgetSortValue(b,data?.activity??[])-workingBudgetSortValue(a,data?.activity??[])):compareOpportunityDeadlines(a,b));
  const items=sortItems(pool.filter(o=>(!linkedId||o.id===linkedId)&&(!recordFocusId||o.id===recordFocusId)&&matches(o)));
@@ -297,10 +299,10 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
    setFacets(f=>({...f,[key]:value}));setRecordFocusId(null);setShowAllReview(false);
   }
  };
- const reviewCards=(opportunities:Opportunity[],paginate=false)=>data&&<div className="grid gap-3">{(!paginate||showAllReview?opportunities:opportunities.slice(0,5)).map(o=><OpportunityReviewCard key={o.id} opportunity={o} data={data} now={now} filters={facets} onFilter={filterByTag} onDecision={decide} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} pursuitActions={reviewDisposition(o)==="Active opportunities"?<PursuitMoveMenu o={o} now={now} data={data} busy={busy||refreshing} onMove={moveOpportunity}/>:undefined}/>)}{!opportunities.length&&<p className="text-slate-400">No matching opportunities.</p>}{paginate&&opportunities.length>5&&<button className={btn+" justify-self-start"} onClick={()=>setShowAllReview(v=>!v)}>{showAllReview?"Show fewer":"Show all "+opportunities.length+" opportunities"}</button>}</div>;
+ const reviewCards=(opportunities:Opportunity[],paginate=false)=>data&&<div className="grid gap-3">{(!paginate||showAllReview||filtered?opportunities:opportunities.slice(0,5)).map(o=><OpportunityReviewCard key={o.id} opportunity={o} data={data} now={now} filters={facets} onFilter={filterByTag} onDecision={decide} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} pursuitActions={reviewDisposition(o)==="Active opportunities"?<PursuitMoveMenu o={o} now={now} data={data} busy={busy||refreshing} onMove={moveOpportunity}/>:undefined}/>)}{!opportunities.length&&<p className="text-slate-400">No matching opportunities.</p>}{paginate&&!filtered&&opportunities.length>5&&<button className={btn+" justify-self-start"} onClick={()=>setShowAllReview(v=>!v)}>{showAllReview?"Show fewer":"Show all "+opportunities.length+" opportunities"}</button>}</div>;
  const jumpTo=(id:string)=>{sections.setOpen(id,true);const el=document.getElementById(id);if(el){el.scrollIntoView?.({behavior:"smooth",block:"start"});el.focus({preventScroll:true});}};
  const summaryCards=[
-   {label:"Total opportunities",value:data?allRecords.length:undefined,onClick:()=>openMetric("Opportunities","all")},
+   {label:"Total opportunities",value:data?generalRecords.length:undefined,onClick:()=>openMetric("Opportunities","all")},
    {label:"Awaiting your decision",value:data?pendingReview.length:undefined,onClick:()=>openMetric("Opportunities","pending")},
    {label:"In pursuit",value:data?activeReview.length:undefined,onClick:()=>openMetric("Pursuit")},
    {label:"Archived / expired",value:data?archiveReview.length:undefined,onClick:()=>openMetric("Archive")}
@@ -313,7 +315,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
   <header className="hph-header"><img src="/brand/hph.png" alt="Helping People Help" /><strong className="hph-title">RFP Intelligence Lab</strong>
     <div className="hph-user">{data&&<span>{viewer}</span>}{data?<form action="/api/auth/logout" method="post"><button title="Sign out of RFP Intelligence Lab" >Sign out</button></form>:<a  href={digestSignInHref(emailLink)}>Sign in with Google</a>}</div>
   </header>
-  <div ref={workspaceRef} className="rfp-sticky-workspace"><WorkspaceNavigation active={active} onSelect={selectWorkspace} />
+  <div ref={workspaceRef} className="rfp-sticky-workspace"><WorkspaceNavigation active={active} onSelect={selectWorkspace} operatorMode={Boolean(data)&&operatorMode} />
  <section className="min-w-0 p-5 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="mt-2 text-3xl font-semibold">{active==="Opportunities"&&overviewScope==="all"?"All opportunities":active==="Opportunities"&&overviewScope==="pending"?"Awaiting your decision":active==="Opportunities"&&overviewScope==="ceilings"?"Published ceilings":active}</h1></div><div className="flex flex-wrap items-center gap-2"><span role="status" className="text-sm text-slate-300">{status}</span><button className={btn} disabled={refreshing||busy} onClick={refresh}>{refreshing?"Refreshing":"Refresh"}</button>{data&&<label className="text-xs text-slate-300"><input type="checkbox" checked={autoRefresh} onChange={e=>setAutoRefresh(e.target.checked)}/> Auto-refresh (60s, visible tab)</label>}</div></div>
  {!data&&<><PublicHomepage /><div className={panel+" mt-4"}><h2 className="font-semibold">Registry not connected</h2><p className="mt-2 text-sm text-slate-400">Sign in on the configured application domain. No cached or sample procurement data is displayed.</p></div></>}
  {decisionError&&<p role="alert" className="mt-3 text-amber-200">{decisionError}</p>}
@@ -332,7 +334,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  </CollapsibleSection>}
  {data&&active==="Opportunities"&&!overviewScope&&!showAdvanced&&!linkedId&&<CollapsibleSection {...fold("active-opportunities")} title="Active opportunities" count={shownActive.length} className="mt-6">{filtered&&<p className="mb-3 text-sm text-slate-400">{shownActive.length} of {activeReview.length} active opportunities</p>}{reviewCards(shownActive)}</CollapsibleSection>}
  {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"} filters={facets} onFilter={linkedId?undefined:filterByTag}/></CollapsibleSection>}
- {data&&active==="Calendar"&&<OpportunityCalendar opportunities={data.opportunities} data={data} now={now} onOpen={openOpportunity}/>}
+ {data&&active==="Calendar"&&<OpportunityCalendar opportunities={eligible} data={data} now={now} onOpen={openOpportunity}/>}
  {data&&active==="Qualification"&&<CollapsibleSection {...fold("qualification-records")} title="Qualification records" className={panel+" mt-6"}><p className="mb-3 text-sm text-slate-400">Stored LAB-US-01 v0.2 qualification scores only, across the full canonical registry; no v0.3 scores exist. Zero evidence coverage is not a scored opportunity.</p><Rows rows={data.qualification.filter((r,i)=>i===0||data!.opportunities.some(o=>o.id===r[0]&&["Active","Verification"].includes(lifecycle(o,now))))}/></CollapsibleSection>}
  {data&&active==="Evidence"&&<CollapsibleSection {...fold("evidence-records")} title="Evidence records" className="mt-6"><p className="mb-3 text-sm text-slate-400">Recorded evidence and provenance, not a new issuer verification. Includes historical records across the full canonical registry.</p>{data!.opportunities.filter(o=>evidenceFor(data,o.id).length>0).map(o=><details className={panel+" mb-3"} key={o.id}><summary className="cursor-pointer font-medium">{o.issuer}<InternationalEngagementTag opportunity={o}/> · {evidenceFor(data,o.id).length} evidence records</summary><p className="mt-2 text-xs text-slate-400">{o.id}</p>{evidenceFor(data,o.id).map((e,i)=><div key={i} className="mt-3 border-t border-slate-800 pt-3"><p className="text-sm">{e.status||"Verification unknown"}</p><p className="text-xs text-slate-400">{e.origin}</p>{e.url&&<a className="text-teal-300 underline" href={e.url} target="_blank" rel="noopener noreferrer">Open evidence document</a>}</div>)}</details>)}</CollapsibleSection>}
  {data&&active==="Activity"&&<CollapsibleSection {...fold("registry-activity")} title="Registry audit history" className={panel+" mt-6"}><p className="mb-3 text-sm text-slate-400">Record-level history for the full canonical registry, newest appended records first. Read-only.</p><input aria-label="Search activity" className={btn+" mb-3 w-full bg-slate-900"} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search ID, event or run"/><Rows rows={[data.activity[0]??["ID","Version","Event","Run"],...data.activity.slice(1).filter(r=>r.join(" ").toLowerCase().includes(query.toLowerCase())).reverse()]}/></CollapsibleSection>}
