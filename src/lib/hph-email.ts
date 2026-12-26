@@ -1,7 +1,8 @@
 import { decisionLink, decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { INTERNATIONAL_LABEL, isInternationalEngagement } from "./european-engagement";
 import { budgetDisplay, displayReviewDeadline, reviewStaffing, scopeDetail, scopeDetailNotice, sourceBudgetDisplay } from "./opportunity-review";
-import { qualificationRank, safeUrl, type Opportunity, type Registry } from "./registry-model";
+import { safeUrl, type Opportunity, type Registry } from "./registry-model";
+import { effectiveQualificationRank, qualificationFitLabel } from "./qualification-assessment";
 import { deadlineParts, deadlineInstant } from "./deadline";
 import { budgetFacts } from "./budget-facts";
 import { VIEW_RFP_LABEL } from "./rfp-link-label";
@@ -70,20 +71,10 @@ export function opportunityEmailDetails(data:Registry,o:Opportunity,workingBudge
  const text=[...fields.map(([k,v])=>k+": "+v),"Suggested roles and responsibilities",roleSummary,...roles.map(v=>"• "+v),...qualifications,"Extended description",overview,...bullets.map(v=>"• "+v),descriptionWarning].filter(Boolean).join("\n");
  return {html,text};
 }
-// Display the existing LAB-US-01 v0.2 qualification conservatively; never
-// infer fit from the opportunity's Research state, issuer, scope or registration.
-// The lower evidence-backed bound controls the category; incomplete/conflicting
-// qualification is explicitly unverified. This does not change scoring or order.
+// Shared read-only qualification assessment, including explicit separation of
+// preliminary scope fit from verified qualification. Same label in Lab/email.
 export function digestStrategicFit(data:Registry,id:string){
- const q=qualificationRank(data,id);
- if(!q)return "Requires Verification";
- const gate=q.gate.trim().toUpperCase(),tier=q.tier.trim().toUpperCase();
- if(gate==="FAIL")return "Does Not Meet Criteria";
- if(gate!=="PASS"||q.coverage<80)return "Requires Verification";
- const band=(score:number)=>score>=70?"High Fit":score>=50?"Moderate Fit":"Low Fit";
- const expected=q.lower>=85?"PRIORITY":q.lower>=70?"STRONG":q.lower>=50?"RESEARCH":"LOW PRIORITY";
- if(tier!==expected)return "Requires Verification";
- return band(q.lower)+(band(q.lower)!==band(q.upper)?" (provisional)":"");
+ return qualificationFitLabel(data,id);
 }
 export function registeredEmailCard(origin:string,data:Registry,o:Opportunity,title?:string,caveat?:string){
  const recorded=safeUrl(o.url);
@@ -117,7 +108,7 @@ export function orderDigestRecords(data:Registry|null,records:DigestRecord[],dat
   if(!data||matches.length!==1)throw Error("Canonical digest record not independently verified");
   const opportunity=matches[0]!;
   const cutoff=deadlineParts(opportunity.deadline),day=cutoff?.date??Infinity;
-  const rank=qualificationRank(data,opportunity.id);
+  const rank=effectiveQualificationRank(data,opportunity.id);
   const fit=rank?.lower??-1;
   const strong=rank?.gate.toUpperCase()==="PASS"&&(rank.coverage>=80)&&["PRIORITY","STRONG"].includes(rank.tier.toUpperCase());
   const urgent=!!cutoff&&day>=today&&day<=today+7*86400000;

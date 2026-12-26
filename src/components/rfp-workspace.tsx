@@ -1,6 +1,8 @@
 import { OpportunityCalendar } from "@/components/opportunity-calendar";
 import { deadlineInstant } from "@/lib/deadline";
 import { InternationalEngagementTag, InternationalEngagementDetails } from "@/components/european-engagement-tag";
+import { QualificationDetails } from "@/components/qualification-details";
+import { effectiveQualificationRank } from "@/lib/qualification-assessment";
 import { OpportunityTags } from "@/components/opportunity-tags";
 import { OpportunityFiltersBar } from "@/components/opportunity-filters-bar";
 import { SavedFilterPresets } from "@/components/saved-filter-presets";
@@ -88,6 +90,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
    </div></td>
   </tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
      <div><h3 className="font-semibold">Scope summary</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
+     <QualificationDetails opportunity={o} data={data} now={now}/>
      <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
      <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
@@ -106,7 +109,8 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  <div className="mt-2 flex flex-wrap items-start gap-2"><OpportunitySourceLink opportunity={o} data={data} className={btn}/>{showActions&&<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}</div>
  </td></tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
  <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
- <InternationalEngagementDetails opportunity={o}/>
+ <QualificationDetails opportunity={o} data={data} now={now}/>
+     <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
  {["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>}
  <details className="text-xs text-slate-400"><summary className="cursor-pointer">Research and evidence details</summary>
@@ -266,7 +270,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  // Summary metric destinations use exactly the same record sets as their counts.
  const pool=active==="Opportunities"?(overviewScope==="all"?generalRecords:overviewScope==="pending"?pendingReview:overviewScope==="ceilings"?ceilings:linkedId?allRecords:eligible):active==="Pursuit"?activeReview:active==="Archive"?archiveReview:allRecords.filter(o=>lifecycle(o,now)===bucket);
  const matches=(o:Opportunity)=>Boolean(data&&(filter==="All"||o.state===filter)&&matchesOpportunity(o,data,now,facets,query));
- const sortItems=(records:Opportunity[])=>records.sort((a,b)=>sort==="Qualification"?(data?qualificationRank(data,b.id)?.lower??-1:-1)-(data?qualificationRank(data,a.id)?.lower??-1:-1):sort==="Issuer"?a.issuer.localeCompare(b.issuer):sort==="Newest discovered"&&data?(discoveryDay(b,data)??"").localeCompare(discoveryDay(a,data)??"")||compareOpportunityDeadlines(a,b):sort==="Budget"?(workingBudgetSortValue(b,data?.activity??[])-workingBudgetSortValue(a,data?.activity??[])):compareOpportunityDeadlines(a,b));
+ const sortItems=(records:Opportunity[])=>records.sort((a,b)=>sort==="Qualification"?(data?effectiveQualificationRank(data,b.id,now)?.lower??-1:-1)-(data?effectiveQualificationRank(data,a.id,now)?.lower??-1:-1):sort==="Issuer"?a.issuer.localeCompare(b.issuer):sort==="Newest discovered"&&data?(discoveryDay(b,data)??"").localeCompare(discoveryDay(a,data)??"")||compareOpportunityDeadlines(a,b):sort==="Budget"?(workingBudgetSortValue(b,data?.activity??[])-workingBudgetSortValue(a,data?.activity??[])):compareOpportunityDeadlines(a,b));
  const items=sortItems(pool.filter(o=>(!linkedId||o.id===linkedId)&&(!recordFocusId||o.id===recordFocusId)&&matches(o)));
  const shownPending=sortItems(pendingReview.filter(matches)),shownActive=sortItems(activeReview.filter(matches));
  const filtered=Boolean(activeFilterCount(facets)||filter!=="All"||query.trim());

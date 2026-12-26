@@ -1,9 +1,12 @@
 import { opportunityTags, type FilterKey, type OpportunityFilters } from "@/lib/opportunity-filters";
 import { isInternationalEngagement } from "@/lib/european-engagement";
 import { geography } from "@/lib/opportunity-filters";
+import { assessQualification } from "@/lib/qualification-assessment";
 import type { Opportunity, Registry } from "@/lib/registry-model";
 export function OpportunityTags({opportunity,data,now,filters,onFilter}:{opportunity:Opportunity;data:Registry;now:Date;filters?:OpportunityFilters|undefined;onFilter?:((key:FilterKey,value:string)=>void)|undefined}){
+ const assessment=assessQualification(data,opportunity,now);
  return <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Opportunity categories">
+  {assessment.applicable&&<span data-testid="qualification-fit" title={assessment.service.evidence} className={"inline-flex rounded-full border px-2 py-0.5 text-xs font-medium leading-5 "+(assessment.label.includes("Requires Verification")?"border-amber-400 bg-amber-50 text-amber-900":assessment.label==="Does Not Meet Criteria"?"border-red-400 bg-red-50 text-red-900":"border-[#b9a93c] bg-[#f4efcd] text-[#29230a]")}>{assessment.label}</span>}
   {geography(opportunity)==="north-america"&&isInternationalEngagement(opportunity)&&<span title="Existing non-US engagement flag; included in the North America filter" className="inline-flex rounded-full border border-border px-2 py-0.5 text-xs leading-5">Non-US engagement</span>}
   {opportunityTags(opportunity,data,now).map(({key,value,label})=>{
    const selected=filters?.[key]===value;
