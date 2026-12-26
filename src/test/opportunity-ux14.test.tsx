@@ -46,6 +46,26 @@ describe("UX-14 unified decision review",()=>{
   else expect(screen.getByRole("button",{name:"Archived / expired 2"})).toBeTruthy();
   openPending();expect(screen.queryByRole("article",{name:"Review Pending issuer"})).toBeNull();
  });
+ it("shows the canonical selection immediately below the review queue and after a fresh mount",async()=>{
+  const snapshot=fixture();
+  const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{if(opts?.method==="POST"){const body=JSON.parse(String(opts.body));snapshot.activity.push([body.id,String(body.expectedVersion),"APP:"+body.action,"APP-2"]);return Response.json({ok:true,run:"APP-2"});}return Response.json(snapshot);});
+  vi.stubGlobal("fetch",fetcher);const app=render(<RfpWorkspace/>);await screen.findByText("Connected");nav("Opportunities");
+  const card=screen.getByRole("article",{name:"Review Pending issuer"});
+  fireEvent.click(within(card).getByRole("button",{name:"Pursue"}));
+  const active=()=>document.getElementById("active-opportunities")!;
+  await waitFor(()=>expect(within(active()).getByText("Pending issuer")).toBeTruthy());
+  expect(active().querySelectorAll('[data-recorded-decision="Pursue"]')).toHaveLength(2);
+  expect(document.getElementById("awaiting-decision")!.compareDocumentPosition(active())&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  app.unmount();render(<RfpWorkspace/>);await screen.findByText("Connected");nav("Opportunities");
+  expect(within(active()).getByText("Pending issuer")).toBeTruthy();
+  expect(active().querySelectorAll('[data-recorded-decision="Pursue"]')).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
+  const table=screen.getByRole("table");const row=within(table).getByText("Pending issuer").closest("tr")!;
+  const selected=within(row).getByRole("button",{name:"Pursue"});
+  expect(selected).toHaveAttribute("aria-pressed","true");expect(selected).toBeDisabled();
+  expect(selected.style.opacity).toBe("1");fireEvent.click(selected);
+  expect(fetcher.mock.calls.filter(c=>c[1]?.method==="POST")).toHaveLength(1);
+ });
  it("keeps the table compact and audit details collapsed, with source action in each row",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(fixture())));
   render(<RfpWorkspace/>);await screen.findByText("Connected");openPending();

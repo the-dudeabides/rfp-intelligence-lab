@@ -10,7 +10,7 @@ import { timeframeEvent, type TimeframeReport } from "@/lib/timeframe-report";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { projectTimeframe, reviewIntents } from "@/lib/opportunity-decision-controls";
-import { OpportunitySourceLink, ReviewDecisionButtons } from "@/components/opportunity-review-actions";
+import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision } from "@/components/opportunity-review-actions";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { WorkspaceNavigation, type WorkspaceView } from "@/components/workspace-navigation";
@@ -38,7 +38,7 @@ function compareOpportunityDeadlines(a:Opportunity,b:Opportunity){
 }
 function OpportunityList({items,now,data,onOpen,onDecision,onMove,busy}:{items:Opportunity[];now:Date;data:Registry;onOpen?:(o:Opportunity)=>void;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;busy:boolean}){
  return <div className="grid gap-3">{items.map(o=>{const d=daysLeft(o.deadline,now),disposition=reviewDisposition(o);return <details key={o.id} className={panel}>
-   <summary className="cursor-pointer"><span className="font-semibold">{o.issuer}</span><EuropeanEngagementTag opportunity={o}/><span className="ml-2 text-xs text-teal-300">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}</span>
+   <summary className="cursor-pointer"><span className="font-semibold">{o.issuer}</span><EuropeanEngagementTag opportunity={o}/><span className="ml-2 text-xs text-teal-300">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}</span>{o.decision&&o.decision!=="Restore"&&<span className="ml-2"><RecordedDecision opportunity={o}/></span>}
    <p className="mt-1 text-sm text-slate-300">{displayEngagementScope(o.scope)}</p>
    <p className="mt-2 text-xs text-slate-400">{displayReviewDeadline(o.deadline)} · <span className={d!==null&&d>=0&&d<=7?"rfp-deadline-badge":""} data-urgency={d!==null&&d<=2?"urgent":"soon"}>{d===null?(deadlineKind(o.deadline)==="Rolling"?"Rolling submission":"Unknown date"):d<0?"Recorded date past":d+" calendar days"}</span> · {budgetDisplay(o,data.activity)}</p>
    <p className="mt-1 text-xs text-slate-400">Project timeframe: {projectTimeframe(o,data)}</p></summary>
@@ -94,7 +94,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onTimeframe,busy,exp
    </details></td>
    <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>
    <td className="p-3">{budgetDisplay(o,data.activity)}{latestBudgetReport(data.activity,o.id)&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue/></td>
-   <td className="p-3"><div data-testid="decision-cell">{o.decision||o.state}</div><div className="mt-2 flex flex-col items-start gap-2">
+   <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o} fallback={o.state}/></div><div className="mt-2 flex flex-col items-start gap-2">
     <OpportunitySourceLink opportunity={o} data={data} className={btn}/>
     <PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>
    </div></td>
@@ -118,7 +118,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onTimeframe,busy,exp
  </details></div></details></td>
  <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>
  <td className="p-3">{budgetDisplay(o,data.activity)}{latestBudgetReport(data.activity,o.id)&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue/></td>
- <td className="p-3"><div className="text-xs text-slate-400" data-testid="decision-cell">{o.decision||"None recorded"}</div>
+ <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o}/></div>
  <div className="mt-2 flex flex-wrap items-start gap-2"><OpportunitySourceLink opportunity={o} data={data} className={btn}/>{showActions&&<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}</div>
  </td></tr>})}</tbody></StickyTable>{!items.length&&<p className="p-4 text-slate-400">No matching opportunities.</p>}</>;
 }
@@ -151,6 +151,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  const [refreshing,setRefreshing]=useState(false);
  const [lastError,setLastError]=useState("");
  const pending=useRef(false);
+  const eventInFlight=useRef(false);
  useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),30000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{
   const controller=new AbortController();let live=true;pending.current=true;setRefreshing(true);setLastError("");
@@ -173,9 +174,14 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  };
  useEffect(()=>{if(!autoRefresh||!data||busy)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&!pending.current)setRevision(n=>n+1);},60000);return()=>window.clearInterval(timer);},[autoRefresh,data,busy]);
   const writeEvent=async(id:string,action:PursuitAction|"Note"|"Timeframe",extra:Record<string,unknown>={},event?:string)=>{
-   if(!data?.writable||busy||pending.current||refreshing)return false;
-   const record=data.opportunities.find(o=>o.id===id);if(!record)return false;
-   setBusy(true);setDecisionError("");
+   if(!data?.writable||data.integrityIssues.length||busy||pending.current||refreshing||eventInFlight.current)return false;
+    const record=data.opportunities.find(o=>o.id===id);if(!record)return false;
+    if(action!=="Note"&&action!=="Timeframe"){
+     if(record.decision===action)return true;
+     if(!allowedDecisionActions(record,new Date()).includes(action))return false;
+    }
+    eventInFlight.current=true;
+    setBusy(true);setDecisionError("");
    try{
     const r=await fetch("/api/registry/decision",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({
       id,action,requestId:crypto.randomUUID(),expectedVersion:record.version,expectedDecisionRun:latestDecisionRun(data.activity,id),...extra
@@ -184,12 +190,12 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
     if(!r.ok||!result.ok||!result.run)throw Error(result.error||"Write not confirmed");
     const run=result.run;
     setData(prev=>prev?{...prev,opportunities:prev.opportunities.map(o=>o.id===id&&action!=="Note"&&action!=="Timeframe"?{...o,decision:action}:o),
-      activity:[...prev.activity,[id,String(record.version),event??("APP:"+action),run]]}:prev);
+      activity:prev.activity.some(row=>row[0]===id&&row[3]===run)?prev.activity:[...prev.activity,[id,String(record.version),event??("APP:"+action),run]]}:prev);
     refresh();return true;
    }catch(e){setDecisionError((e instanceof Error?e.message:"Write not confirmed")+". Refresh before retrying.");return false;}
-   finally{setBusy(false);}
-  };
-  const decide=(id:string,action:PursuitAction)=>writeEvent(id,action);
+   finally{eventInFlight.current=false;setBusy(false);}
+   };
+   const decide=(id:string,action:PursuitAction)=>writeEvent(id,action);
   const saveNote=(id:string,note:ManualNote)=>writeEvent(id,"Note",{
    manualNote:note,expectedNoteRun:latestManualNote(data?.activity??[],id)?.run??null
   },noteEvent(note));
@@ -316,6 +322,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
   <button className={btn+" mb-4"} onClick={()=>setShowAdvanced(v=>!v)}>{showAdvanced?"Hide":"Show"} all opportunities and advanced fields</button>
   {!showAdvanced&&<>{overviewScope==="pending"&&<p className="mb-3 text-sm text-slate-400">{pendingReview.length} matching records</p>}{reviewCards(pendingReview)}</>}
  </CollapsibleSection>}
+ {data&&active==="Opportunities"&&!overviewScope&&!showAdvanced&&!linkedId&&<CollapsibleSection {...fold("active-opportunities")} title="Active opportunities" count={activeReview.length} className="mt-6"><OpportunityList items={activeReview} now={now} data={data} onOpen={openOpportunity} onDecision={decide} onMove={moveOpportunity} busy={busy||refreshing}/></CollapsibleSection>}
  {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}<div className="mb-4 flex flex-wrap gap-2"><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>setFilter(e.target.value)}>{["All",...Array.from(new Set(pool.map(o=>o.state)))].map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Issuer","Budget"]:["Deadline","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></div>{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"}/></CollapsibleSection>}
  {data&&active==="Calendar"&&<OpportunityCalendar opportunities={data.opportunities} data={data} now={now} onOpen={openOpportunity}/>}
  {data&&active==="Qualification"&&<CollapsibleSection {...fold("qualification-records")} title="Qualification records" className={panel+" mt-6"}><p className="mb-3 text-sm text-slate-400">Stored LAB-US-01 v0.2 qualification scores only, across the full canonical registry; no v0.3 scores exist. Zero evidence coverage is not a scored opportunity.</p><Rows rows={data.qualification.filter((r,i)=>i===0||data!.opportunities.some(o=>o.id===r[0]&&["Active","Verification"].includes(lifecycle(o,now))))}/></CollapsibleSection>}
