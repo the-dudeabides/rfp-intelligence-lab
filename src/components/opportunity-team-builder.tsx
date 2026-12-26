@@ -35,11 +35,13 @@ function InlineTeam({opportunityId,href}:{opportunityId:string;href:string}){
  const [selection,setSelection]=useState<Record<string,string>>({});
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(false);
  const abort=useRef<AbortController|null>(null);
+ const inFlight=useRef(false);
  useEffect(()=>()=>abort.current?.abort(),[]);
  const changes=team?.roles.filter(r=>(selection[r.key]??r.person)!==r.person).map(r=>({key:r.key,person:selection[r.key]??r.person}))??[];
  async function request(action:"load"|"save"){
-  if(busy)return;
+  if(busy||inFlight.current||action==="save"&&(!team||!changes.length))return;
   if(action==="load"&&changes.length&&!window.confirm("Discard unsaved team selections and reload?"))return;
+  inFlight.current=true;
   const controller=new AbortController();abort.current=controller;setBusy(true);setError(false);setMessage(action==="load"?"Loading consultant recommendations…":"Saving assignments…");
   try{
    const result=await fetch("/api/registry/team",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",signal:controller.signal,body:JSON.stringify({id:opportunityId,action,...(action==="save"&&team?{revision:team.revision,signature:team.signature,assignments:changes}:{})})});
@@ -48,7 +50,7 @@ function InlineTeam({opportunityId,href}:{opportunityId:string;href:string}){
    if(value?.opportunityId!==opportunityId||!Array.isArray(value.roles)||!Array.isArray(value.directory)||typeof value.signature!=="string")throw Error("Team identity could not be verified.");
    setTeam(value);setSelection({});setMessage(action==="save"?"Assignments saved · revision "+value.revision:"");
   }catch(e){if(!controller.signal.aborted){setError(true);setMessage(e instanceof Error?e.message:"Team Builder unavailable. Reload before retrying.");}}
-  finally{if(!controller.signal.aborted)setBusy(false);}
+  finally{inFlight.current=false;if(!controller.signal.aborted)setBusy(false);}
  }
  return <section className="mt-3 space-y-3" aria-label="Inline Team Builder">
   <div className="flex flex-wrap gap-2">
@@ -58,7 +60,8 @@ function InlineTeam({opportunityId,href}:{opportunityId:string;href:string}){
   {message&&<p role={error?"alert":"status"} className="text-sm">{message}</p>}
   {team&&<div className="space-y-3 rounded-lg border border-slate-700 p-3">
    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Consultant recommendations</h4><span className="text-xs text-slate-400">{team.revision===null?"Unsaved team": "Saved revision "+team.revision}</span></div>
-   {!team.commercialAvailable&&<p className="text-xs text-amber-200">Compensation preference data unavailable; rankings use recorded skills.</p>}
+   <p className="text-xs text-slate-400" aria-live="polite">{team.roles.filter(r=>Boolean(selection[r.key]??r.person)).length} of {team.roles.length} roles assigned{changes.length?" · "+changes.length+" unsaved "+(changes.length===1?"change":"changes"):""}</p>
+  {!team.commercialAvailable&&<p className="text-xs text-amber-200">Compensation preference data unavailable; rankings use recorded skills.</p>}
    <div className="grid gap-3 xl:grid-cols-2">
    {team.roles.map(r=>{
     const chosen=selection[r.key]??r.person;
