@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { EuropeanEngagementTag, EuropeanEngagementDetails } from "@/components/european-engagement-tag";
+import { InternationalEngagementTag, InternationalEngagementDetails } from "@/components/european-engagement-tag";
 import { displayEngagementScope } from "@/lib/european-engagement";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
@@ -21,11 +21,11 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  async function decide(action:PursuitAction){
   setMessage("Saving "+action.toLowerCase()+"…");
   const ok=await onDecision(o.id,action);
-  if(!ok)setMessage("Decision not confirmed. Refresh before retrying.");
+  setMessage(ok?"":"Decision not confirmed. Refresh before retrying.");
  }
  return <article className="hph-card p-5" aria-label={"Review "+o.issuer}>
   <div className="flex flex-wrap items-start justify-between gap-4">
-   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}<EuropeanEngagementTag opportunity={o}/></h3><p className="mt-1 text-xs text-slate-400">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}{o.decision&&o.decision!=="Restore"&&<span className="ml-2"><RecordedDecision opportunity={o}/></span>}</p><p className="mt-1 text-sm text-slate-300">{displayEngagementScope(o.scope)}</p>
+   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}<InternationalEngagementTag opportunity={o}/></h3><p className="mt-1 text-xs text-slate-400">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}{o.decision&&o.decision!=="Restore"&&<span className="ml-2"><RecordedDecision opportunity={o}/></span>}</p><p className="mt-1 text-sm text-slate-300">{displayEngagementScope(o.scope)}</p>
 
    </div>
    <div className="flex flex-wrap justify-end gap-2">
@@ -47,7 +47,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {scope.components.length>0&&<ul className="mt-2 list-disc pl-5 text-sm text-slate-300">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}
    {unavailable&&<p className="mt-2 text-xs text-amber-200">Historical scope summary. The original posting is unavailable for verification.</p>}
    {!scope.source&&<p className="mt-2 text-xs text-slate-400">Recorded scope may be incomplete. Review the RFP for details.</p>}
-   <EuropeanEngagementDetails opportunity={o}/>
+   <InternationalEngagementDetails opportunity={o}/>
    <OpportunityTeamBuilder opportunity={o} data={data}/>
    </>}
   </details>

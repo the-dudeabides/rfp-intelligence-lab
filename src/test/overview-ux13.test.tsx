@@ -61,6 +61,15 @@ describe("UX-13 Overview command center",()=>{
   expect(within(screen.getByRole("table")).queryByText("Expired issuer")).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
+ it("shows every due record without the pending queue’s five-card cap",async()=>{
+  const snapshot=fixture();
+  for(let i=0;i<6;i++)snapshot.opportunities.push(row("EXTRA-"+i,"Extra "+i,date(7),5000,"ceiling 5000"));
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(snapshot)));
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  expect(within(due()).getAllByRole("article")).toHaveLength(8);
+  expect(screen.getByRole("button",{name:"Due within 7 days 8"})).toBeTruthy();
+  expect(within(due()).queryByRole("button",{name:/Show all .* opportunities/})).toBeNull();
+ });
  it("renders identical full opportunity cards in the dashboard and Opportunities, including pursuits",async()=>{
   const {fetcher}=await load();
   const cards=()=>within(due()).getAllByRole("article");

@@ -44,7 +44,11 @@ describe("UX-14 unified decision review",()=>{
   fireEvent.click(within(entry).getByRole("button",{name:action}));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Awaiting your decision 1"})).toBeTruthy());
   expect(snapshot.activity.at(-1)).toEqual(["RFP-P","1","APP:"+action,"APP-2"]);
-  if(action==="Pursue")expect(screen.getByRole("button",{name:"In pursuit 2"})).toBeTruthy();
+  if(action==="Pursue"){
+   expect(screen.getByRole("button",{name:"In pursuit 2"})).toBeTruthy();
+   await waitFor(()=>expect(within(entry).queryByText("Saving pursue…")).toBeNull());
+   await waitFor(()=>expect(within(entry).getByRole("combobox",{name:"Move to Pending issuer"})).toBeEnabled());
+  }
   else expect(screen.getByRole("button",{name:"Archived / expired 2"})).toBeTruthy();
   openPending();expect(screen.queryByRole("article",{name:"Review Pending issuer"})).toBeNull();
  });

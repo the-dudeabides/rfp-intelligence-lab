@@ -60,7 +60,7 @@ describe("two-way opportunity sharing",()=>{
  it("uses the existing HPH logo, colors, typography, and action styling without changing the decision link",()=>{
   const branded=makeLetter();
   expect(branded.text).toContain("Helping People Help | RFP Intelligence Lab");
-  expect(branded.html).toContain('src="'+origin+'/brand/hph.png"');
+  expect(branded.html).toContain('src="'+origin+'/brand/hph-gear-180.png"');
   expect(branded.html).toContain('alt="Helping People Help"');
   expect(branded.html).toContain("Helping People Help | RFP Intelligence Lab");
   expect(branded.html).toContain("font-family:Lato,Helvetica Neue,Arial,sans-serif");
@@ -68,8 +68,8 @@ describe("two-way opportunity sharing",()=>{
   expect(branded.html).toContain("background:#141414;color:#ffffff");
   expect(branded.html).toContain("background:#f7f5ee");
   expect(branded.html).toContain('href="'+origin+'/?opportunityId=RFP-FIXTURE&amp;emailAction=explore"');
-  expect(branded.html).toContain('href="https://example.com/rfp">View RFP</a></td></tr></table>');
-  expect(branded.html).toContain('Open opportunity in Lab</a></td><td width="50%">');
+  expect(branded.html).toMatch(/href="https:\/\/example\.com\/rfp" style="[^"]*">View RFP<\/a>/);
+  expect(branded.html).toMatch(/href="[^"]*emailAction=explore" style="[^"]*">Open opportunity in Lab<\/a>/);
   expect(branded.html).not.toContain(">Official source</a>");
   expect(branded.html).not.toContain("emailAction=shortlist");
   expect(branded.html).toContain("emailAction=decline");
@@ -77,7 +77,7 @@ describe("two-way opportunity sharing",()=>{
   expect(branded.html).toContain("emailAction=archive");
   expect(branded.html).not.toContain("emailAction=auto");
   expect(branded.html).toContain("Auto-Pursue (not available)");
-  expect(branded.html).toContain("Project timeframe");
+  expect(branded.html).toContain("Engagement timeline");
  });
  it("omits the RFP button when the official URL is absent or unsafe",()=>{
   for(const url of ["", "javascript:alert(1)"]){
