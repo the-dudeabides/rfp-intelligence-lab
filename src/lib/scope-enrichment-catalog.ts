@@ -30,14 +30,17 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.famu.edu/administration/division-of-finance-and-administration/office-of-operational-effectiveness-and-procurement-services/pdf-accessible/ITN%200005-2027%20Transformation%20Consulting%20Services.pdf",
   "scope": "Procurement transformation; Workday optimization, automation, AI, spend analytics",
   "detail": {
-   "level": "recorded",
-   "overview": "Florida A&M University is seeking procurement transformation support. The recorded scope centers on optimizing Workday and improving procurement processes through automation, AI and spend analytics. The engagement is intended to connect procurement operations and technology rather than treat them as separate initiatives. The original ITN and any addenda should control the specific requirements.",
+   "level": "reviewed",
+   "overview": "FAMU seeks procurement transformation consulting through ITN 0005-2027. The document calls for a validated spend baseline, strategic sourcing opportunities, Workday optimization and modernization of procurement operations, with automation and analytics. The proposal should address delivery, staffing, risk and dependencies; the negotiated statement of work controls the final deliverables.",
    "components": [
-    "Procurement transformation",
-    "Workday optimization",
-    "Automation and AI applications",
-    "Spend analytics"
-   ]
+    "Validate spend data and deliver a spend cube or equivalent analytical dataset",
+    "Assess strategic sourcing opportunities and prioritize a sourcing pipeline",
+    "Optimize procurement operations and Workday processes",
+    "Identify automation, AI and spend analytics opportunities",
+    "Develop implementation approach, work plan, staffing and risk controls"
+   ],
+   "document": "https://www.famu.edu/administration/division-of-finance-and-administration/office-of-operational-effectiveness-and-procurement-services/pdf-accessible/ITN%200005-2027%20Transformation%20Consulting%20Services.pdf",
+   "source": "https://www.famu.edu/administration/division-of-finance-and-administration/office-of-operational-effectiveness-and-procurement-services/pdf-accessible/ITN%200005-2027%20Transformation%20Consulting%20Services.pdf"
   }
  },
  {
@@ -54,7 +57,11 @@ const catalog:ScopeEnvelope[] = [
     "Support evidence-informed recommendations on responsible AI for public health data",
     "Consider longer-term sustainability"
    ],
-   "source": "https://www.pew.org/en/about/current-contract-and-grant-opportunities"
+   "source": "https://www.pew.org/en/about/current-contract-and-grant-opportunities",
+   "budgetEvidence": {
+    "label": "Bidder-proposed range (issuer RFP)",
+    "source": "https://www.pew.org/-/media/assets/2026/11/rfp/pew-trusts-rfp---artificial-intelligence-and-public-health-data-advisory.pdf"
+   }
   }
  },
  {
@@ -63,13 +70,16 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.lifepathsystems.org/connect-with-us/contracting-opportunities/",
   "scope": "Research, evaluation, data management and secure grant performance reporting platform",
   "detail": {
-   "level": "recorded",
-   "overview": "LifePath Systems seeks research, evaluation and data management support tied to grant performance reporting. The recorded scope includes a secure reporting platform, so the engagement combines evaluation needs with data handling and reporting capabilities. Specific reporting, integration and security requirements depend on the solicitation documents.",
+   "level": "reviewed",
+   "overview": "LifePath Systems seeks grant-focused research, evaluation, data management and performance monitoring. The RFP calls for evaluation logic models and data collection methods, grant-specific data dictionaries, validation and reporting dashboards, and a secure platform supporting progress against targets and reporting deadlines. The vendor must plan integration and training; LifePath retains responsibility for formal submissions and approval.",
    "components": [
-    "Research and evaluation",
-    "Data management",
-    "Secure grant performance reporting platform"
-   ]
+    "Develop grant-specific work plans, logic models, outcomes and evaluation instruments",
+    "Collect, validate, analyze and report grant data with data dictionaries",
+    "Provide secure performance dashboards and quality controls",
+    "Maintain grant compliance calendar and documentation",
+    "Plan authorized integration, train staff and deliver user guides and support"
+   ],
+   "document": "https://www.lifepathsystems.org/wp-content/uploads/2026/11/ADMIN-2027-RFP-002.pdf"
   }
  },
  {
@@ -86,7 +96,11 @@ const catalog:ScopeEnvelope[] = [
     "Gather and analyze stakeholder evidence",
     "Develop strategic recommendations and support ten-year action planning"
    ],
-   "source": "https://www.clir.org/2026/12/call-for-proposals-research-consultants-for-organizational-renewal/"
+   "source": "https://www.clir.org/2026/12/call-for-proposals-research-consultants-for-organizational-renewal/",
+   "budgetEvidence": {
+    "label": "Up to $60K / $50K for separate consultant roles",
+    "source": "https://www.clir.org/2026/12/call-for-proposals-research-consultants-for-organizational-renewal/"
+   }
   }
  },
  {
@@ -111,14 +125,19 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://scrtd.org/wp-content/uploads/2026/11/SCRTD_RFP_2026-1111.pdf",
   "scope": "RFP 2026-1111. Operational planning for nine fixed routes, ADA service classification, demand and cost modeling, GIS coverage, service delivery options and implementation roadmap.",
   "detail": {
-   "level": "recorded",
-   "overview": "South Central Regional Transit District seeks an operational plan covering nine fixed routes. The work includes assessment of ADA service classification, demand and cost modeling and GIS coverage. The consultant is expected to evaluate service delivery options against the operational evidence. The recorded deliverable includes an implementation roadmap.",
+   "level": "reviewed",
+   "overview": "The district requires a decision-oriented operational and ADA complementary paratransit study for its existing fixed-route service. The consultant must classify routes under federal requirements, verify other providers' actual coverage, identify remaining obligations with editable GIS, model near- and medium-term demand and cost, and recommend a coordinated service model. The final report, roadmap and Board presentation are core tasks; ADA plan development and implementation support are optional and separately priced.",
    "components": [
-    "Analyze existing fixed routes and ADA classification",
-    "Model demand and operating costs",
-    "Assess geographic coverage using GIS",
-    "Evaluate delivery options and develop an implementation roadmap"
-   ]
+    "Inventory current service and verify coverage with neighboring providers",
+    "Complete route and segment classification and ADA regulatory analysis",
+    "Map service areas and verified gaps with editable GIS files",
+    "Model demand, cost and alternative delivery arrangements",
+    "Coordinate with transport providers and accessibility stakeholders",
+    "Deliver final report, implementation roadmap and Board presentation",
+    "Separately price optional ADA implementation support"
+   ],
+   "document": "https://scrtd.org/wp-content/uploads/2026/11/SCRTD_RFP_2026-1111.pdf",
+   "source": "https://scrtd.org/wp-content/uploads/2026/11/SCRTD_RFP_2026-1111.pdf"
   }
  },
  {
@@ -169,7 +188,11 @@ const catalog:ScopeEnvelope[] = [
     "Use longitudinal mixed-methods research and stakeholder engagement",
     "Examine costs, benefits and return on investment"
    ],
-   "source": "https://www.kauffman.org/request-for-proposals/teach-kc-collective-impact-evaluation-rfp/"
+   "source": "https://www.kauffman.org/request-for-proposals/teach-kc-collective-impact-evaluation-rfp/",
+   "budgetEvidence": {
+    "label": "Not disclosed (issuer Q&A)",
+    "source": "https://www.kauffman.org/request-for-proposals/teach-kc-collective-impact-evaluation-rfp/"
+   }
   }
  },
  {
@@ -212,11 +235,15 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://startnetwork.org/about/jobs/rfp-ai-enabled-rapid-humanitarian-analysis-platform",
   "scope": "AI-enabled rapid humanitarian analysis platform",
   "detail": {
-   "level": "limited",
-   "overview": "Start Network has announced an opportunity for an AI-enabled platform supporting rapid humanitarian analysis. The public notice establishes the broad objective, but the complete technical requirements and deliverables have not been verified.",
+   "level": "notice",
+   "overview": "Start Network seeks design and implementation of a customized AI-enabled platform for rapid humanitarian analysis. The issuer notice describes combining trusted data sources and AI-supported research into short evidence-based crisis briefings that inform rapid Start Fund decisions. The detailed supplier requirements and acceptance criteria reside in the linked full RFP and have not been verified.",
    "components": [
-    "AI-enabled rapid humanitarian analysis platform"
-   ]
+    "Design and implement a platform using trusted humanitarian data",
+    "Support AI-assisted analysis and crisis briefing generation",
+    "Maintain evidence-linked outputs to inform rapid funding decisions"
+   ],
+   "document": "https://startnetwork.org/about/jobs/rfp-ai-enabled-rapid-humanitarian-analysis-platform",
+   "source": "https://startnetwork.org/about/jobs/rfp-ai-enabled-rapid-humanitarian-analysis-platform"
   }
  },
  {
@@ -233,7 +260,11 @@ const catalog:ScopeEnvelope[] = [
     "Provide clear pathways to patient portal, scheduling and payments",
     "Support redirects, click-to-call and launch"
    ],
-   "source": "https://www.shawneehealth.com/2026/12/07/shawnee-health-request-for-proposal/"
+   "source": "https://www.shawneehealth.com/2026/12/07/shawnee-health-request-for-proposal/",
+   "budgetEvidence": {
+    "label": "Not disclosed (issuer answers)",
+    "source": "https://www.shawneehealth.com/2026/12/07/shawnee-health-request-for-proposal/"
+   }
   }
  },
  {
@@ -437,7 +468,11 @@ const catalog:ScopeEnvelope[] = [
     "Evaluate community-powered AI grant activity",
     "Assess capacity-building impact",
     "Support programme learning"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "£83,333 estimate (excl. VAT)",
+    "source": "https://www.sell2wales.gov.wales/search/show/search_view.aspx?ID=NOV681475&catID="
+   }
   }
  },
  {
@@ -453,7 +488,11 @@ const catalog:ScopeEnvelope[] = [
     "Data architecture, reporting and governance",
     "Cvent integration",
     "CRM optimization"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "£450K estimate (excl. VAT)",
+    "source": "https://www.sell2wales.gov.wales/search/show/search_view.aspx?ID=DEC683371&catID="
+   }
   }
  },
  {
@@ -497,7 +536,11 @@ const catalog:ScopeEnvelope[] = [
     "Assess data governance maturity",
     "Develop a data governance operating model",
     "Prepare a multi-year implementation roadmap"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "£200K estimate (excl. VAT)",
+    "source": "https://www.sell2wales.gov.wales/search/show/search_view.aspx?ID=DEC689545&catID="
+   }
   }
  },
  {
@@ -506,14 +549,16 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://scienceforafrica.foundation/tender/rfp-consultancy-services-strategy-development-support-sfa-foundation",
   "scope": "RFP-018-2026 organizational strategy for 2028–2032: end-strategy review, theory of change, implementation and financing",
   "detail": {
-   "level": "recorded",
-   "overview": "Science for Africa Foundation seeks organizational strategy development for 2028–2032. The work includes reviewing the ending strategy and refining the foundation's theory of change for the next period. The strategy also needs to address implementation and financing. The recorded scope therefore connects strategic priorities with how they will be delivered and resourced.",
+   "level": "reviewed",
+   "overview": "The Science for Africa Foundation seeks consultancy support for its 2028–2032 strategic plan, with a longer seven-to-ten-year outlook. The issuer tender calls for strategy formation supported by assessment of internal and external context and stakeholder consultation, development of strategic direction and practical implementation considerations. Longer-term opportunities beyond the five-year period should be prioritized separately.",
    "components": [
-    "Review the ending strategy",
-    "Develop the 2028–2032 organizational strategy",
-    "Refine the theory of change",
-    "Address implementation and financing"
-   ]
+    "Review institutional strategy, external environment and strategic context",
+    "Engage stakeholders and consolidate evidence",
+    "Develop strategic direction and priorities for 2028–2032",
+    "Identify longer-term outlook and implementation considerations"
+   ],
+   "document": "https://scienceforafrica.foundation/tender/rfp-consultancy-services-strategy-development-support-sfa-foundation",
+   "source": "https://scienceforafrica.foundation/tender/rfp-consultancy-services-strategy-development-support-sfa-foundation"
   }
  },
  {
@@ -522,14 +567,17 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://scienceforafrica.foundation/tender/rfp-consultancy-design-and-implement-sharepoint-intranet-document-management-system-and-data",
   "scope": "SharePoint intranet, document management and data migration: metadata, access controls, knowledge governance and training",
   "detail": {
-   "level": "recorded",
-   "overview": "Science for Africa Foundation seeks a SharePoint intranet, document management and data migration engagement. The recorded scope includes metadata, access controls and knowledge governance alongside technical implementation. Training is part of the work. The full request governs the migration, platform and security requirements.",
+   "level": "reviewed",
+   "overview": "The Science for Africa Foundation seeks specialist design and configuration of a structured SharePoint intranet and governed document management system. The project calls for consistent staff access to approved resources, reusable page templates, structured libraries and migration of priority content. Internal teams must receive the documentation and knowledge transfer needed to operate and evolve the solution.",
    "components": [
-    "SharePoint intranet and document management",
-    "Data migration and metadata",
-    "Access controls and knowledge governance",
-    "Training"
-   ]
+    "Design SharePoint intranet architecture and staff-facing navigation",
+    "Configure governed document libraries and reusable page templates",
+    "Plan and migrate priority content into the new information architecture",
+    "Establish document governance, permissions and consistent access",
+    "Produce reusable templates, documentation, training and knowledge transfer"
+   ],
+   "document": "https://scienceforafrica.foundation/tender/rfp-consultancy-design-and-implement-sharepoint-intranet-document-management-system-and-data",
+   "source": "https://scienceforafrica.foundation/tender/rfp-consultancy-design-and-implement-sharepoint-intranet-document-management-system-and-data"
   }
  },
  {
@@ -581,14 +629,20 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.eiturbanmobility.eu/request-for-proposal/strategic-consulting-services/",
   "scope": "Strategic agenda 2028–2034, operating model, sustainability and implementation roadmap",
   "detail": {
-   "level": "recorded",
-   "overview": "EIT Urban Mobility seeks support developing its strategic agenda for 2028–2034. The recorded engagement includes its operating model and sustainability, alongside longer-term strategy. The work also includes an implementation roadmap translating the agenda into action.",
+   "level": "reviewed",
+   "overview": "The extended EIT Urban Mobility RFP seeks strategic consulting for the 2028–2034 Strategic Agenda and the organization's long-term financial sustainability. The work includes diagnostic assessment and benchmarking, future-state design, a stakeholder value proposition, funding scenarios, impact framework, implementation roadmap and contingency/transition planning. Delivery is milestone-based and requires coordination with the steering committee.",
    "components": [
-    "Develop the 2028–2034 strategic agenda",
-    "Assess or define the operating model",
-    "Address organizational sustainability",
-    "Develop an implementation roadmap"
-   ]
+    "Deliver inception, stakeholder engagement and diagnostic benchmarking",
+    "Develop strategic agenda and future-state design with stakeholder value proposition",
+    "Develop financial sustainability and EIT funding scenarios",
+    "Define impact framework, KPI targets and multi-year implementation roadmap",
+    "Prepare standalone contingency and transition plan and leadership presentation"
+   ],
+   "document": "https://www.eiturbanmobility.eu/wp-content/uploads/2026/12/Strategic-Consulting-Services-ext.pdf",
+   "budgetEvidence": {
+    "label": "€365K max (€350K fees + €15K travel; excl. VAT)",
+    "source": "https://www.eiturbanmobility.eu/wp-content/uploads/2026/12/Strategic-Consulting-Services-ext.pdf"
+   }
   }
  },
  {
@@ -597,14 +651,17 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://dekalbcounty.org/wp-content/uploads/2026/12/DeKalb-County-Strategic-Planning.pdf",
   "scope": "County-wide strategic planning: stakeholder and elected-official engagement, shared priorities, framework and measurable action plan",
   "detail": {
-   "level": "recorded",
-   "overview": "DeKalb County seeks a county-wide strategic planning engagement. The planning process includes stakeholder and elected-official engagement to establish shared priorities. The work will translate those priorities into a strategic framework and measurable action plan. The detailed facilitation and approval requirements remain governed by the solicitation.",
+   "level": "reviewed",
+   "overview": "DeKalb County seeks an inclusive county-wide strategic planning process. The consultant must assess existing county documents, facilitate conversations with elected officials, departments and community stakeholders, synthesize priorities and develop actionable goals with accountability measures. Final deliverables include the strategic plan, implementation and measurement framework and presentations.",
    "components": [
-    "Engage stakeholders and elected officials",
-    "Identify shared county-wide priorities",
-    "Develop an integrated strategic framework",
-    "Prepare a measurable action plan"
-   ]
+    "Review operating, budget, capital and departmental plans",
+    "Facilitate elected-official, staff and community engagement",
+    "Identify shared priorities and measurable strategic goals",
+    "Prepare implementation and accountability framework",
+    "Present final strategic plan and supporting materials"
+   ],
+   "document": "https://dekalbcounty.org/wp-content/uploads/2026/12/DeKalb-County-Strategic-Planning.pdf",
+   "source": "https://dekalbcounty.org/wp-content/uploads/2026/12/DeKalb-County-Strategic-Planning.pdf"
   }
  },
  {
@@ -613,13 +670,20 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.idealist.org/en/nonprofit-job/712e84c98dc84e8da43a6bf78282b873-resource-development-grant-writing-consultant-ohio-school-based-health-alliance-columbus",
   "scope": "Resource development and grant writing contractor: health alliance fundraising strategy, grant proposals and donor development",
   "detail": {
-   "level": "recorded",
-   "overview": "Ohio School-Based Health Alliance seeks a resource development and grant writing contractor. The work includes fundraising strategy, grant proposals and donor development for the alliance. The precise proposal volumes, donor activities and contract responsibilities need to be verified in the full source.",
+   "level": "reviewed",
+   "overview": "The Ohio School-Based Health Alliance seeks a resource-development consultant working with its Executive Director. The issuer posting emphasizes grant opportunity identification, funder engagement, competitive proposal preparation and a strategic approach to expanding philanthropic support. Proposers should outline their workflow and expected deliverables, with the retainer dependent on scope and effort.",
    "components": [
-    "Resource development and fundraising strategy",
-    "Grant proposal development",
-    "Donor development"
-   ]
+    "Identify and prioritize funding opportunities",
+    "Develop funder relationships and donor strategies",
+    "Draft competitive grant proposals and supporting materials",
+    "Recommend tools, including AI where appropriate, to improve resource development"
+   ],
+   "document": "https://www.idealist.org/en/nonprofit-job/712e84c98dc84e8da43a6bf78282b873-resource-development-grant-writing-consultant-ohio-school-based-health-alliance-columbus",
+   "source": "https://www.idealist.org/en/nonprofit-job/712e84c98dc84e8da43a6bf78282b873-resource-development-grant-writing-consultant-ohio-school-based-health-alliance-columbus",
+   "budgetEvidence": {
+    "label": "$2.5K–$4K/month (anticipated retainer)",
+    "source": "https://www.idealist.org/en/nonprofit-job/712e84c98dc84e8da43a6bf78282b873-resource-development-grant-writing-consultant-ohio-school-based-health-alliance-columbus"
+   }
   }
  },
  {
@@ -634,7 +698,11 @@ const catalog:ScopeEnvelope[] = [
     "Email and campaign communications",
     "Website and social media communications",
     "Reports"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "$2.5K/month (issuer listing; estimate)",
+    "source": "https://www.idealist.org/en/nonprofit-job/4d39d2145e004d6d974564840f6aba20-communications-contractor-global-growers-network-decatur"
+   }
   }
  },
  {
@@ -674,13 +742,21 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.pgcf.ca/news/83/74/Strategic-Planning-Consultant",
   "scope": "Board-directed strategic planning consulting",
   "detail": {
-   "level": "recorded",
-   "overview": "Prince George Community Foundation seeks consulting support for a board-directed strategic planning process. The engagement includes in-person planning sessions and preparation of final planning documents. The recorded source describes a compact planning engagement; the exact consultation and deliverable expectations should be confirmed with the Foundation.",
+   "level": "reviewed",
+   "overview": "PGCF seeks a Board-led, staff-informed five-year strategy and operational implementation plan. The consultant will prepare and facilitate in-person sessions with governance committee, Board and staff, synthesize priorities and translate them into measurable action. The final package includes the strategy, implementation and measurement tools, and a Board presentation.",
    "components": [
-    "Facilitate board-directed strategic planning",
-    "Support in-person planning sessions",
-    "Prepare final strategic planning documents"
-   ]
+    "Review existing priorities and confirm the planning process",
+    "Facilitate Board and staff planning sessions in Prince George",
+    "Produce a five-year strategic plan and external summary",
+    "Create an operational implementation plan with measures",
+    "Present final materials to the Board in editable formats"
+   ],
+   "document": "https://www.pgcf.ca/news/83/74/Strategic-Planning-Consultant",
+   "source": "https://www.pgcf.ca/news/83/74/Strategic-Planning-Consultant",
+   "budgetEvidence": {
+    "label": "Bidder-priced (all-inclusive fixed fee requested)",
+    "source": "https://www.pgcf.ca/news/83/74/Strategic-Planning-Consultant"
+   }
   }
  },
  {
@@ -752,12 +828,20 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://themoneycharity.org.uk/invitation-to-tender-monitoring-evaluation-and-learning-partner/",
   "scope": "Monitoring, evaluation and learning partner",
   "detail": {
-   "level": "notice",
-   "overview": "The Money Charity seeks a monitoring, evaluation and learning partner to support its work over an initial two-year partnership. The invitation establishes the MEL focus and possible extension, but the detailed evaluation design and required outputs should be checked in the full invitation to tender.",
+   "level": "reviewed",
+   "overview": "The Money Charity's full ITT seeks a monitoring, evaluation and learning partner to strengthen evidence collection, review and use across its financial wellbeing work. Core outputs include annual external impact reporting, evaluation advice, support with learning and funder communications, and annual review of the MEL approach. The potential scope varies by three annual budget scenarios and additional projects are separately agreed.",
    "components": [
-    "Monitoring and evaluation support",
-    "Organizational learning partnership"
-   ]
+    "Support evaluation design, data quality and learning",
+    "Create annual organizational impact report and supporting evidence",
+    "Advise on outcomes measurement, reporting and storytelling",
+    "Participate in annual learning and planning review",
+    "Propose proportionate scope at the stated annual budget levels"
+   ],
+   "document": "https://themoneycharity.org.uk/wp-content/uploads/2026/12/TMC-Monitoring-Evaluation-and-Learning-Partner-ITT-FINAL.pdf",
+   "budgetEvidence": {
+    "label": "£25K–£45K/year (indicative; incl. VAT/expenses)",
+    "source": "https://themoneycharity.org.uk/wp-content/uploads/2026/12/TMC-Monitoring-Evaluation-and-Learning-Partner-ITT-FINAL.pdf"
+   }
   }
  },
  {
@@ -824,11 +908,17 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.ungm.org/Public/Notice/326010",
   "scope": "UNDP-MDA-01183 climate information and knowledge portal",
   "detail": {
-   "level": "notice",
-   "overview": "UNDP Moldova seeks a climate information and knowledge portal. The recorded procurement identifies a digital portal as the engagement objective. The full technical terms are needed to establish data, GIS, integration and platform delivery requirements.",
+   "level": "reviewed",
+   "overview": "UNDP Moldova's full RFP seeks enhancement of the existing CCIKMP climate portal through automated data collection and GIS functionality. The assignment covers inception, software requirements and design, implementation and testing, integration of the GIS module and datasets, and deployment. The terms require training and knowledge transfer along with a 12-month warranty and maintenance package, with payment tied to formal acceptance of seven deliverables.",
    "components": [
-    "Climate information and knowledge portal"
-   ]
+    "Produce inception and acceptance plan, software requirements and design",
+    "Develop automated data collection and GIS tools and integrate them into CCIKMP",
+    "Configure GeoServer/MapStore and climate or agrometeorological datasets",
+    "Test, document and deploy the integrated system",
+    "Train administrators and users and transfer technical knowledge",
+    "Deliver 12-month warranty and maintenance support"
+   ],
+   "document": "https://sc.undp.md/tndgetp_doc/15283/"
   }
  },
  {
@@ -841,7 +931,11 @@ const catalog:ScopeEnvelope[] = [
    "overview": "The Cyprus Securities and Exchange Commission has announced a strategic planning consultancy for the 2028–2032 period. The available issuer announcement establishes the strategy engagement and tender reference, but does not substantiate detailed methodology or outputs.",
    "components": [
     "Strategic planning consultancy for 2028–2032"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "€150K estimated (excl. VAT; notice mirror)",
+    "source": "https://www.afora.cy/en/item/707ba055-e406-40ad-b532-355a536c0aa7-purchase-of-consultancy-services-to-prepare-the-cyprus"
+   }
   }
  },
  {
@@ -894,14 +988,19 @@ const catalog:ScopeEnvelope[] = [
   "scope": "Policy analysis and landscape/needs assessment consultant",
   "detail": {
    "level": "reviewed",
-   "overview": "Glisten seeks a policy consultant to provide ongoing policy analysis alongside a field landscape and needs assessment. Policy work includes tracking and interpreting federal, state, school board and court developments and connecting findings to relevant research, including school climate evidence. The assessment will map the field's needs and gaps and identify priorities for the next two to three years. The consultant should deliver work that supports effective staff handoff and future advocacy planning.",
+   "overview": "Glisten's issuer RFP specifies parallel K-12 LGBTQ+ policy analysis and a landscape and needs assessment. It anticipates approximately 60% of time on ongoing analysis and 40% on assessment, with rapid-response memos, policy materials and research-informed recommendations. The latter includes stakeholder research and prioritized recommendations for the next two to three years, alongside temporary support for new policy staff.",
    "components": [
-    "Provide ongoing education and LGBTQ+ policy analysis",
-    "Translate policy developments and research into actionable insights",
-    "Conduct a field landscape and needs assessment",
-    "Recommend priorities and support staff handoff"
+    "Track federal, state and local policy and litigation and prepare rapid-response briefs",
+    "Draft or review policy materials and translate research into policy recommendations",
+    "Map the policy landscape, coalitions, gaps and stakeholder needs",
+    "Deliver prioritized, actionable strategy recommendations",
+    "Support transition of policy responsibilities to new staff"
    ],
-   "source": "https://www.idealist.org/en/nonprofit-job/2cc4462381104ef78e41a320d9a73dd6-policy-consultant-glisten-new-york"
+   "document": "https://glisten.org/policy-consultant/",
+   "budgetEvidence": {
+    "label": "Bidder-priced (separate retainer and assessment fee)",
+    "source": "https://glisten.org/policy-consultant/"
+   }
   }
  },
  {
@@ -918,7 +1017,11 @@ const catalog:ScopeEnvelope[] = [
     "Recommend continuing education, peer consultation and mentoring pathways",
     "Develop a succession and competency framework"
    ],
-   "source": "https://hiremewesternmass.com/job/collaborative-resolutions-group-rfp-mediation-development-planning-consultant/"
+   "source": "https://hiremewesternmass.com/job/collaborative-resolutions-group-rfp-mediation-development-planning-consultant/",
+   "budgetEvidence": {
+    "label": "Up to $1.5K (issuer RFP posting)",
+    "source": "https://hiremewesternmass.com/job/collaborative-resolutions-group-rfp-mediation-development-planning-consultant/"
+   }
   }
  },
  {
@@ -932,7 +1035,11 @@ const catalog:ScopeEnvelope[] = [
    "components": [
     "Project procurement consulting",
     "Multi-lot framework services"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "€5M framework estimate (4 lots; notice mirror)",
+    "source": "https://eutenders.initask.com/notice/860239-2026"
+   }
   }
  },
  {
@@ -1021,14 +1128,21 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.charityvillage.com/job/rfp-centralized-housing-worker-quality-improvement-initiative-376718",
   "scope": "Centralized Housing Worker quality improvement initiative: evaluation design, QI and implementation support for Toronto shelter partners, including comparative analysis of centralized worker model and stakeholder collaboration.",
   "detail": {
-   "level": "recorded",
-   "overview": "Toronto Shelter Network seeks evaluation and quality improvement support for its Centralized Housing Worker initiative. The effort includes evaluation design and implementation support for shelter partners. It will examine the centralized worker model through comparative analysis and collaboration with relevant stakeholders. The aim is to support practical improvements in the initiative's implementation.",
+   "level": "reviewed",
+   "overview": "The Centralized Housing Worker quality-improvement RFP calls for evaluation of pilot services and implementation across participating Toronto shelters. The team will lead measurement, data analysis and reporting, coordinate comparative learning across implementation sites, and facilitate collaborative improvement with service providers. The solicitation includes data-sharing and project management outputs.",
    "components": [
-    "Design evaluation and quality improvement approach",
-    "Analyze the centralized housing worker model comparatively",
-    "Collaborate with shelter stakeholders",
-    "Support implementation and learning"
-   ]
+    "Develop evaluation and quality-improvement approach and performance measures",
+    "Coordinate data-sharing, collection, analysis and reporting",
+    "Evaluate the pilot and implementation across participating providers",
+    "Facilitate stakeholder learning, risk management and project coordination",
+    "Prepare progress and final reports with actionable implementation findings"
+   ],
+   "document": "https://www.charityvillage.com/job/rfp-centralized-housing-worker-quality-improvement-initiative-376718",
+   "source": "https://www.charityvillage.com/job/rfp-centralized-housing-worker-quality-improvement-initiative-376718",
+   "budgetEvidence": {
+    "label": "$385K maximum incl. tax (Canadian solicitation; currency not explicitly stated)",
+    "source": "https://www.charityvillage.com/job/rfp-centralized-housing-worker-quality-improvement-initiative-376718"
+   }
   }
  },
  {
@@ -1037,14 +1151,21 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.charityvillage.com/job/rfp-housing-focused-screening-and-matching-quality-improvement-qi-initiative-376714",
   "scope": "Housing-focused screening and matching QI initiative: develop, validate and refine practical screening tools for specialized housing needs, psychometric assessment, data analysis and implementation support with shelter stakeholders.",
   "detail": {
-   "level": "recorded",
-   "overview": "Toronto Shelter Network seeks support for a distinct housing-focused screening and matching quality improvement initiative. The work calls for development, validation and refinement of practical tools for identifying specialized housing needs. Psychometric assessment and data analysis will inform the refinement process. The consultant will support implementation with shelter stakeholders.",
+   "level": "reviewed",
+   "overview": "The screening and matching quality-improvement RFP seeks practical housing screening tools that can identify specialized housing needs, with psychometric testing and real-world refinement. The team will lead prospective evaluation, secure research ethics approval, manage data and coordinate implementation with shelter partners. Outputs cover training, measurement resources and final findings for sustained use.",
    "components": [
-    "Develop and refine housing screening and matching tools",
-    "Validate the tools through psychometric assessment",
-    "Analyze evidence and data",
-    "Support implementation with shelter partners"
-   ]
+    "Develop a prospective evaluation and quality-improvement framework",
+    "Obtain research ethics approval and validate/refine screening and matching tools",
+    "Conduct psychometric and other data analyses",
+    "Work with investigators and shelter providers on implementation",
+    "Develop training and measurement resources and complete final reporting"
+   ],
+   "document": "https://www.charityvillage.com/job/rfp-housing-focused-screening-and-matching-quality-improvement-qi-initiative-376714",
+   "source": "https://www.charityvillage.com/job/rfp-housing-focused-screening-and-matching-quality-improvement-qi-initiative-376714",
+   "budgetEvidence": {
+    "label": "$115,246 maximum incl. tax (Canadian solicitation; currency not explicitly stated)",
+    "source": "https://www.charityvillage.com/job/rfp-housing-focused-screening-and-matching-quality-improvement-qi-initiative-376714"
+   }
   }
  },
  {
@@ -1059,7 +1180,11 @@ const catalog:ScopeEnvelope[] = [
     "Develop a national evaluation framework",
     "Update the theory of change",
     "Recommend evaluation and data approaches for 17 partnerships"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "£66,666.66 estimate (excl. VAT)",
+    "source": "https://www.sell2wales.gov.wales/search/show/search_view.aspx?ID=DEC685603&catID="
+   }
   }
  },
  {
@@ -1141,14 +1266,17 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.arnoldmo.org/wp-content/uploads/2026/12/RFP-Arnold-Website-Redevelopment.pdf",
   "scope": "Municipal website redesign and redevelopment: design, development, implementation, hosting, maintenance and support to improve accessibility and public digital services.",
   "detail": {
-   "level": "recorded",
-   "overview": "Arnold seeks redesign and redevelopment of its municipal website to improve accessibility and public digital services. The recorded scope calls for design, development and implementation rather than strategy alone. Hosting, maintenance and support are also included. The original RFP will control the technical specifications.",
+   "level": "reviewed",
+   "overview": "Arnold's issuer RFP requires redevelopment of the public municipal website, including project planning, stakeholder review and design approvals. The new CMS must be usable by staff, with mobile-responsive accessible templates, robust search and support for municipal information and online services. The project includes accessibility verification and remediation, hosting and ongoing maintenance.",
    "components": [
-    "Design and develop an accessible municipal website",
-    "Implement the redesigned site and public digital services",
-    "Provide hosting",
-    "Provide maintenance and support"
-   ]
+    "Create a milestone-based project plan and facilitate City reviews",
+    "Design responsive page templates and accessible public-facing navigation",
+    "Implement staff-maintainable CMS and robust site/document search",
+    "Test accessibility and remediate defects before launch",
+    "Provide hosting, maintenance, accessibility monitoring and technical support"
+   ],
+   "document": "https://www.arnoldmo.org/wp-content/uploads/2026/12/RFP-Arnold-Website-Redevelopment.pdf",
+   "source": "https://www.arnoldmo.org/wp-content/uploads/2026/12/RFP-Arnold-Website-Redevelopment.pdf"
   }
  },
  {
@@ -1164,7 +1292,11 @@ const catalog:ScopeEnvelope[] = [
     "Monitoring and evaluation",
     "Local economic strategy",
     "Lot-specific consultancy support"
-   ]
+   ],
+   "budgetEvidence": {
+    "label": "£1M across 3 lots (4-year maximum; no guaranteed spend)",
+    "source": "https://www.sell2wales.gov.wales/search/show/search_view.aspx?ID=DEC685665&catID="
+   }
   }
  },
  {
@@ -1205,13 +1337,16 @@ const catalog:ScopeEnvelope[] = [
   "url": "https://www.pa.gov/content/dam/copapwp-pagov/en/dgs/documents/documents/itq-documents/consulting-services-2/consulting%20services%20itq%20sow%2012.1.26.pdf",
   "scope": "4400035343 Consulting Services ITQ: statewide prequalification for consulting services for Pennsylvania executive agencies and eligible local procurement units, including management, healthcare and professional consulting disciplines; staff augmentation/software purchase excluded.",
   "detail": {
-   "level": "notice",
-   "overview": "Pennsylvania seeks vendor prequalification for consulting services for executive agencies and eligible local procurement units. The recorded scope covers management, healthcare and other professional consulting disciplines; staff augmentation and software purchasing are excluded. This is an ITQ supplier qualification vehicle rather than a single guaranteed engagement. Future work depends on downstream procurement requirements.",
+   "level": "reviewed",
+   "overview": "The original Pennsylvania Consulting Services ITQ statement of work defines statewide qualification for future orders, rather than one awarded project. Suppliers select applicable commodity codes and service categories, and must document any category-specific qualifications. Management and professional consulting disciplines are listed alongside specialist categories; no guaranteed engagement follows from prequalification.",
    "components": [
-    "Management consulting",
-    "Healthcare and professional consulting",
-    "Statewide vendor prequalification"
-   ]
+    "Select applicable consulting commodity codes and establish qualifications",
+    "Provide category-specific credentials and relevant capability evidence",
+    "Qualify for downstream agency consulting requirements",
+    "Respond separately to subsequent orders or project-specific solicitations"
+   ],
+   "document": "https://www.pa.gov/content/dam/copapwp-pagov/en/dgs/documents/documents/itq-documents/consulting-services-2/consulting%20services%20itq%20sow%2012.1.26.pdf",
+   "source": "https://www.pa.gov/content/dam/copapwp-pagov/en/dgs/documents/documents/itq-documents/consulting-services-2/consulting%20services%20itq%20sow%2012.1.26.pdf"
   }
  },
  {
@@ -1228,6 +1363,48 @@ const catalog:ScopeEnvelope[] = [
     "Produce a research report and learning briefs",
     "Support stakeholder validation and dissemination"
    ]
+  }
+ },
+ {
+  "id": "RFP-CHARLOTTEWORKS-202611-AINAV",
+  "version": 1,
+  "url": "https://www.charlotteworks.com/events/charlotte-works-and-celc-release-rfp-for-ai-enabled-workforce-ecosystem-navigator/",
+  "scope": "AI workforce navigator",
+  "detail": {
+   "level": "reviewed",
+   "overview": "Charlotte Works and CELC seek a technology partner to design, launch and manage an AI-supported workforce resource navigator. The first release serves job seekers, with modular expansion for employers, community partners and leadership. The solution must combine relational data logic with conversational AI, incorporate labor-market and service directories, and preserve data ownership, safety and accessibility. The RFP requests demonstrable working capability and separately priced operations and future expansion.",
+   "components": [
+    "Validate personas, user journeys and MVP requirements through co-design",
+    "Design an accessible mobile-first multilingual-ready hybrid AI and relational-data architecture",
+    "Build and test the MVP with workforce data, referrals and resource management",
+    "Deliver privacy, consent, AI safety, security and governance recommendations",
+    "Launch with an SLA, hosting, maintenance and assisted management",
+    "Price future features separately and provide a functional demonstration or relevant live portfolio"
+   ],
+   "document": "https://www.charlotteworks.com/wp-content/uploads/2026/11/Request-for-Proposals-%E2%80%94-AI-Enabled-Workforce-Ecosystem-Navigator.pdf",
+   "budgetEvidence": {
+    "label": "No fixed ceiling (issuer RFP)",
+    "source": "https://www.charlotteworks.com/wp-content/uploads/2026/11/Request-for-Proposals-%E2%80%94-AI-Enabled-Workforce-Ecosystem-Navigator.pdf"
+   }
+  }
+ },
+ {
+  "id": "RFP-ACCESSLIVING-AI-INDEPENDENCE-PILOT",
+  "version": 1,
+  "url": "https://www.accessliving.org/get-involved/job-openings/request-for-proposals-ai-for-independence-pilot-program-consultant/",
+  "scope": "AI for Independence Pilot Program Consultant. Assess community needs, select accessible AI tools, develop and deliver training and coaching, and evaluate the pilot.",
+  "detail": {
+   "level": "reviewed",
+   "overview": "Access Living seeks a consultant to design, deliver and evaluate an AI-for-independence pilot for people with disabilities. Needs assessment comes first, informing accessible device and tool selection, curriculum development, participant training and coaching, and final evaluation. The consultant's $60K–$80K budget covers fees and expenses; participant devices and subscriptions are separately funded by Access Living.",
+   "components": [
+    "Complete consumer needs assessment and findings presentation",
+    "Recommend accessible AI tools with cost and procurement information",
+    "Develop a four-to-six-week accessible training curriculum and evaluation plan",
+    "Deliver the pilot, coaching and participant-progress tracking",
+    "Complete evaluation report, recommendations and leadership presentation"
+   ],
+   "document": "https://www.accessliving.org/get-involved/job-openings/request-for-proposals-ai-for-independence-pilot-program-consultant/",
+   "source": "https://www.accessliving.org/get-involved/job-openings/request-for-proposals-ai-for-independence-pilot-program-consultant/"
   }
  }
 ];

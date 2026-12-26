@@ -165,7 +165,7 @@ export function sourceBudgetDisplay(o: Opportunity): string {
   if(f.kind==="range")return compactBudget(f.low)+"–"+compactBudget(f.high)+" (published range)";
   if(f.kind==="ceiling")return compactBudget(f.amount)+" (published"+(f.qualified?", qualified":"")+")";
   if(f.kind==="published")return compactBudget(f.amount)+" (published)";
-  return o.budget===null?"Unknown":compactBudget(o.budget)+" (basis unverified)";
+  return o.budget===null?(o.scopeEnrichment?.budgetEvidence?.label??"Unknown"):compactBudget(o.budget)+" (basis unverified)";
 }
 // Activity is append-only and scoped by canonical ID, so a manual report
 // survives decisions, restores, automatic ingestion and source-version updates.

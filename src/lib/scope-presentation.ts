@@ -1,15 +1,26 @@
 // Shared, pure presentation contract. Canonical rows and their signed values are unchanged.
 export type ScopeLevel = "reviewed" | "notice" | "recorded" | "limited";
-export type ScopeDetail = { overview:string; components:string[]; source?:string; level?:ScopeLevel };
+export type ScopeDetail = { overview:string; components:string[]; source?:string; level?:ScopeLevel; document?:string; budgetEvidence?:{label:string;source:string} };
 export type ScopeEnvelope = { id:string; version:number; url:string; scope:string; detail:ScopeDetail };
 const levels = new Set<string>(["reviewed","notice","recorded","limited"]);
 const plain = (v:unknown,max:number):v is string => typeof v==="string"&&v.trim().length>0&&v.length<=max;
+function safeEvidenceUrl(value:unknown):value is string {
+ if(!plain(value,2048))return false;
+ try{const url=new URL(value);return (url.protocol==="https:"||url.protocol==="http:")&&!url.username&&!url.password;}catch{return false;}
+}
+function validBudgetEvidence(value:unknown):boolean {
+ if(value===undefined)return true;
+ if(!value||typeof value!=="object")return false;
+ const v=value as Record<string,unknown>;
+ return plain(v["label"],180)&&safeEvidenceUrl(v["source"]);
+}
 export function validScopeDetail(value:unknown):value is ScopeDetail {
  if(!value||typeof value!=="object")return false;
  const v=value as Record<string,unknown>;
  return plain(v["overview"],2400)&&Array.isArray(v["components"])&&v["components"].length<=8&&
    v["components"].every(c=>plain(c,400))&&typeof v["level"]==="string"&&levels.has(v["level"])&&
-   (v["source"]===undefined||plain(v["source"],2048));
+   (v["source"]===undefined||plain(v["source"],2048))&&
+   (v["document"]===undefined||safeEvidenceUrl(v["document"]))&&validBudgetEvidence(v["budgetEvidence"]);
 }
 export function boundScopeDetail(o:{id:string;version:number;url:string;scope:string},value:unknown):ScopeDetail|undefined{
  if(!value||typeof value!=="object")return;
