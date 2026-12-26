@@ -1,5 +1,7 @@
 import { budgetFacts, comparableCeiling } from "./budget-facts";
 import { displayEngagementScope } from "./european-engagement";
+import { structuredScope, type ScopeDetail } from "./scope-presentation";
+export { scopeDetailNotice } from "./scope-presentation";
 import { safeUrl, evidenceFor, type Opportunity, type Registry } from "./registry-model";
 import { deadlineInstant, deadlineParts } from "./deadline";
 import { recommendStaffing, type StaffingBudget } from "./staffing-recommendations";
@@ -40,7 +42,8 @@ export function awaitingDecision(o: Opportunity): boolean {
 }
 
 export function scopeSynopsis(scope:string):string {
-  const clean=displayEngagementScope(scope).replace(/\s+/g," ").trim();
+  const display=displayEngagementScope(scope);
+  const clean=(structuredScope(display)?.overview??display).replace(/\s+/g," ").trim();
   if(!clean)return "No scope recorded.";
   const excerpt=clean.split(/(?<=[.!?])\s+/).slice(0,2).join(" ").trim();
   return excerpt.length<=360?excerpt:excerpt.slice(0,357).trimEnd()+"…";
@@ -67,21 +70,24 @@ export function compactBudget(n: number): string {
   return "$"+Math.round(n).toLocaleString("en-US");
 }
 
-type ScopeDetail = { overview: string; components: string[]; source?: string };
+
 // Source-supported summaries for the two reviewed solicitations. Other records retain
 // their recorded scope and explicitly identify the need for further research.
 export function scopeDetail(o: Opportunity): ScopeDetail {
-  if (/alpharetta/i.test(o.issuer) && /\bAI\b|artificial intelligence/i.test(o.scope)) return {
+  if(o.scopeEnrichment)return o.scopeEnrichment;
+  const structured=structuredScope(displayEngagementScope(o.scope));
+  if(structured)return structured;
+  if (o.id==="RFP-ALPHARETTA-27-104" && /\bAI\b|artificial intelligence/i.test(o.scope)) return {
     overview: "Alpharetta seeks a consulting partner to assess AI use across city government and develop a two-year roadmap. The work should identify practical opportunities to improve operations, workforce effectiveness, decision support and citizen engagement. The partner will engage city leadership, departments and IT to shape the assessment. The roadmap should address responsible adoption, including governance, security, data management and public trust.",
     components: ["Assess citywide AI opportunities and current readiness.", "Engage elected officials, leadership, operational departments and IT.", "Develop an actionable two-year roadmap.", "Address governance, security, data management and public trust."],
     source: "https://pur.doas.ga.gov/gpr/eventDetails?eSourceNumber=PE-66085-NONST-2027-000000101&sourceSystemType=gpr20"
   };
-  if (/charlotte works|charlotte.*CELC/i.test(o.issuer) && /navigator/i.test(o.scope)) return {
+  if (o.id==="RFP-CHARLOTTEWORKS-202611-AINAV" && /navigator/i.test(o.scope)) return {
     overview: "Charlotte Works and CELC seek a partner to build and operate an AI-enabled workforce navigator. The first release focuses on job seekers and helps them find relevant services and career steps. The solution should use existing regional data and partner resources to support tailored referrals. Its architecture should support future audiences while protecting privacy and keeping the service maintainable.",
     components: ["Validate user needs and design the first release with partners.", "Build conversational guidance and tailored resource referrals.", "Integrate regional workforce data and maintain resource information.", "Provide hosting, support, privacy controls and outcome analytics."],
     source: "https://www.charlotteworks.com/wp-content/uploads/2026/11/Request-for-Proposals-%E2%80%94-AI-Enabled-Workforce-Ecosystem-Navigator.pdf"
   };
-  if (/lawyering project/i.test(o.issuer) && /strategic|planning/i.test(o.scope)) return {
+  if (o.id==="RFP-LAWYERING-202611-STRATEGY" && /strategic|planning/i.test(o.scope)) return {
     overview: "The Lawyering Project seeks a strategic planning partner to guide development of its next five-year plan. The consultant will design and facilitate a process that engages the board, staff and external stakeholders, including clients, partners and funders. The work includes assessing current programs and organizational operations, with periodic feedback from the executive team. The consultant will synthesize findings into the plan and help the executive team define progress measures.",
     components: ["Design the planning process and stakeholder engagement approach.", "Facilitate meetings and collect input from internal and external stakeholders.", "Assess program impact and operational strengths and weaknesses.", "Develop the five-year plan and progress metrics with the executive team."],
     source: "https://jobs.workable.com/view/4EGyyNK78kLEeZpKu6FZYe/remote-strategic-planning-consultant-%28request-for-proposals%29-in-united-states-at-the-lawyering-project"
@@ -189,7 +195,8 @@ export function staffingBudget(o:Opportunity,activity:unknown[][]):StaffingBudge
  return {amount:null,basis:"unknown"};
 }
 export function reviewStaffing(o:Opportunity,activity:unknown[][]){
- const detail=scopeDetail(o);
+ // Phase 3 overlays are display enrichment, not a new staffing policy.
+ const detail=scopeDetail(o.scopeEnrichment?{...o,scopeEnrichment:undefined}:o);
  const scope=detail.source?[o.scope,detail.overview,...detail.components].join("; "):o.scope;
  return recommendStaffing(scope,staffingBudget(o,activity));
 }

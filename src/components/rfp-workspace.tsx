@@ -4,7 +4,7 @@ import { InternationalEngagementTag, InternationalEngagementDetails } from "@/co
 import { isInternationalEngagement } from "@/lib/european-engagement";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
-import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, scopeDetailNotice, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { timeframeEvent, type TimeframeReport } from "@/lib/timeframe-report";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
@@ -72,7 +72,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
    <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
     <summary className="cursor-pointer font-medium">{o.issuer}<InternationalEngagementTag opportunity={o}/></summary>
     <div className="mt-3 space-y-3 text-sm">
-     <div><h3 className="font-semibold">Scope summary</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
+     <div><h3 className="font-semibold">Scope summary</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
      <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
      <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
@@ -93,7 +93,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
  <summary className="cursor-pointer font-medium">{o.issuer}<InternationalEngagementTag opportunity={o}/></summary>
  <div className="mt-3 space-y-3 text-sm">
- <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
+ <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
  <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
  {["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>}

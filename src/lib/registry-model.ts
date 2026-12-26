@@ -1,6 +1,7 @@
 import { budgetFacts, comparableCeiling } from "./budget-facts";
 import {deadlineParts,deadlineInstant} from "./deadline";
-export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string; version:number };
+import { boundScopeDetail, type ScopeDetail } from "./scope-presentation";
+export type Opportunity = { id:string; issuer:string; scope:string; type:string; deadline:string; budget:number|null; basis:string; state:string; notes:string; url:string; decision?:string; version:number; scopeEnrichment?:ScopeDetail };
 export type Registry = { retrievedAt:string; opportunities:Opportunity[]; qualification:string[][]; runs:string[][]; sources:string[][]; writable:boolean; evidence:string[][]; activity:string[][]; integrityIssues:string[]; writerMode:string; shareEnabled?:boolean };
 const str=(v:unknown)=>typeof v==="string"||typeof v==="number"?String(v):"";
 function rows(v:unknown):unknown[][]{if(!Array.isArray(v)||!v.every(Array.isArray))throw Error("Unexpected registry schema");return v;}
@@ -12,12 +13,18 @@ export function parseRegistry(v:unknown):Registry {
  const seen=new Set<string>();
  const decisions=new Map<string,string>();
  if(x["activity"]!==undefined){const a=rows(x["activity"]);if(!["ID","Version","Event","Run"].every((h,i)=>a[0]?.[i]===h))throw Error("Activity schema changed");for(const row of a.slice(1)){const event=str(row[2]),run=str(row[3]);if(run.startsWith("APP-")&&["APP:Archive","APP:Restore","APP:Shortlist","APP:Pursue","APP:Decline"].includes(event))decisions.set(str(row[0]),event.slice(4));}}
+ const scopeMap=new Map<string,unknown>();
+ if(Array.isArray(x["scopeEnrichments"]))for(const v of x["scopeEnrichments"]){
+  if(v&&typeof v==="object"&&typeof v.id==="string")scopeMap.set(v.id,scopeMap.has(v.id)?null:v);
+ }
  const opportunities=r.slice(1).filter(a=>str(a[0])).map(a=>{
  const id=str(a[0]);if(seen.has(id))throw Error("Duplicate opportunity ID");seen.add(id);
  const rawBudget=a[5];
  const parsed=typeof rawBudget==="number"?rawBudget:typeof rawBudget==="string"&&/^\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(rawBudget.trim())?Number(rawBudget.replace(/[$,\s]/g,"")):NaN;
  const budget=Number.isFinite(parsed)&&parsed>=0?parsed:null;
- return {id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9]),decision:decisions.get(id)??"",version:Number.isSafeInteger(Number(a[10]))&&Number(a[10])>0?Number(a[10]):0};
+ const o:Opportunity={id,issuer:str(a[1]),scope:str(a[2]),type:str(a[3]),deadline:str(a[4]),budget,basis:str(a[6]),state:str(a[7]),notes:str(a[8]),url:str(a[9]),decision:decisions.get(id)??"",version:Number.isSafeInteger(Number(a[10]))&&Number(a[10])>0?Number(a[10]):0};
+ const detail=boundScopeDetail(o,scopeMap.get(id));
+ return detail?{...o,scopeEnrichment:detail}:o;
  });
  if(typeof x["retrievedAt"]!=="string"||!Number.isFinite(Date.parse(x["retrievedAt"])))throw Error("Missing retrieval timestamp");
  return {retrievedAt:x["retrievedAt"],opportunities,qualification:rows(x["qualification"]).map(a=>a.map(str)),runs:rows(x["runs"]).map(a=>a.map(str)),sources:rows(x["sources"]).map(a=>a.map(str)),writable:x["writable"]===true,integrityIssues:Array.isArray(x["integrityIssues"])?x["integrityIssues"].map(str):[],writerMode:str(x["writerMode"]),shareEnabled:x["shareEnabled"]===true,evidence:x["evidence"]===undefined?[]:rows(x["evidence"]).map(a=>a.map(str)),activity:x["activity"]===undefined?[]:rows(x["activity"]).map(a=>a.map(str))};
