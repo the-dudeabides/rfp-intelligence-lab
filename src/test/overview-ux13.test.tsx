@@ -64,13 +64,14 @@ describe("UX-13 Overview command center",()=>{
  it("renders identical full opportunity cards in the dashboard and Opportunities, including pursuits",async()=>{
   const {fetcher}=await load();
   const cards=()=>within(due()).getAllByRole("article");
-  const pending=cards()[0], pursued=cards()[1];
+  expect(cards()).toHaveLength(2);
+  const pending=cards()[0]!, pursued=cards()[1]!;
   const pendingHtml=pending.innerHTML, pursuedHtml=pursued.innerHTML;
   expect(within(pending).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/P");
   expect(within(pursued).getByRole("combobox",{name:"Move to Pursued issuer"})).toBeDisabled();
   expect(within(due()).queryByRole("article",{name:"Review Expired issuer"})).toBeNull();
   nav("Opportunities");
-  expect(within(document.getElementById("awaiting-decision")!).getAllByRole("article")[0].innerHTML).toBe(pendingHtml);
+  expect(within(document.getElementById("awaiting-decision")!).getAllByRole("article")[0]!.innerHTML).toBe(pendingHtml);
   expect(within(document.getElementById("active-opportunities")!).getByRole("article",{name:"Review Pursued issuer"}).innerHTML).toBe(pursuedHtml);
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
