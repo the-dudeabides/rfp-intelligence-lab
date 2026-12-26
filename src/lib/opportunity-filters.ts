@@ -77,7 +77,7 @@ export const filterOptions={
  budget:[["all","Any budget"],["under25","Under $25K"],["25to50","$25K–<$50K"],["50to100","$50K–<$100K"],["100to250","$100K–<$250K"],["250plus","$250K+"],["unknown","Budget undisclosed / non-comparable"]],
  quality:[["all","Any evidence state"],["timeframe","Timeframe research needed"],["budget","Budget research needed"],["scope","Scope research needed"],["complete","No unresolved evidence gaps"]],
  skill:[["all","All service areas"],["artificial intelligence","AI"],["technology consulting","Technology / CRM / data"],["web development","Web development"],["strategic planning","Strategic planning"],["marketing communications","Marketing & communications"],["evaluation","Research & evaluation"],["fundraising","Fundraising"],["organizational development","Organizational development / capacity building"],["facilitation","Facilitation"],["finance","Finance"],["unknown","Service area unclassified"]],
- delivery:[["all","Any delivery model"],["remote","Remote"],["hybrid","Hybrid"],["onsite","On-site"],["unknown","Delivery model unspecified"]],
+ delivery:[["all","Any delivery model"],["remote","Remote"],["hybrid","Hybrid"],["onsite","On-site required"],["unknown","Delivery model unspecified"]],
  discovered:[["all","Any discovery date"],["today","Discovered today"],["7","Discovered 1–7 days ago"],["30","Discovered 8–30 days ago"],["older","Discovered 31+ days ago"],["unknown","Discovery date unknown"]],
  duration:[["all","Any engagement duration"],["under3","Under 3 months"],["3to6","3–<6 months"],["6to12","6–<12 months"],["12plus","12+ months"],["unknown","Duration unknown"]]
 } as const;
@@ -108,12 +108,18 @@ export function researchGaps(o:Opportunity,data:Registry){
 // Explicit delivery evidence only. A remote-capable issuer or online submission
 // is not evidence of remote project delivery; conflicting signals stay unknown.
 export function deliveryModel(o:Opportunity){
- const recorded=[o.notes,o.scope].join("\n");
+ const detail=scopeDetail(o);
+ const recorded=[o.notes,o.scope,...(detail.source?[detail.overview,...detail.components]:[])].join("\n");
  const flags=Array.from(recorded.matchAll(/^Delivery (?:model|mode):\s*(remote|hybrid|on[- ]site|in[- ]person)\s*$/gim),m=>m[1]!.toLowerCase().replace(/on[- ]site|in[- ]person/,"onsite"));
  if(flags.length)return new Set(flags).size===1?flags[0]!:"unknown";
- const scope=o.scope;
- const found=[/\b(?:fully remote|100% remote|remote (?:engagement|delivery|consultancy|consulting|work))\b/i.test(scope)?"remote":null,/\b(?:hybrid (?:engagement|delivery|consultancy|work)|remote and on[- ]site delivery)\b/i.test(scope)?"hybrid":null,/\b(?:on[- ]site (?:engagement|delivery|consultancy|work)|in[- ]person delivery)\b/i.test(scope)?"onsite":null].filter(Boolean);
- return found.length===1?found[0]!:"unknown";
+ // Verified recorded scope/notes can establish an available mode or a required
+ // on-site component. Do not treat unverified requirements or submission
+ // logistics as delivery. Explicit hybrid outranks a single component.
+ const clauses=recorded.split(/\n|;|[.!?]\s+/).filter(c=>! /\b(?:unverified|unknown|not yet verified|not verified|confirm|verify|possible|uncertain|needs? review|need(?:s)? to|eligibility|submission|finalist)\b/i.test(c));
+ const remote=clauses.some(c=>/\b(?:fully remote|remote-first|100% remote|(?:remote|virtual) (?:engagement|delivery|consultancy|consulting|work)|remote US (?:contract|engagement)|remote US, ?|US remote|virtual delivery permitted)\b/i.test(c)||/^\s*remote\s*$/i.test(c));
+ const hybrid=clauses.some(c=>/\b(?:hybrid (?:engagement|delivery|consultancy|work)|remote and on[- ]site delivery)\b/i.test(c));
+ const onsite=clauses.some(c=>/\b(?:on[- ]site (?:engagement|delivery|consultancy|work|sessions?|workshops?)|in[- ]person delivery|mandatory in[- ]person|must (?:be based|attend).{0,130}in[- ]person|weekly on[- ]?site|two-day on[- ]?site|onsite Santa Fe)\b/i.test(c));
+ return hybrid||remote&&onsite?"hybrid":remote?"remote":onsite?"onsite":"unknown";
 }
 export function discoveryDay(o:Opportunity,data:Registry):string|null{
  // Version 1 activity linked to an actual recorded intake/import run. Later

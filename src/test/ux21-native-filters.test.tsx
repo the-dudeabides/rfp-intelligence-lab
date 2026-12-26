@@ -38,6 +38,12 @@ describe("UX-21 category projection",()=>{
   expect(opportunityCategories(o,data,now).duration).toEqual([band]);
  }
  });
+ it("normalizes recorded delivery evidence without upgrading caveats or submission logistics",()=>{
+ const data=parseRegistry(fixture()),o={...data.opportunities[0]!,scope:"Strategy"};
+ for(const [notes,expected] of [["Remote US contract Feb–Aug 2099","remote"],["Virtual delivery permitted.","remote"],["Weekly onsite Norwalk and events","onsite"],["Hybrid expectations and travel costs need review.","unknown"],["Confirm onsite needs and remote eligibility","unknown"],["Submit online; possible in-person finalist presentation.","unknown"]]){
+  expect(opportunityCategories({...o,notes:notes!},data,now).delivery).toEqual([expected]);
+ }
+ });
  it("classifies a newly ingested opportunity without hardcoded ID or a second writer",()=>{
  const data=parseRegistry(fixture()),newRecord={...data.opportunities[0]!,id:"RFP-NEW",scope:"Website redesign and Salesforce migration",notes:"Geography flag: North America\nDelivery model: Hybrid"};
  const cat=opportunityCategories(newRecord,data,now);
