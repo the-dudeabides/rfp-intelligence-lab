@@ -25,9 +25,9 @@ const signals:Signal[]=[
  signal("Market & labor research",/market analysis|labou?r market|competitiveness|economic analysis|market research/i,"evaluation","research",10),
  signal("Narrative case study research",/narrative case studies/i,"evaluation","research",10),
  signal("Research & evidence",/\bresearch\b|data and evidence|data gathering|case studies|evidence-based|analytics|data analysis/i,"evaluation","research",5),
- signal("Communications & messaging",/messaging framework|audience-specific messaging|communications|digital media|\bPR\b|campaigns|narrative|social media/i,"marketing communications","communications",10),
+ signal("Communications & messaging",/messaging framework|strategic messaging|audience-specific messaging|audience engagement strategy|\bmar[ -]?com{1,2}s?\b|communications|digital media|\bPR\b|campaigns|narrative|social media/i,"marketing communications","communications",10),
  signal("Brand & marketing strategy",/\bbrand(?:ing)?\b|rebranding|marketing|audience-specific/i,"marketing communications","communications",9),
- signal("Content & learning resources",/educational resource|digital content|content development|content production|narrative case studies/i,"marketing communications","content",9),
+ signal("Content & learning resources",/educational resource|digital content|content development|content production|content strategy|narrative case studies/i,"marketing communications","content",9),
  signal("Fundraising & donor development",/fundrais|grant writing|grant proposals|grant strategy|donor development|resource development (?:and grant|contractor)|direct solicitation/i,"fundraising","fundraising",10),
  signal("Stakeholder engagement & facilitation",/stakeholder (?:input|engagement|workshops|consultation|perspectives)|engage (?:city|elected|stakeholders|leadership)|community engagement|public engagement|facilitat|interviews|board[- ]directed|listening sessions/i,"facilitation","engagement",8),
  signal("Training & capacity building",/\btraining\b|coaching|curriculum|capacity[- ]building|accessible lessons|learning\/events|learning needs/i,"organizational development","learning",8),
@@ -195,7 +195,6 @@ export function recommendStaffing(scope:string,budget:StaffingBudget):StaffingPl
  return {roles:[principal,...roles],provisional:provisional||commercialReview,budget,eligibilityWarning,commercialReview};
 }
 
-
 // Service-area metadata uses the same scope signals, before staffing budget
 // or role consolidation. Tags can therefore represent several workstreams.
 export function scopeServiceSkills(scope:string):string[]{
@@ -204,3 +203,4 @@ export function scopeServiceSkills(scope:string):string[]{
  const substantive=matched.filter(s=>s.priority>=8);
  return [...new Set((substantive.length?substantive:matched).map(s=>s.skill))];
 }
+
