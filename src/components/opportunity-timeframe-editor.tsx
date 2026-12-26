@@ -3,7 +3,7 @@ import { allowedDecisionActions, type Opportunity, type Registry } from "@/lib/r
 import { projectTimeframe } from "@/lib/opportunity-decision-controls";
 import { latestTimeframeReport, validTimeframeReport, type TimeframeReport } from "@/lib/timeframe-report";
 export type SaveTimeframe=(id:string,report:TimeframeReport,expectedRun:string|null)=>Promise<boolean>;
-export function OpportunityTimeframeEditor({opportunity:o,data,busy,onTimeframe,showValue=false}:{opportunity:Opportunity;data:Registry;busy:boolean;onTimeframe?:SaveTimeframe|undefined;showValue?:boolean}){
+export function OpportunityTimeframeEditor({opportunity:o,data,busy,onTimeframe,showValue=false,valueOnly=false}:{opportunity:Opportunity;data:Registry;busy:boolean;onTimeframe?:SaveTimeframe|undefined;showValue?:boolean;valueOnly?:boolean}){
  const saved=latestTimeframeReport(data.activity,o.id);
  const [editing,setEditing]=useState(false);
  const [report,setReport]=useState<TimeframeReport>({status:"estimated",period:"",evidence:"",sourceUrl:""});
@@ -26,9 +26,9 @@ export function OpportunityTimeframeEditor({opportunity:o,data,busy,onTimeframe,
   finally{setSaving(false);}
  }
  return <div className="min-w-0 space-y-1">
-  {showValue&&<p className="text-xs">Project timeframe: {projectTimeframe(o,data)}</p>}
-  {saved?.report.evidence&&<p className="text-xs text-slate-400 whitespace-pre-wrap">{saved.report.evidence}</p>}
-  {saved?.report.sourceUrl&&<a className="text-xs underline" href={saved.report.sourceUrl} target="_blank" rel="noopener noreferrer">Timeframe evidence source</a>}
+  {showValue&&<p className={valueOnly?"font-medium break-words":"text-xs"}>{valueOnly?"":"Project timeframe: "}{projectTimeframe(o,data)}</p>}
+  {editing&&saved?.report.evidence&&<p className="text-xs text-slate-400 whitespace-pre-wrap">{saved.report.evidence}</p>}
+  {editing&&saved?.report.sourceUrl&&<a className="text-xs underline" href={saved.report.sourceUrl} target="_blank" rel="noopener noreferrer">Timeframe evidence source</a>}
   {canWrite&&!editing&&<button type="button" className="text-teal-300 underline" onClick={edit}>Edit timeframe</button>}
   {editing&&<form className="mt-2 grid gap-2 border-t border-slate-700 pt-2" onSubmit={e=>{e.preventDefault();void save();}}>
    <label>Timeframe status<select className={input} value={report.status} onChange={e=>{const status=e.target.value as TimeframeReport["status"];setReport(p=>({...p,status,period:status==="unknown"?"":p.period}));}}><option value="estimated">Estimated</option><option value="confirmed">Confirmed by reviewer</option><option value="unknown">Research required</option></select></label>

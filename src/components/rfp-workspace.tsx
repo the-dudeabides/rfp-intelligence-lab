@@ -4,10 +4,11 @@ import { EuropeanEngagementTag, EuropeanEngagementDetails } from "@/components/e
 import { displayEngagementScope, isEuropeanEngagement } from "@/lib/european-engagement";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
-import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, sourceBudgetDisplay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, budgetDisplay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { timeframeEvent, type TimeframeReport } from "@/lib/timeframe-report";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
+import { OpportunityBudgetNotes, OpportunityManualNotes, type SaveBudget, type SaveNote } from "@/components/opportunity-budget-notes";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { projectTimeframe, reviewIntents } from "@/lib/opportunity-decision-controls";
 import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision } from "@/components/opportunity-review-actions";
@@ -76,39 +77,40 @@ function PursuitMoveMenu({o,now,data,busy,onMove}:{o:Opportunity;now:Date;data:R
  const allowed=allowedDecisionActions(o,now);
  return <select aria-label={"Move to "+o.issuer} className={btn+" max-w-full bg-background text-foreground disabled:opacity-40"} value="" disabled={!data.writable||busy||data.integrityIssues.length>0} onChange={e=>{const action=e.target.value as PursuitAction;if(["Restore","Decline","Archive"].includes(action)&&allowedDecisionActions(o,new Date()).includes(action))onMove(o.id,action);}}><option value="" disabled>Move to</option>{allowed.includes("Restore")&&<option value="Restore">Return to Open Opportunities</option>}{allowed.includes("Decline")&&<option value="Decline">Decline</option>}{allowed.includes("Archive")&&<option value="Archive">Archive</option>}</select>;
 }
-function OpportunityTable({items,now,data,onDecision,onMove,onTimeframe,busy,expandId,showActions,showMoveMenu}:{items:Opportunity[];now:Date;data:Registry;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;onTimeframe:SaveTimeframe;busy:boolean;expandId:string|null;showActions:boolean;showMoveMenu:boolean}){
+function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTimeframe,busy,expandId,showActions,showMoveMenu}:{items:Opportunity[];now:Date;data:Registry;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;onBudget:SaveBudget;onNote:SaveNote;onTimeframe:SaveTimeframe;busy:boolean;expandId:string|null;showActions:boolean;showMoveMenu:boolean}){
  const detailRefs=useRef(new Map<string,HTMLDetailsElement>());
  const targetPresent=items.some(o=>o.id===expandId);
  useEffect(()=>{if(expandId&&targetPresent){const details=detailRefs.current.get(expandId);if(details)details.open=true;}},[expandId,targetPresent]);
- if(showMoveMenu)return <><StickyTable headers={["Opportunity","Deadline (PT)","Budget","Decision"]} tableClassName="min-w-[640px]" scrollClassName="rounded-xl border border-slate-800"><tbody>{items.map(o=>{
-  const scope=scopeDetail(o),note=latestManualNote(data.activity,o.id)?.note.text;
+ if(showMoveMenu)return <><StickyTable headers={["Opportunity","Deadline (PT)","Budget","Project timeframe","Decision"]} tableClassName="min-w-[760px]" scrollClassName="rounded-xl border border-slate-800"><tbody>{items.map(o=>{
+  const scope=scopeDetail(o);
   return <tr className="border-t border-slate-800 align-top" key={o.id}>
-   <td className="p-3 w-[48%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
+   <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
     <summary className="cursor-pointer font-medium">{o.issuer}<EuropeanEngagementTag opportunity={o}/></summary>
     <div className="mt-3 space-y-3 text-sm">
-     <div><h3 className="font-semibold">Scope of work</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
+     <div><h3 className="font-semibold">Scope summary</h3><p className="mt-1 whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc space-y-1 pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
      <EuropeanEngagementDetails opportunity={o}/>
-     {note&&<div><h3 className="font-semibold">Key considerations</h3><p className="mt-1 whitespace-pre-wrap">{note}</p></div>}
+     <OpportunityManualNotes opportunity={o} data={data}/>
      <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
     </div>
    </details></td>
    <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>
-   <td className="p-3">{budgetDisplay(o,data.activity)}{latestBudgetReport(data.activity,o.id)&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue/></td>
+   <td className="p-3 align-top min-w-[150px]"><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></td>
+    <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
    <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o} fallback={o.state}/></div><div className="mt-2 flex flex-col items-start gap-2">
     <OpportunitySourceLink opportunity={o} data={data} className={btn}/>
     <PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>
    </div></td>
   </tr>;
  })}</tbody></StickyTable>{!items.length&&<p className="p-4 text-slate-400">No matching opportunities.</p>}</>;
- return <><StickyTable headers={["Opportunity","Deadline (PT)","Budget",showActions?"Actions":"Decision"]} tableClassName="min-w-[640px]" scrollClassName="rounded-xl border border-slate-800"><tbody>{items.map(o=>{
- const q=qualificationRank(data,o.id),scope=scopeDetail(o),note=latestManualNote(data.activity,o.id)?.note.text;
+ return <><StickyTable headers={["Opportunity","Deadline (PT)","Budget","Project timeframe",showActions?"Actions":"Decision"]} tableClassName="min-w-[760px]" scrollClassName="rounded-xl border border-slate-800"><tbody>{items.map(o=>{
+ const q=qualificationRank(data,o.id),scope=scopeDetail(o);
  return <tr className="border-t border-slate-800 align-top" key={o.id}>
- <td className="p-3 w-[48%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
+ <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
  <summary className="cursor-pointer font-medium">{o.issuer}<EuropeanEngagementTag opportunity={o}/></summary>
  <div className="mt-3 space-y-3 text-sm">
- <div><h3 className="font-semibold">Scope of work</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
+ <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.source&&scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}</div>
  <EuropeanEngagementDetails opportunity={o}/>
-     {note&&<div><h3 className="font-semibold">Key considerations</h3><p className="whitespace-pre-wrap">{note}</p></div>}
+     <OpportunityManualNotes opportunity={o} data={data}/>
  {["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>}
  <details className="text-xs text-slate-400"><summary className="cursor-pointer">Research and evidence details</summary>
  <p className="mt-2 whitespace-pre-wrap">{o.notes}</p><p>{o.id}</p>
@@ -117,7 +119,8 @@ function OpportunityTable({items,now,data,onDecision,onMove,onTimeframe,busy,exp
  {(()=>{const l=legacyMilestone(o.deadline);return <div className="mt-2 border-l border-amber-700 pl-2 text-xs" data-testid="legacy-milestone"><p className="font-medium">Legacy milestone observation</p><p>Raw deadline: {l.raw}</p><p className="text-slate-400">Role: {l.role} · Timezone label: {l.timezoneLabel??"Not present"} · Normalized UTC: {l.normalizedUtc} · Verified at: {l.verifiedAt} · Controlling status: {l.controlling}</p><p className="text-slate-400">Current lifecycle still uses the existing deadline rule.</p></div>;})()}<p className="mt-2 text-xs text-slate-400">Record-associated evidence only. Milestone link, verification timestamp and amendment ID: unavailable in the current schema.</p>{evidenceFor(data,o.id).map((e,i)=><div key={i} className="mt-2 border-l border-slate-700 pl-2 text-xs"><p>{e.status||"Verification unknown"}</p><p className="text-slate-400">{e.origin}</p><p className="text-slate-400">Milestone link: Unavailable · Verified at: Unavailable · Amendment ID: Unavailable</p>{e.url&&<a className="text-teal-300 underline" href={e.url} target="_blank" rel="noopener noreferrer">Evidence document {i+1}</a>}</div>)}
  </details></div></details></td>
  <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>
- <td className="p-3">{budgetDisplay(o,data.activity)}{latestBudgetReport(data.activity,o.id)&&<p className="mt-1 text-xs text-slate-400">Issuer budget: {sourceBudgetDisplay(o)}</p>}<OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue/></td>
+ <td className="p-3 align-top min-w-[150px]"><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></td>
+    <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
  <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o}/></div>
  <div className="mt-2 flex flex-wrap items-start gap-2"><OpportunitySourceLink opportunity={o} data={data} className={btn}/>{showActions&&<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}</div>
  </td></tr>})}</tbody></StickyTable>{!items.length&&<p className="p-4 text-slate-400">No matching opportunities.</p>}</>;
@@ -163,14 +166,14 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
  },[revision]);
  const refresh=()=>{if(!pending.current){setRefreshing(true);setRevision(n=>n+1);}};
  const saveBudget=async(id:string,budgetReport:BudgetReport)=>{
-  if(!data?.writable||busy||pending.current)return false;
-  const record=data.opportunities.find(o=>o.id===id);if(!record)return false;
-  setBusy(true);setDecisionError("");
+  if(!data?.writable||data.integrityIssues.length||busy||pending.current||refreshing||eventInFlight.current)return false;
+  const record=data.opportunities.find(o=>o.id===id);if(!record||!allowedDecisionActions(record,new Date()).includes("Pursue"))return false;
+  eventInFlight.current=true;setBusy(true);setDecisionError("");
   try{
    const r=await fetch("/api/registry/decision",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action:"Budget",budgetReport,requestId:crypto.randomUUID(),expectedVersion:record.version,expectedDecisionRun:latestDecisionRun(data.activity,id),expectedBudgetRun:latestBudgetReport(data.activity,id)?.run??null})});
    if(!r.ok)throw Error("Budget not confirmed");
    refresh();return true;
-  }catch{setDecisionError("Budget not confirmed. Refresh before retrying.");return false;}finally{setBusy(false);}
+  }catch{setDecisionError("Budget not confirmed. Refresh before retrying.");return false;}finally{eventInFlight.current=false;setBusy(false);}
  };
  useEffect(()=>{if(!autoRefresh||!data||busy)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible"&&!pending.current)setRevision(n=>n+1);},60000);return()=>window.clearInterval(timer);},[autoRefresh,data,busy]);
   const writeEvent=async(id:string,action:PursuitAction|"Note"|"Timeframe",extra:Record<string,unknown>={},event?:string)=>{
@@ -323,7 +326,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""}}:{emai
   {!showAdvanced&&<>{overviewScope==="pending"&&<p className="mb-3 text-sm text-slate-400">{pendingReview.length} matching records</p>}{reviewCards(pendingReview)}</>}
  </CollapsibleSection>}
  {data&&active==="Opportunities"&&!overviewScope&&!showAdvanced&&!linkedId&&<CollapsibleSection {...fold("active-opportunities")} title="Active opportunities" count={activeReview.length} className="mt-6"><OpportunityList items={activeReview} now={now} data={data} onOpen={openOpportunity} onDecision={decide} onMove={moveOpportunity} busy={busy||refreshing}/></CollapsibleSection>}
- {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}<div className="mb-4 flex flex-wrap gap-2"><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>setFilter(e.target.value)}>{["All",...Array.from(new Set(pool.map(o=>o.state)))].map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Issuer","Budget"]:["Deadline","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></div>{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"}/></CollapsibleSection>}
+ {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}<div className="mb-4 flex flex-wrap gap-2"><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>setFilter(e.target.value)}>{["All",...Array.from(new Set(pool.map(o=>o.state)))].map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Issuer","Budget"]:["Deadline","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></div>{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"}/></CollapsibleSection>}
  {data&&active==="Calendar"&&<OpportunityCalendar opportunities={data.opportunities} data={data} now={now} onOpen={openOpportunity}/>}
  {data&&active==="Qualification"&&<CollapsibleSection {...fold("qualification-records")} title="Qualification records" className={panel+" mt-6"}><p className="mb-3 text-sm text-slate-400">Stored LAB-US-01 v0.2 qualification scores only, across the full canonical registry; no v0.3 scores exist. Zero evidence coverage is not a scored opportunity.</p><Rows rows={data.qualification.filter((r,i)=>i===0||data!.opportunities.some(o=>o.id===r[0]&&["Active","Verification"].includes(lifecycle(o,now))))}/></CollapsibleSection>}
  {data&&active==="Evidence"&&<CollapsibleSection {...fold("evidence-records")} title="Evidence records" className="mt-6"><p className="mb-3 text-sm text-slate-400">Recorded evidence and provenance, not a new issuer verification. Includes historical records across the full canonical registry.</p>{data!.opportunities.filter(o=>evidenceFor(data,o.id).length>0).map(o=><details className={panel+" mb-3"} key={o.id}><summary className="cursor-pointer font-medium">{o.issuer} · {evidenceFor(data,o.id).length} evidence records</summary><p className="mt-2 text-xs text-slate-400">{o.id}</p>{evidenceFor(data,o.id).map((e,i)=><div key={i} className="mt-3 border-t border-slate-800 pt-3"><p className="text-sm">{e.status||"Verification unknown"}</p><p className="text-xs text-slate-400">{e.origin}</p>{e.url&&<a className="text-teal-300 underline" href={e.url} target="_blank" rel="noopener noreferrer">Open evidence document</a>}</div>)}</details>)}</CollapsibleSection>}
