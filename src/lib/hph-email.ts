@@ -1,4 +1,4 @@
-import { decisionLink, decisionOrder, decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
+import { decisionLink, decisionEmailHtml, decisionEmailText, projectTimeframe } from "./opportunity-decision-controls";
 import { INTERNATIONAL_LABEL, isInternationalEngagement } from "./european-engagement";
 import { budgetDisplay, displayReviewDeadline, reviewStaffing, scopeDetail, scopeDetailNotice, sourceBudgetDisplay } from "./opportunity-review";
 import { safeUrl, type Opportunity, type Registry } from "./registry-model";
@@ -81,21 +81,7 @@ export function registeredEmailCard(origin:string,data:Registry,o:Opportunity,ti
  return {html,text};
 }
 export type HeldEmailCandidate={issuer:string;title:string;deadline:string;budget:string;timeline:string;description:string;caveat:string;source:string;international?:boolean;status?:string};
-function unavailableControls(){
- const cells=decisionOrder.map(label=>'<td width="50%" style="padding:4px"><span style="'+buttonStyle+'background:#e4e2dc;color:#595959;border-color:#b9b6ae">'+escapeHtml(label==="Auto-Pursue"?"Auto-Pursue (not available)":label)+'</span></td>');
- return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:14px 0;border-collapse:collapse"><tr>'+cells.slice(0,2).join("")+'</tr><tr>'+cells.slice(2).join("")+'</tr></table>'+p("Decision controls are unavailable until a canonical opportunity is verified.");
-}
-export function heldEmailCard(origin:string,o:HeldEmailCandidate){
- const source=safeUrl(o.source);
- const https=source?.startsWith("https:")?source:null;
- const status=o.status||"Not registered · Research required";
- const fields:[string,string][]=[["Deadline",o.deadline],["Budget",o.budget],["Engagement timeline",o.timeline]];
- const html=hphEmailCard('<h2 style="font-size:20px;margin:0 0 5px">'+escapeHtml(o.issuer)+'</h2>'+p('<strong>'+escapeHtml(o.title)+'</strong>')+
-  (o.international?p(tag):"")+p('<strong style="color:#804000">'+escapeHtml(status)+'</strong>')+unavailableControls()+fields.map(([k,v])=>field(k,v)).join("")+
-  '<h3 style="font-size:15px;margin:16px 0 6px">Extended description</h3>'+p(escapeHtml(o.description))+p(escapeHtml(o.caveat))+hphLabNav(origin,https));
- const text=[o.issuer,o.title,o.international?INTERNATIONAL_LABEL:"",status,decisionOrder.map(x=>x+": not available").join("\n"),"Decision controls are unavailable until a canonical opportunity is verified.",...fields.map(([k,v])=>k+": "+v),"Extended description",o.description,o.caveat,hphLabNavText(origin,https)].filter(Boolean).join("\n\n");
- return {html,text};
-}
+// Legacy caller compatibility: hold metadata is never rendered or linked.
 export type IndependentDigestInput = {
  date:string; summary:string; data:Registry|null;
  newRecords:{id:string;title?:string;caveat?:string}[];
@@ -121,11 +107,12 @@ export function renderIndependentDigest(input:IndependentDigestInput){
   sections.push({html:'<h2 style="font-size:17px;margin:12px 0;color:#141414">Newly registered from earlier discovery</h2>',text:"Newly registered from earlier discovery"});
   for(const r of input.earlierRecords)sections.push(card(r));
  }
- for(const hold of input.holds)sections.push(heldEmailCard(origin,hold));
- const intro=hphEmailCard(p(escapeHtml(input.summary))+hphLabNav(origin,null));
+ // Never turn an unregistered finding into a decision card, even if a legacy caller supplies holds.
+ const summary=input.holds.length ? (records.length ? `${records.length} registered ${records.length===1?"opportunity":"opportunities"} ready for review. Discovery or intake may be incomplete.` : "No newly registered opportunities are ready for review. Discovery or intake may be incomplete.") : input.summary;
+ const intro=hphEmailCard(p(escapeHtml(summary))+hphLabNav(origin,null));
  return {
   subject:"RFP Intelligence Lab · "+(input.test?"Branded digest test":"Daily digest")+" · "+input.date,
   html:hphEmailFrame(origin,title,subtitle,intro+sections.map(s=>s.html).join("")),
-  text:["Helping People Help | RFP Intelligence Lab",title,subtitle,input.summary,hphLabNavText(origin,null),...sections.map(s=>s.text)].join("\n\n")
+  text:["Helping People Help | RFP Intelligence Lab",title,subtitle,summary,hphLabNavText(origin,null),...sections.map(s=>s.text)].join("\n\n")
  };
 }
