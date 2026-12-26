@@ -450,3 +450,22 @@ describe("SHARE-07 authenticated one-click decisions",()=>{
   expect(f.mock.calls.some(c=>String(c[0]).includes(":append"))).toBe(false);
  });
 });
+
+
+describe("account preference gateway authorization",()=>{
+ it("rejects unauthenticated, expired, and unapproved requests before backend access",async()=>{
+  const f=vi.fn();vi.stubGlobal("fetch",f);
+  const url=origin+"/api/registry/presets";
+  expect((await registryGateway(new Request(url),env))?.status).toBe(401);
+  expect((await registryGateway(new Request(url,{headers:{cookie:await sessionCookie(false,"other@example.com")}}),env))?.status).toBe(401);
+  expect((await registryGateway(new Request(url,{headers:{cookie:await sessionCookie(false,"test@example.com",Date.now()-1000)}}),env))?.status).toBe(401);
+  expect(f).not.toHaveBeenCalled();
+ });
+ it("rejects a stale or forged account namespace without backend access",async()=>{
+  const f=vi.fn();vi.stubGlobal("fetch",f);
+  const url=origin+"/api/registry/presets";
+  expect((await registryGateway(new Request(url,{headers:{cookie:await sessionCookie(false),"X-RFP-Preference-Account":"a".repeat(64)}}),env))?.status).toBe(403);
+  expect(f).not.toHaveBeenCalled();
+ });
+});
+

@@ -1,39 +1,76 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {maxPresets,presetStorageKey,quickPresets,readPresets,sameSnapshot,validSnapshot,validatePresetName,type FilterPreset,type FilterSnapshot} from "@/lib/saved-filter-presets";
+
+import {loadAccountPresets,saveAccountPresets,mergeLegacyPresets,PreferenceConflict,type PreferenceState} from "@/lib/account-filter-presets";
 
 const control="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
 type Editor={kind:"save"}|{kind:"rename";id:string};
 export function SavedFilterPresets({account,current,onApply}:{account:string;current:FilterSnapshot|null;onApply:(s:FilterSnapshot)=>void}){
  const key=presetStorageKey(account);
- const [presets,setPresets]=useState<FilterPreset[]>([]);
- const [ready,setReady]=useState(false);
+ const [state,setState]=useState<PreferenceState|null>(null);
+ const presets=state?.presets??[];
+ const [busy,setBusy]=useState(false);
  const [storageError,setStorageError]=useState("");
+ const [migrationWarning,setMigrationWarning]=useState("");
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
  const [manage,setManage]=useState(false);
  const [editor,setEditor]=useState<Editor|null>(null);
  const [name,setName]=useState("");
+ const mounted=useRef(false),inFlight=useRef(false);
+ const refreshRef=useRef<()=>void>(()=>{});
  useEffect(()=>{
-  const load=()=>{
-   if(!key)return;
-   try{setPresets(readPresets(window.localStorage.getItem(key)));setStorageError("");}
-   catch{setPresets([]);setStorageError("Saved presets are unavailable in this browser. Existing preferences have not been replaced.");}
-   setReady(true);
+  mounted.current=true;
+  const refresh=async()=>{
+   if(!key||inFlight.current)return;
+   inFlight.current=true;setBusy(true);setStorageError("");
+   try{
+    let latest=await loadAccountPresets(account);
+    if(!mounted.current)return;
+    setState(latest);
+    // Only read legacy browser storage, never write new presets to it.
+    let raw:string|null=null;
+    try{raw=window.localStorage.getItem(key);}catch{/* browser storage is optional */}
+    if(raw){
+     try{
+      const local=readPresets(raw);
+      const merged=mergeLegacyPresets(latest.presets,local);
+      if(merged.length!==latest.presets.length)latest=await saveAccountPresets(account,latest.revision,merged);
+      if(!mounted.current)return;
+      setState(latest);
+      if(window.localStorage.getItem(key)===raw)window.localStorage.removeItem(key);
+      setMigrationWarning("");
+     }catch(e){
+      if(!mounted.current)return;
+      if(e instanceof PreferenceConflict)setState(e.state);
+      setMigrationWarning("Older browser presets have not yet been imported. They remain on this device. Retry sync; if the list is full, delete a preset first.");
+     }
+    }else setMigrationWarning("");
+   }catch(e){
+    if(mounted.current){setState(null);setStorageError(e instanceof Error?e.message:"Account presets unavailable. Try again.");}
+   }finally{inFlight.current=false;if(mounted.current)setBusy(false);}
   };
-  load();const sync=(e:StorageEvent)=>{if(e.key===key||e.key===null)load();};
-  window.addEventListener("storage",sync);return()=>window.removeEventListener("storage",sync);
- },[key]);
- const canSave=ready&&!!key&&!storageError;
+  refreshRef.current=()=>{void refresh();};
+  void refresh();const focus=()=>{void refresh();};
+  const visible=()=>{if(document.visibilityState==="visible")focus();};
+  window.addEventListener("focus",focus);document.addEventListener("visibilitychange",visible);
+  return()=>{mounted.current=false;window.removeEventListener("focus",focus);document.removeEventListener("visibilitychange",visible);};
+ },[account,key]);
+ const canSave=!!state&&!!key&&!storageError&&!busy;
  const snapshotReady=current!==null&&validSnapshot(current);
- const write=(change:(latest:FilterPreset[])=>FilterPreset[],success:string)=>{
-  if(!key||!canSave)return;
-  setError("");setMessage("");
+ const write=async(change:(latest:FilterPreset[])=>FilterPreset[],success:string)=>{
+  if(!key||!canSave||!state||inFlight.current)return;
+  inFlight.current=true;setBusy(true);setError("");setMessage("");
   try{
-   const latest=readPresets(window.localStorage.getItem(key));
-   const next=change(latest);
-   window.localStorage.setItem(key,JSON.stringify(next));
-   setPresets(next);setMessage(success);setEditor(null);setName("");
-  }catch(e){setError(e instanceof Error&&["A preset with this name already exists.","Enter a name of 1–60 characters.","You can save up to 30 presets.","Preset no longer exists."].includes(e.message)?e.message:"Could not save presets. Your previous presets were not changed.");}
+   const next=change(state.presets);
+   const saved=await saveAccountPresets(account,state.revision,next);
+   if(mounted.current){setState(saved);setMessage(success);setEditor(null);setName("");}
+  }catch(e){
+   if(mounted.current){
+    if(e instanceof PreferenceConflict)setState(e.state);
+    setError(e instanceof Error?e.message:"Could not sync presets. Try again.");
+   }
+  }finally{inFlight.current=false;if(mounted.current)setBusy(false);}
  };
  const apply=(p:FilterPreset)=>{setEditor(null);setError("");setMessage(p.name+" applied.");onApply(p.snapshot);};
  const selected=presets.find(p=>sameSnapshot(current,p.snapshot))??quickPresets.find(p=>sameSnapshot(current,p.snapshot));
@@ -67,8 +104,10 @@ export function SavedFilterPresets({account,current,onApply}:{account:string;cur
    <button type="button" className={control+" disabled:opacity-50"} disabled={!canSave||!snapshotReady} onClick={()=>{setEditor({kind:"save"});setName("");setError("");setMessage("");}}>Save current view</button>
    <button type="button" className={control} aria-expanded={manage} onClick={()=>setManage(v=>!v)}>Manage presets</button>
   </div>
-  <p className="text-xs text-muted-foreground">Personal presets are saved in this browser for your signed-in account.</p>
+  <p className="text-xs text-muted-foreground">Personal presets are private to your signed-in account and sync across devices. {busy?"Syncing…":state?"Synced.":""}</p>
   {storageError&&<p role="alert" className="text-sm text-amber-700">{storageError}</p>}
+  {migrationWarning&&<p role="alert" className="text-sm text-amber-700">{migrationWarning}</p>}
+  {(storageError||migrationWarning)&&<button type="button" className={control+" self-start"} disabled={busy} onClick={()=>refreshRef.current()}>Retry sync</button>}
   {editor&&<form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();submit();}}>
    <label className="text-sm font-medium" htmlFor="rfp-preset-name">{editor.kind==="rename"?"Rename preset":"Preset name"}</label>
    <input autoFocus id="rfp-preset-name" className={control} maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. International strategy"/>

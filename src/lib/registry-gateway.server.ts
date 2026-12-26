@@ -8,7 +8,8 @@ import { budgetEvent, latestBudgetReport, validBudgetReport, noteEvent, latestMa
 import { allowedDecisionActions, parseRegistry, lifecycle, type PursuitAction } from "./registry-model";
 import { digestReturnTo } from "./email-deep-link";
 import { withAuthoritativeCanonicalMutation } from "./canonical-mutation.server";
-import { createWriterAuthorityStore } from "./writer-authority.server";
+import { serveAccountFilterPresets } from "./account-filter-presets.server";
+import { writerAuthorityConfigFromEnv, createWriterAuthorityStore } from "./writer-authority.server";
 import { runWriterSafetyPreflight } from "./writer-safety-preflight.server";
 import { registryConfig as fullRegistryConfig } from "./registry-config.server";
 import { parseWriterCoordinationRows } from "./sheets-registry.server";
@@ -78,7 +79,7 @@ async function googleGrant(c:Config,returnTo:string,hubEmail?:string,silent=fals
 
 export async function registryGateway(req:Request,env:unknown,trustedEmailDecision=false):Promise<Response|null>{
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share","/api/registry/team",EMAIL_DECISION_PATH].includes(path))return null;
+  if(!["/api/hub/enter","/api/hub/callback","/api/auth/google","/api/auth/google/callback","/api/auth/logout","/api/registry","/api/registry/decision","/api/registry/share","/api/registry/team","/api/registry/presets",EMAIL_DECISION_PATH].includes(path))return null;
   const c=config(env);
   if(!c)return json({error:"Registry configuration incomplete"},503);
   if(url.origin!==new URL(c.redirect).origin)return json({error:"Use the configured application origin"},403);
@@ -269,6 +270,12 @@ export async function registryGateway(req:Request,env:unknown,trustedEmailDecisi
       } finally {
         if(releaseSafe)await authority.release(acquired.session,Date.now()).catch(()=>{});
       }
+    }
+    if(path==="/api/registry/presets"){
+      const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
+      if(!s || typeof s.token!=="string" || !Number.isFinite(s.exp) || s.exp<=Date.now() || !c.allowed.includes(s.email))return json({error:"Sign in required"},401);
+      if(req.headers.get("X-RFP-Preference-Account")!==await viewerPreferenceKey(s.email,c.secret))return json({error:"Account changed; reload and sign in again"},403);
+      return serveAccountFilterPresets(req,s.email,writerAuthorityConfigFromEnv(env));
     }
     if(path==="/api/registry" && req.method==="GET"){
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
