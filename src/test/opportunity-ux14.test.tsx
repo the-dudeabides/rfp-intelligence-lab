@@ -27,7 +27,7 @@ describe("UX-14 unified decision review",()=>{
   expect(screen.getByText("2 matching records")).toBeTruthy();
   expect(within(card()).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
   expect(screen.queryByRole("article",{name:"Review Pursued issuer"})).toBeNull();
-  expect(within(screen.getByRole("article",{name:"Review Later issuer"})).getByRole("link",{name:"Official procurement source"})).toBeTruthy();
+  expect(within(screen.getByRole("article",{name:"Review Later issuer"})).getByRole("link",{name:"View RFP"})).toBeTruthy();
   nav("Opportunities");expect(card().innerHTML).toBe(original);
   expect(fetcher).toHaveBeenCalledTimes(1);
  });

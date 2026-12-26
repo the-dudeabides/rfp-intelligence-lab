@@ -2,11 +2,31 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { budgetEvent, displayReviewDeadline, latestBudgetReport, parseBudgetEvent, reviewStaffing, validBudgetReport } from "@/lib/opportunity-review";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
+import { OpportunitySourceLink } from "@/components/opportunity-review-actions";
 import type { Opportunity, Registry } from "@/lib/registry-model";
 afterEach(cleanup);
 const opportunity:Opportunity={id:"RFP-X",issuer:"Example",scope:"AI data strategy",type:"RFP",deadline:"2027-01-01",budget:null,basis:"unknown",state:"Research",notes:"",url:"https://example.org/rfp",version:1};
 const data:Registry={retrievedAt:"2026-12-22T00:00:00Z",opportunities:[opportunity],qualification:[],runs:[],sources:[],evidence:[],activity:[],writable:true,integrityIssues:[],writerMode:"intelligence"};
 describe("opportunity review",()=>{
+ it("uses View RFP for direct PDFs, official portals and Shasta while preserving caveats and unavailable states",()=>{
+  const {rerender}=render(<OpportunitySourceLink opportunity={opportunity} data={data}/>);
+  expect(screen.getByRole("link",{name:"View RFP"})).toHaveAttribute("href",opportunity.url);
+  expect(screen.getByText("Direct RFP document not verified")).toBeTruthy();
+  const pdf={...opportunity,url:"https://example.org/rfp.pdf"};
+  rerender(<OpportunitySourceLink opportunity={pdf} data={data}/>);
+  expect(screen.getByRole("link",{name:"View RFP"})).toHaveAttribute("href",pdf.url);
+  expect(screen.queryByText("Direct RFP document not verified")).toBeNull();
+  rerender(<OpportunitySourceLink opportunity={{...opportunity,id:"RFP-SHASTA-27-12"}} data={data}/>);
+  expect(screen.getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://procurement.opengov.com/portal/shastaca/projects/317025");
+  expect(screen.getByText("Direct RFP document not verified")).toBeTruthy();
+  expect(screen.getByText("Portal and annual ceiling require issuer verification")).toBeTruthy();
+  rerender(<OpportunitySourceLink opportunity={{...opportunity,url:""}} data={data}/>);
+  expect(screen.queryByRole("link",{name:"View RFP"})).toBeNull();
+  expect(screen.getByText("RFP link unavailable")).toBeTruthy();
+  rerender(<OpportunitySourceLink opportunity={{...opportunity,id:"RFP-LAWYERING-202611-STRATEGY"}} data={data}/>);
+  expect(screen.queryByRole("link",{name:"View RFP"})).toBeNull();
+  expect(screen.getByText("Solicitation unavailable · recorded deadline passed")).toBeTruthy();
+ });
  it("converts known deadlines to Pacific Time",()=>{
   expect(displayReviewDeadline("2027-01-08 18:00 ET")).toBe("1/8/27 3:00 PM PT");
   expect(displayReviewDeadline("Rolling until filled")).toBe("Rolling until filled");
@@ -24,7 +44,7 @@ describe("opportunity review",()=>{
   expect(reviewStaffing(opportunity,[]).roles[1]?.skill).toBe("artificial intelligence");
   const onBudget=vi.fn().mockResolvedValue(true);
   render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onNote={vi.fn()} onDecision={vi.fn()} busy={false}/>);
-  expect(screen.getByRole("link",{name:"Official procurement source"}).getAttribute("href")).toBe(opportunity.url);
+  expect(screen.getByRole("link",{name:"View RFP"}).getAttribute("href")).toBe(opportunity.url);
   expect((screen.getByRole("button",{name:"Auto-Pursue"}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button",{name:"Edit budget"}));
   fireEvent.change(screen.getByLabelText("Reported budget (USD)"),{target:{value:"80000"}});
