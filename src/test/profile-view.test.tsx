@@ -88,15 +88,15 @@ describe("Combined opportunity workflow UI", () => {
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(27);
 
     const excludedRow = screen.getByText("Issuer " + v03WebsiteLedExclusions[0]).closest("tr")!;
-    expect(within(excludedRow).getByTestId("profile-cell").textContent).toBe("Excluded · website-led project");
-    expect(within(excludedRow).getByTestId("lifecycle-cell").textContent).toContain("Active");
+    expect(within(excludedRow.nextElementSibling as HTMLElement).getByTestId("profile-cell").textContent).toBe("Excluded · website-led project");
+    expect(within(excludedRow.nextElementSibling as HTMLElement).getByTestId("lifecycle-cell").textContent).toContain("Active");
     expect(within(excludedRow).getByTestId("decision-cell").textContent).toBe("Shortlist");
-    expect(within(excludedRow).getByText(/10–100 · 10% evidence/)).toBeTruthy();
+    expect(within(excludedRow.nextElementSibling as HTMLElement).getByText(/10–100 · 10% evidence/)).toBeTruthy();
 
     const reviewRow = screen.getByText("Issuer RFP-KEEP-R0").closest("tr")!;
-    expect(within(reviewRow).getByTestId("profile-cell").textContent).toBe("Needs relevance review");
-    expect(within(screen.getByText("Issuer RFP-VERIFY-0").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Verification");
-    expect(within(screen.getByText("Issuer RFP-MARKET-0").closest("tr")!).getByTestId("lifecycle-cell").textContent).toContain("Market intelligence");
+    expect(within(reviewRow.nextElementSibling as HTMLElement).getByTestId("profile-cell").textContent).toBe("Needs relevance review");
+    expect(within(screen.getByText("Issuer RFP-VERIFY-0").closest("tr")!.nextElementSibling as HTMLElement).getByTestId("lifecycle-cell").textContent).toContain("Verification");
+    expect(within(screen.getByText("Issuer RFP-MARKET-0").closest("tr")!.nextElementSibling as HTMLElement).getByTestId("lifecycle-cell").textContent).toContain("Market intelligence");
     for (const id of ["RFP-OLD", "RFP-ARCHIVED", "RFP-CLOSED", "RFP-NOBID"]) expect(screen.queryByText("Issuer " + id)).toBeNull();
     const decisionButtons = within(screen.getByRole("table")).getAllByRole("button").filter((button) => ["Archive", "Restore", "Shortlist", "Pursue", "Decline"].includes(button.textContent ?? ""));
     expect(decisionButtons.length).toBeGreaterThan(0);
@@ -119,7 +119,7 @@ describe("Combined opportunity workflow UI", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Filter status" }), { target: { value: "All" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Sort opportunities" }), { target: { value: "Issuer" } });
     const firstRow = within(screen.getByRole("table")).getAllByRole("row")[1]!;
-    expect(within(firstRow).getByTestId("lifecycle-cell").textContent).not.toContain("Archive");
+    expect(within(firstRow.nextElementSibling as HTMLElement).getByTestId("lifecycle-cell").textContent).not.toContain("Archive");
     nav("Archive");
     expect(screen.getByText("4 matching records")).toBeTruthy();
     for (const id of ["RFP-OLD", "RFP-ARCHIVED", "RFP-CLOSED", "RFP-NOBID"]) expect(screen.getByText("Issuer " + id)).toBeTruthy();
