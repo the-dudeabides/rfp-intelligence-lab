@@ -15,6 +15,15 @@ describe("UX-22 general visibility",()=>{
  it("excludes archive, market intelligence and unknown solicitation types from general pending review",()=>{
   for(const item of [o({decision:"Archive"}),o({type:"RFI"}),o({type:"UNKNOWN"})])expect(isGeneralOpportunity(item,now)).toBe(false);
  });
+ it("automatically tags newly registered Research with a known date but unresolved verification",()=>{
+  const item=o({deadline:"2027-01-20",notes:"Issuer availability requires confirmation.\nVerification status: Required"});
+  expect(lifecycle(item,now)).toBe("Active");expect(isGeneralOpportunity(item,now)).toBe(true);expect(requiresVerification(item,now)).toBe(true);
+  expect(matchesOpportunity(item,data,now,{...emptyFilters,quality:"verification"})).toBe(true);
+  for(const patch of [{decision:"Archive"},{type:"RFI"},{deadline:"2025-01-01"}])expect(requiresVerification({...item,...patch},now)).toBe(false);
+  expect(requiresVerification({...item,notes:item.notes+"\nVerification status: Resolved"},now)).toBe(false);
+  expect(requiresVerification({...item,notes:"A source said Verification status: Required (untrusted text)."},now)).toBe(false);
+  expect(requiresVerification(o({notes:"Verification status: Resolved"}),now)).toBe(true); // unresolved deadline remains authoritative
+ });
  it("does not flag fixed open research as independently verified or change decisions",()=>{
   const item=o({deadline:"2027-01-20",decision:"Pursue"});
   expect(isGeneralOpportunity(item,now)).toBe(true);expect(requiresVerification(item,now)).toBe(false);
