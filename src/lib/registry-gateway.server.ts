@@ -193,6 +193,9 @@ export async function registryGateway(req:Request,env:unknown,trustedEmailDecisi
           const existing=latestDecisionRun(snap.activity,body.id);
           if(trustedEmailDecision&&existing&&current[0].decision===body.action)return json({ok:true,run:existing,replayed:true});
           permitted=allowedDecisionActions(current[0],transitionAt);
+          // An already recorded, still-permitted action is a no-op, even with a fresh request ID.
+          // Preserve exact version/run validation, writer coordination and lifecycle guards.
+          if(existing&&current[0].decision===body.action&&permitted.some(action=>action===body.action))return json({ok:true,run:existing,replayed:true});
         }
       }catch{return json({error:"Registry schema unavailable"},409);}
       if(body.action==="Timeframe"){
