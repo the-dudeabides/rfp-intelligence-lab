@@ -71,7 +71,7 @@ describe("UX-14 unified decision review",()=>{
   render(<RfpWorkspace/>);await screen.findByText("Connected");openPending();
   fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
   const table=screen.getByRole("table");
-  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Budget","Actions"]);
+  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Budget","Project timeframe","Actions"]);
   const row=within(table).getByText("Pending issuer").closest("tr")!;
   expect(within(row).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
   fireEvent.click(within(row).getByText("Pending issuer"));

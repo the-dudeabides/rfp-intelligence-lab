@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RfpWorkspace } from "@/components/rfp-workspace";
 import { budgetEvent, compactBudget, displayReviewDeadline, latestManualNote, noteEvent, scopeDetail } from "@/lib/opportunity-review";
+import { timeframeEvent } from "@/lib/timeframe-report";
 import type { Opportunity } from "@/lib/registry-model";
 afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();});
 const headers=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
@@ -62,7 +63,7 @@ describe("review experience",()=>{
   fireEvent.click(within(card()).getByRole("button",{name:"Save budget"}));
   await waitFor(()=>expect(within(card()).getByText("$150K (reported)")).toBeTruthy());
   await waitFor(()=>expect(within(card()).getByRole("button",{name:"Pursue"})).toBeEnabled());
-  expect(within(card()).getByText("Issuer budget: $125K (published)")).toBeTruthy();
+  expect(within(card()).queryByText(/Issuer budget:/)).toBeNull();
   fireEvent.click(within(card()).getByRole("button",{name:"Pursue"}));
   await waitFor(()=>expect(within(document.getElementById("awaiting-decision")!).queryByText("City of Alpharetta")).toBeNull());
   fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
@@ -107,7 +108,7 @@ describe("review experience",()=>{
   }
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
- it("renders Pursuit as a concise proposal workspace with working budgets, separate provenance and safe RFP links",async()=>{
+ it("renders Pursuit as a concise proposal workspace with working budgets, separate timeframe and safe RFP links",async()=>{
   const snapshot=initial();
   snapshot.opportunities.push(
    ["RFP-RANGE","Range issuer","Engagement planning","RFP","2099-01-01",18000,"range USD 15000–18000","Research","Ingestion diagnostic","https://example.org/range",1],
@@ -118,7 +119,7 @@ describe("review experience",()=>{
   render(<RfpWorkspace/>);await screen.findByText("Connected");
   fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
   const table=screen.getByRole("table");
-  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Budget","Decision"]);
+  expect(within(table).getAllByRole("columnheader").map(x=>x.textContent)).toEqual(["Opportunity","Deadline (PT)","Budget","Project timeframe","Decision"]);
   const row=(name:string)=>within(table).getByText(name).closest("tr")!;
   expect(within(row("City of Alpharetta")).getByText("$125K (published)")).toBeTruthy();
   expect(within(row("Fixed issuer")).getByText("$25K (published)")).toBeTruthy();
@@ -134,7 +135,7 @@ describe("review experience",()=>{
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   expect(within(rangeRow).getByRole("combobox",{name:"Move to Range issuer"})).toBeEnabled();
   expect(within(row("Unknown issuer")).getByText("$100K (reported)")).toBeTruthy();
-  expect(within(row("Unknown issuer")).getByText("Issuer budget: Unknown")).toBeTruthy();
+  expect(within(row("Unknown issuer")).queryByText(/Issuer budget:/)).toBeNull();
   expect(within(row("Unknown issuer")).getByText("RFP link unavailable")).toBeTruthy();
   expect(within(row("Unknown issuer")).queryByRole("link",{name:"View RFP"})).toBeNull();
   fireEvent.change(screen.getByRole("combobox",{name:"Sort opportunities"}),{target:{value:"Budget"}});
@@ -148,6 +149,61 @@ describe("review experience",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
   expect(within(screen.getByRole("table")).getAllByTestId("legacy-milestone").length).toBeGreaterThan(0);
   expect(fetcher).toHaveBeenCalledTimes(1);
+ });
+ it("keeps separate editable budget, timeframe and conditional manual notes across pursuit and advanced records",async()=>{
+  const snapshot=initial();
+  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
+  const writes:Record<string,unknown>[]=[];
+  const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{
+   if(opts?.method==="POST"){
+    const body=JSON.parse(String(opts.body));writes.push(body);
+    const run=body.action.toUpperCase()+"-"+writes.length;
+    const event=body.action==="Budget"?budgetEvent(body.budgetReport):body.action==="Note"?noteEvent(body.manualNote):timeframeEvent(body.timeframeReport);
+    snapshot.activity.push([body.id,body.expectedVersion,event,run]);
+    return Response.json({ok:true,run});
+   }
+   return Response.json(snapshot);
+  });
+  vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
+  const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
+  fireEvent.click(within(row()).getByText("City of Alpharetta"));
+  expect(within(row()).queryByRole("heading",{name:"Notes"})).toBeNull();
+  expect(within(row()).queryByText("Internal system note")).toBeNull();
+  expect(within(row()).queryByText(/Budget guidance|Recommended team only|Key considerations|Full recorded scope/i)).toBeNull();
+  expect(within(row()).getByText(/Darian as principal \+ \d+ delivery roles?/)).toBeTruthy();
+  expect(within(row()).getByRole("button",{name:"Edit budget"}).closest("td")).not.toBe(within(row()).getByRole("button",{name:"Edit timeframe"}).closest("td"));
+  fireEvent.click(within(row()).getByRole("button",{name:"Add Notes"}));
+  fireEvent.change(within(row()).getByLabelText("Opportunity notes"),{target:{value:"Confirm workshops"}});
+  fireEvent.click(within(row()).getByRole("button",{name:"Save notes"}));
+  await waitFor(()=>expect(within(row()).getByText("Confirm workshops")).toBeTruthy());
+  await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit notes"})).toBeEnabled());
+  fireEvent.click(within(row()).getByRole("button",{name:"Edit timeframe"}));
+  fireEvent.change(within(row()).getByLabelText("Project timeframe"),{target:{value:"February–July 2027"}});
+  fireEvent.click(within(row()).getByRole("button",{name:"Save timeframe"}));
+  await waitFor(()=>expect(within(row()).getByText(/February–July 2027/)).toBeTruthy());
+  await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit budget"})).toBeEnabled());
+  fireEvent.click(within(row()).getByRole("button",{name:"Edit budget"}));
+  expect(within(row()).getByText(/Issuer budget: \$125K/)).toBeTruthy();
+  fireEvent.change(within(row()).getByLabelText("Reported budget (USD)"),{target:{value:"140000"}});
+  fireEvent.change(within(row()).getByLabelText("Source or conversation note"),{target:{value:"Reviewer estimate"}});
+  fireEvent.click(within(row()).getByRole("button",{name:"Save budget"}));
+  await waitFor(()=>expect(within(row()).getByText("$140K (reported)")).toBeTruthy());
+  await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit notes"})).toBeEnabled());
+  expect(writes.map(w=>w["action"])).toEqual(["Note","Timeframe","Budget"]);
+  expect(writes.every(w=>w["id"]==="RFP-ALPHA"&&w["expectedVersion"]===1&&w["expectedDecisionRun"]==="APP-one")).toBe(true);
+  expect(writes[0]?.["expectedNoteRun"]).toBeNull();expect(writes[1]?.["expectedTimeframeRun"]).toBeNull();expect(writes[2]?.["expectedBudgetRun"]).toBeNull();
+  expect(snapshot.opportunities[1]![5]).toBe(125000);
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
+  fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
+  fireEvent.click(within(row()).getByText("City of Alpharetta"));
+  expect(within(row()).getByText("Confirm workshops")).toBeTruthy();
+  expect(within(row()).getByText("$140K (reported)")).toBeTruthy();
+  expect(within(row()).getByText(/February–July 2027/)).toBeTruthy();
+  fireEvent.click(within(row()).getByRole("button",{name:"Edit notes"}));
+  fireEvent.click(within(row()).getByRole("button",{name:"Cancel"}));
+  expect(writes).toHaveLength(3);
  });
  it("reuses the same Team Builder handoff and role suggestions in expanded Pursuit and Opportunities",async()=>{
   const snapshot=initial();
