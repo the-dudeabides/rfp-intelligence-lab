@@ -114,7 +114,7 @@ export function orderDigestRecords(data:Registry|null,records:DigestRecord[],dat
  });
  return ranked.sort((a,b)=>a.bucket-b.bucket||b.fit-a.fit||
   (a.day===b.day?0:a.day<b.day?-1:1)||
-  (a.instant!==null&&b.instant!==null?a.instant-b.instant:0)||
+  (a.instant===b.instant?0:(a.instant??Infinity)<(b.instant??Infinity)?-1:1)||
   b.amount-a.amount||(a.opportunity.id<b.opportunity.id?-1:a.opportunity.id>b.opportunity.id?1:0)).map(v=>v.record);
 }
 export function renderIndependentDigest(input:IndependentDigestInput){

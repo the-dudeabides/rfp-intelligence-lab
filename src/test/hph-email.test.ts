@@ -105,6 +105,13 @@ describe("OPS-04B compact header and ordering",()=>{
   expect([...parse(result.html).querySelectorAll("h2")].map(el=>"RFP-"+el.textContent)).toEqual(expected);
   expect(result.text).not.toContain("Newly registered from earlier discovery");
  });
+ it("is transitive for timed and date-only cutoffs on the same date",()=>{
+  const sameDay=[{...o,id:"RFP-LATE",deadline:"2027-01-03 4:00 PM ET"},{...o,id:"RFP-UNKNOWN-TIME",deadline:"2027-01-03"},{...o,id:"RFP-EARLY",deadline:"2027-01-03 8:00 AM ET"}];
+  const refs=sameDay.map(x=>({id:x.id})),registry={...data,opportunities:sameDay};
+  const expected=["RFP-EARLY","RFP-LATE","RFP-UNKNOWN-TIME"];
+  expect(orderDigestRecords(registry,refs,base.date).map(x=>x.id)).toEqual(expected);
+  expect(orderDigestRecords(registry,[...refs].reverse(),base.date).map(x=>x.id)).toEqual(expected);
+ });
  it("keeps a truthful incomplete status after the Lab banner even when there are cards",()=>{
   const result=renderIndependentDigest({...base,summary:"Discovery incomplete; intake failed for some leads."});
   expect(result.text).toContain("Discovery or intake may be incomplete.");
