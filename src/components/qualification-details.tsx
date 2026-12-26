@@ -7,10 +7,10 @@ export function QualificationDetails({opportunity,data,now}:{opportunity:Opportu
   <p className="font-medium">{a.label}</p>
   {!a.applicable?<p className="text-xs text-muted-foreground">{a.reason}</p>:<>
     <p className="text-xs text-muted-foreground">{a.service.evidence}</p>
-    {a.effective&&<p data-testid="effective-qualification-score">Score range: <strong>{a.effective.lower}–{a.effective.upper}</strong> · {a.effective.coverage}% evidence coverage · {a.effectiveSource==="recorded"?"Recorded":"Automated"} · {a.effective.gate} · {a.effective.tier}</p>}
+    {a.effective&&<p data-testid="effective-qualification-score" className="font-medium">{`Score range: ${a.effective.lower}–${a.effective.upper} · ${a.effective.coverage}% evidence coverage · ${a.effectiveSource==="recorded"?"Recorded":"Automated"} · ${a.effective.gate} · ${a.effective.tier}`}</p>}
     {!a.effective&&<p>Not scored: insufficient evidence.</p>}
     {a.recorded&&a.effectiveSource!=="recorded"&&<p className="text-xs text-muted-foreground">Prior recorded assessment preserved: {a.recorded.lower}–{a.recorded.upper} · {a.recorded.coverage}% evidence · {a.recorded.gate} · {a.recorded.tier}</p>}
-    {a.computed&&a.effectiveSource==="recorded"&&<p className="text-xs text-muted-foreground">Automated assessment: {a.computed.lower}–{a.computed.upper} · {a.computed.coverage}% evidence; recorded assessment takes precedence.</p>}
+    {a.computed&&a.effectiveSource==="recorded"&&JSON.stringify(a.computed)!==JSON.stringify(a.recorded)&&<p className="text-xs text-muted-foreground">Automated assessment: {a.computed.lower}–{a.computed.upper} · {a.computed.coverage}% evidence; recorded assessment takes precedence.</p>}
     <details className="text-xs">
      <summary className="cursor-pointer font-medium">Scoring evidence and verification gaps</summary>
      <ul className="mt-2 list-disc space-y-1 pl-4">{a.gates.map(g=><li key={g.name}><strong>{g.name}: {g.status}</strong> — {g.evidence}</li>)}</ul>

@@ -185,10 +185,10 @@ export function assessQualification(data:Registry,o:Opportunity,now=new Date(dat
  return {id:o.id,engine:QUALIFICATION_ENGINE,applicable:true,reason:"Directional, read-only assessment; no pursuit or admission decision.",service,gates,criteria,computed,recorded,effective,effectiveSource,label};
 }
 export function effectiveQualificationRank(data:Registry,id:string,now=new Date(data.retrievedAt)){
- const o=data.opportunities.find(o=>o.id===id);
- return o?assessQualification(data,o,now).effective:null;
+ const o=Array.isArray(data.opportunities)?data.opportunities.find(o=>o.id===id):undefined;
+ return o&&Number.isFinite(now.getTime())?assessQualification(data,o,now).effective:null;
 }
 export function qualificationFitLabel(data:Registry,id:string,now=new Date(data.retrievedAt)){
- const o=data.opportunities.find(o=>o.id===id);
- return o?assessQualification(data,o,now).label:"Requires Verification";
+ const o=Array.isArray(data.opportunities)?data.opportunities.find(o=>o.id===id):undefined;
+ return o&&Number.isFinite(now.getTime())?assessQualification(data,o,now).label:"Requires Verification";
 }
