@@ -1,9 +1,11 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { RfpWorkspace } from "@/components/rfp-workspace";
 import { emailLinkSearchSchema } from "@/lib/email-deep-link";
+import { z } from "zod";
+const workspaceSearchSchema=emailLinkSearchSchema.extend({operations:z.coerce.string().optional().catch(undefined)});
 
 export const Route = createFileRoute("/")({
-  validateSearch: emailLinkSearchSchema,
+  validateSearch: workspaceSearchSchema,
   search: { middlewares: [stripSearchParams({ opportunityId: "", emailAction: "" })] },
   head: () => ({
     meta: [
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Dashboard() {
-  return <RfpWorkspace emailLink={Route.useSearch()} />;
+  const {opportunityId,emailAction,operations}=Route.useSearch();
+  return <RfpWorkspace emailLink={{opportunityId,emailAction}} operatorMode={operations==="1"&&!opportunityId&&!emailAction}/>;
 }
 

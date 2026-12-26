@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { VerificationTag } from "@/components/verification-tag";
 import { InternationalEngagementTag, InternationalEngagementDetails } from "@/components/european-engagement-tag";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
@@ -24,7 +25,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  }
  return <article className="hph-card p-5" aria-label={"Review "+o.issuer}>
   <div className="flex flex-wrap items-start justify-between gap-4">
-   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}<InternationalEngagementTag opportunity={o}/></h3><p className="mt-1 text-xs text-slate-400">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}{o.decision&&o.decision!=="Restore"&&<span className="ml-2"><RecordedDecision opportunity={o}/></span>}</p><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(o.scope)}</p>
+   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}<InternationalEngagementTag opportunity={o}/><VerificationTag opportunity={o} now={now}/></h3><p className="mt-1 text-xs text-slate-400">{disposition==="Active opportunities"?"In pursuit":disposition==="Other"?lifecycle(o,now):disposition}{o.decision&&o.decision!=="Restore"&&<span className="ml-2"><RecordedDecision opportunity={o}/></span>}</p><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(o.scope)}</p>
 
    </div>
    <div className="flex flex-wrap justify-end gap-2">

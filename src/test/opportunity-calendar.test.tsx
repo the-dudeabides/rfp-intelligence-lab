@@ -13,7 +13,7 @@ describe("Opportunity calendar",()=>{
   expect(screen.getByRole("button",{name:"Calendar"})).toHaveAttribute("aria-pressed","true");
   fireEvent.click(screen.getByRole("button",{name:"Calendar"}));
   expect(select).toHaveBeenCalledWith("Calendar");
-  fireEvent.click(screen.getByRole("button",{name:"More"}));
+  expect(screen.queryByRole("button",{name:"More"})).toBeNull();
   expect(screen.queryByRole("button",{name:"Deadlines"})).toBeNull();
  });
  it("uses Pacific date rollover, retains uncertain dates, and excludes archive and intelligence",()=>{

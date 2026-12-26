@@ -4,6 +4,7 @@ import { latestBudgetReport, reviewDeadlineDay, scopeDetail, reviewStaffing, vis
 import { latestTimeframeReport } from "./timeframe-report";
 import { sourceTimeframeReport } from "./opportunity-decision-controls";
 import type { Opportunity, Registry } from "./registry-model";
+import { requiresVerification } from "./opportunity-visibility";
 
 // These exact procurement IDs are explicitly North American in the current canonical registry and source
 // catalog (state/municipal/institutional jurisdiction or Canadian procurement).
@@ -74,7 +75,7 @@ export const filterOptions={
  geography:[["all","All geographies"],["north-america","North America"],["international","International / global (outside North America)"],["unknown","Geography unclassified"]],
  deadline:[["all","Any deadline"],["7","Next 7 days (PT)"],["30","Next 30 days (PT)"],["rolling","Rolling"],["unknown","Deadline unknown"]],
  budget:[["all","Any budget"],["under25","Under $25K"],["25to75","$25K–<$75K"],["75to150","$75K–<$150K"],["150plus","$150K+"],["unknown","Unknown / non-comparable"]],
- quality:[["all","Any evidence state"],["timeframe","Timeframe research needed"],["budget","Budget research needed"],["scope","Scope research needed"],["complete","No unresolved evidence gaps"]],
+ quality:[["all","Any evidence state"],["verification","Verification required"],["timeframe","Timeframe research needed"],["budget","Budget research needed"],["scope","Scope research needed"],["complete","No unresolved evidence gaps"]],
  skill:[["all","All service areas"],["artificial intelligence","AI"],["technology consulting","Technology / CRM / data"],["web development","Web development"],["strategic planning","Strategic planning"],["marketing communications","Marketing & communications"],["evaluation","Research & evaluation"],["fundraising","Fundraising"],["organizational development","Organizational development"],["facilitation","Facilitation"],["finance","Finance"]]
 } as const;
 export type FilterKey=keyof typeof filterOptions;
@@ -122,7 +123,8 @@ export function matchesOpportunity(o:Opportunity,data:Registry,now:Date,f:Opport
  }
  if(f.quality!=="all"){
   const gaps=researchGaps(o,data);
-  if(f.quality==="complete"){if(Object.values(gaps).some(Boolean))return false;}
+  if(f.quality==="verification"){if(!requiresVerification(o,now))return false;}
+  else if(f.quality==="complete"){if(Object.values(gaps).some(Boolean)||requiresVerification(o,now))return false;}
   else if(!gaps[f.quality as keyof typeof gaps])return false;
  }
  if(f.skill!=="all"&&!reviewStaffing(o,data.activity).roles.slice(1).some(r=>r.skill===f.skill))return false;
