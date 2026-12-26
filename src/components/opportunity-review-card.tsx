@@ -1,3 +1,4 @@
+import { QualificationDetails } from "@/components/qualification-details";
 import { OpportunityTags } from "@/components/opportunity-tags";
 import type { FilterKey, OpportunityFilters } from "@/lib/opportunity-filters";
 import { useState, type ReactNode } from "react";
@@ -50,6 +51,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {unavailable&&<p className="mt-2 text-xs text-amber-200">Historical scope summary. The original posting is unavailable for verification.</p>}
    {scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}
    {scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}
+   <QualificationDetails opportunity={o} data={data} now={now}/>
    <InternationalEngagementDetails opportunity={o}/>
    <OpportunityTeamBuilder opportunity={o} data={data}/>
    </>}

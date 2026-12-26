@@ -98,7 +98,7 @@ describe("OPS-04B compact header and ordering",()=>{
   ["RFP-STRONG-ROLLING","LAB-US-01 v0.2","PASS","80","85","95","STRONG",""]];
   const registry={...data,opportunities:records,qualification:qualifications};
   const refs=records.map(x=>({id:x.id}));
-  const expected=["RFP-URGENT","RFP-HIGH","RFP-STRONG-ROLLING","RFP-LOW","RFP-BUDGET-B","RFP-BUDGET-A","RFP-UNKNOWN"];
+  const expected=["RFP-URGENT","RFP-HIGH","RFP-STRONG-ROLLING","RFP-BUDGET-B","RFP-BUDGET-A","RFP-LOW","RFP-UNKNOWN"];
   expect(orderDigestRecords(registry,refs,base.date).map(x=>x.id)).toEqual(expected);
   expect(orderDigestRecords(registry,[...refs].reverse(),base.date).map(x=>x.id)).toEqual(expected);
   const result=renderIndependentDigest({...base,data:registry,newRecords:refs.slice(0,3),earlierRecords:refs.slice(3)});
@@ -135,7 +135,7 @@ describe("OPS-04B strategic fit display",()=>{
   {label:"Does Not Meet Criteria",row:["FAIL","20","95","25","NO-BID"]},
  ];
  it.each(cases)("renders $label using the canonical qualification in both alternatives",({label,row})=>{
-  const registry={...data,qualification:[header,[o.id,"LAB-US-01 v0.2",...row,""]]};
+  const registry={...data,opportunities:[{...o,scope:"Consulting services"}],qualification:[header,[o.id,"LAB-US-01 v0.2",...row,""]]};
   expect(digestStrategicFit(registry,o.id)).toBe(label);
   const result=renderIndependentDigest({...base,data:registry});
   const doc=parse(result.html);
@@ -145,7 +145,7 @@ describe("OPS-04B strategic fit display",()=>{
   expect(result.text.split("\n\n")).not.toContain("Registered");
  });
  it("preserves unscored registered records and never infers fit from text, state or alternate profiles",()=>{
-  const registry={...data,opportunities:[{...o,state:"Qualified",scope:"High fit strategic planning"}],qualification:[header,[o.id,"Other profile","PASS","90","90","100","PRIORITY",""]]};
+  const registry={...data,opportunities:[{...o,state:"Qualified",scope:"High fit (no documented deliverables)"}],qualification:[header,[o.id,"Other profile","PASS","90","90","100","PRIORITY",""]]};
   const result=renderIndependentDigest({...base,data:registry});
   expect(digestStrategicFit(registry,o.id)).toBe("Requires Verification");
   expect(result.text.split("\n\n")).toContain("Requires Verification");
@@ -153,4 +153,12 @@ describe("OPS-04B strategic fit display",()=>{
   expect(result.html).toContain("emailAction=pursue");
   expect(renderIndependentDigest({...base,data:null,newRecords:[],summary:"No new opportunities."}).text).not.toContain("Requires Verification");
  });
+});
+
+it("shows the scope-fit signal and unverified qualification together in both MIME alternatives",()=>{
+ const registry={...data,opportunities:[{...o,scope:"AI strategy and implementation"}]};
+ const result=renderIndependentDigest({...base,data:registry});
+ expect(result.text.split("\n\n")).toContain("High Fit · Requires Verification");
+ expect([...parse(result.html).querySelectorAll("span")].some(el=>el.textContent==="High Fit · Requires Verification")).toBe(true);
+ expect(result.text).not.toContain("Registered");
 });
