@@ -12,7 +12,7 @@ import { displayReviewDeadline, reviewDisposition, scopeDetail, scopeDetailNotic
 export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,onTimeframe,busy,expanded=false,now=new Date(),pursuitActions,filters,onFilter}:{
  opportunity:Opportunity; data:Registry; onDecision:(id:string,action:PursuitAction)=>Promise<boolean>;
  onBudget:(id:string,report:BudgetReport)=>Promise<boolean>;
- onNote:(id:string,note:ManualNote)=>Promise<boolean>; onTimeframe?:SaveTimeframe; busy:boolean; expanded?:boolean; now?:Date; pursuitActions?:ReactNode; filters?:OpportunityFilters;onFilter?:(key:FilterKey,value:string)=>void;
+ onNote:(id:string,note:ManualNote)=>Promise<boolean>; onTimeframe?:SaveTimeframe; busy:boolean; expanded?:boolean; now?:Date; pursuitActions?:ReactNode; filters?:OpportunityFilters|undefined;onFilter?:((key:FilterKey,value:string)=>void)|undefined;
 }){
  const [detailsOpen,setDetailsOpen]=useState(expanded);
  const [message,setMessage]=useState("");
