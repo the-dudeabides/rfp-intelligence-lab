@@ -64,7 +64,7 @@ describe("HPH-RFP-INT-02 source-native budget evidence",()=>{
   expect(workingBudgetSortValue(o,[])).toBe(-1);
   expect(budgetDisplay(o,[["ID","Version","Event","Run"],[o.id,1,budgetEvent({amount:100000,note:"Manual report"}),"BUDGET-test"]])).toBe("$100K (reported)");
   expect(budgetDisplay({...o,budget:200000,basis:"fixed USD 200000"},[])).toBe("$200K (published)");
-  expect(budgetDisplay({...o,scopeEnrichment:undefined},[])).toBe("Unknown");
+  expect(budgetDisplay(parseRegistry(fixture).opportunities[0]!,[])).toBe("Unknown");
   expect(boundScopeDetail({...o,version:o.version+1},overlays[0])).toBeUndefined();
  });
  it("rejects an unsafe budget source",()=>{
