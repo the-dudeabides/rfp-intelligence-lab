@@ -165,7 +165,17 @@ export function sourceBudgetDisplay(o: Opportunity): string {
   if(f.kind==="range")return compactBudget(f.low)+"–"+compactBudget(f.high)+" (published range)";
   if(f.kind==="ceiling")return compactBudget(f.amount)+" (published"+(f.qualified?", qualified":"")+")";
   if(f.kind==="published")return compactBudget(f.amount)+" (published)";
-  return o.budget===null?(o.scopeEnrichment?.budgetEvidence?.label??"Unknown"):compactBudget(o.budget)+" (basis unverified)";
+  if(o.budget!==null)return compactBudget(o.budget)+" (basis unverified)";
+  if(o.scopeEnrichment?.budgetEvidence?.label)return o.scopeEnrichment.budgetEvidence.label;
+  // Intake can retain native amounts or unverified-currency issuer quotations in
+  // Budget basis without filling Published USD. Display the qualified recorded
+  // wording, never interpret it as a comparable USD budget or staffing amount.
+  const recorded=/^(?:not published in USD;\s*|unknown USD;\s*)([^\r\n]+)$/i.exec(o.basis.trim())?.[1];
+  if(recorded&&/\d/.test(recorded)&&(
+    /^not published in USD;/i.test(o.basis.trim())||
+    /^issuer-posted listing indicates\b/i.test(recorded)
+  ))return "Recorded source basis (not comparable USD): "+recorded;
+  return "Unknown";
 }
 // Activity is append-only and scoped by canonical ID, so a manual report
 // survives decisions, restores, automatic ingestion and source-version updates.
