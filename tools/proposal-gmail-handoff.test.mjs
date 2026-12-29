@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {planOriginalThreadDraft,createOriginalThreadDraft} from "./proposal-gmail-handoff.mjs";
+import {planOriginalThreadDraft,createOriginalThreadDraft,prepareOriginalSubmissionBinding} from "./proposal-gmail-handoff.mjs";
 function fixture() {
   return {record:{opportunityId:"fixture-rfp",revision:3,ownerId:"fixture-owner",status:"submitted",submittedOn:"2026-12-01",expectedDecisionOn:null,lastFollowUpOn:null,resolvedOn:null,correspondenceRef:"fixture-ref",followUpDays:21},
   actor:{authorized:true,userId:"fixture-owner",mailbox:"owner@example.test"},
@@ -43,3 +43,7 @@ test("ineligible or foreign proposal never reads from Gmail",async()=>{
   assert.equal(reads,0);
  }
 });
+
+function bindingFixture(){const f=fixture();f.record.correspondenceRef=null;return {...f,issuerEmail:f.binding.issuerEmail,evidenceVerified:true};}
+test("binds only independently verified original sent issuer proposal",()=>{const p=prepareOriginalSubmissionBinding(bindingFixture());assert.equal(p.messageId,"m1");assert.equal(p.threadId,"t1");assert.equal(p.issuerEmail,"issuer@example.org");assert.equal(p.verifiedIssuerSubmission,true);});
+for(const [label,change] of [["unverified",f=>f.evidenceVerified=false],["existing binding",f=>f.record.correspondenceRef="prior"],["draft",f=>f.record.status="draft"],["wrong issuer",f=>f.issuerEmail="other@example.org"],["internal review",f=>{f.issuerEmail="darian@helpingpeoplehelp.com";f.original.to=[f.issuerEmail]}],["wrong owner",f=>f.actor.userId="other"],["unsent original",f=>f.original.labels=["DRAFT"]],["stale",f=>f.expectedRevision=2]]) test("binding rejects "+label,()=>{const f=bindingFixture();change(f);assert.throws(()=>prepareOriginalSubmissionBinding(f));});
