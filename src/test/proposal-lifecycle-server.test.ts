@@ -56,3 +56,32 @@ describe("shared proposal persistence",()=>{
   expect((await serveProposalLifecycle(request(proposal),backend,access,now)).status).toBe(503);
  });
 });
+
+describe("independent authorized account shared read and ownership boundary",()=>{
+ it("reads the same stored revision in independent sessions, rejects foreign owner change and stale revision",async()=>{
+  const viewer={...access,actor:"second@example.invalid",account:"second-account"};
+  let state:Record<string,unknown>|null=null;
+  const net=vi.fn(async(input:unknown,init?:RequestInit)=>{
+   const url=String(input);
+   if(url.includes("/rpc/rfp_save_proposal")){
+    const payload=JSON.parse(String(init?.body));
+    if(payload.p_expected_revision!==(state?.revision??0))return Response.json({code:"40001"},{status:400});
+    state=payload.p_record;
+    return Response.json(state);
+   }
+   return rows(state?[{opportunity_id:state.opportunityId,revision:state.revision,record:state}]:[]);
+  });
+  vi.stubGlobal("fetch",net);
+  const owned={...proposal,ownerId:access.account};
+  const saved=await (await serveProposalLifecycle(request(owned),backend,access,now)).json();
+  expect(saved.record.revision).toBe(1);
+  const seen=await (await serveProposalLifecycle(request(undefined,undefined,viewer.account),backend,viewer,now)).json();
+  expect(seen.records).toEqual([saved.record]);
+  const denied=await serveProposalLifecycle(request({...saved.record,ownerId:viewer.account},undefined,viewer.account),backend,viewer,now);
+  expect(denied.status).toBe(403);
+  const stale=await serveProposalLifecycle(request(owned,undefined,viewer.account),backend,viewer,now);
+  expect(stale.status).toBe(409);
+  const final=await (await serveProposalLifecycle(request(undefined),backend,access,now)).json();
+  expect(final.records).toEqual([saved.record]);
+ });
+});
