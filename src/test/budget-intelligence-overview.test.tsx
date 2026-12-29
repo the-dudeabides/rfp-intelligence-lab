@@ -102,7 +102,7 @@ describe("Budget Intelligence Overview", () => {
 
   it("opens the exact expanded detail with a temporary issuer search and no writes", async () => {
     const { fetchMock } = await load(true);
-    fireEvent.click(screen.getByRole("button",{name:"Published ceilings $225K"}));
+    fireEvent.click(screen.getByRole("button",{name:"Total opportunities 5"}));
     expect(screen.getByRole("heading",{name:"All opportunities",level:1})).toBeTruthy();
     expect(screen.getByText("5 matching records")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox",{name:"Search opportunities"}),{target:{value:"The Pew Charitable Trusts"}});

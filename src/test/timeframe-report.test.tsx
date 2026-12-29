@@ -30,10 +30,9 @@ describe("UX-15 project timeframe",()=>{
   expect(projectTimeframe(opportunity,saved)).toBe("February–July 2027");
   expect(visibleManualNote(opportunity,saved)).toBeNull();
   render(<OpportunityReviewCard opportunity={opportunity} data={saved} busy={false} onBudget={vi.fn()} onNote={vi.fn()} onDecision={vi.fn()} onTimeframe={vi.fn()}/>);
-  expect(screen.getByRole("button",{name:"Add Notes"})).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Add Notes"})).toBeNull();
   expect(screen.queryByText(/Period source:/)).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:"Add Notes"}));
-  expect((screen.getByLabelText("Opportunity notes") as HTMLTextAreaElement).value).toBe("");
+  expect(screen.queryByLabelText("Opportunity notes")).toBeNull();
   const ordinary=noteEvent({text:"Confirm workshops"});
   const both={...saved,activity:[...data.activity,[opportunity.id,"1",ordinary,"NOTE-ordinary"],[opportunity.id,"1",evidence,"NOTE-evidence"]]};
   expect(visibleManualNote(opportunity,both)?.note.text).toBe("Confirm workshops");

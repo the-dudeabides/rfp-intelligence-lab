@@ -85,14 +85,14 @@ const writes = (mock: ReturnType<typeof vi.fn>) =>
   mock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === "POST");
 
 describe("Reversible opportunity decisions",()=>{
-  it.each([["Restore","Awaiting your decision","returned to Open Opportunities"],["Decline","Archive","moved to Archive"],["Archive","Archive","moved to Archive"]])("moves a pursued record using %s without another confirmation",async(action,destination,message)=>{
+  it.each([["Restore","Awaiting your decision","returned to Open Opportunities"],["Archive","Archive","moved to Archive"]])("moves a pursued record using %s without another confirmation",async(action,destination,message)=>{
     const data=structuredClone(fixture);
     data.activity.push([id,"7","APP:Pursue","APP-existing"]);
     const {fetchMock}=await setup("recorded-pursue",id,data);
     await screen.findByText("Pursue is recorded in the registry. Opened Pursuit.");
     const menu=screen.getByRole("combobox",{name:"Move to Digest issuer"}) as HTMLSelectElement;
     await waitFor(()=>expect(menu.disabled).toBe(false));
-    expect(Array.from(menu.options).map(o=>o.text)).toEqual(["Move to","Return to Open Opportunities","Decline","Archive"]);
+    expect(Array.from(menu.options).map(o=>o.text)).toEqual(["Move to","Return to Open Opportunities","Archive"]);
     expect(screen.queryByRole("columnheader",{name:"Actions"})).toBeNull();
     fireEvent.change(menu,{target:{value:action}});
     await screen.findByText("Digest issuer "+message+". Prior decisions retained in history.");

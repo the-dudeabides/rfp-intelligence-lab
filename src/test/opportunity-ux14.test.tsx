@@ -44,6 +44,9 @@ describe("UX-14 unified decision review",()=>{
   const controls=within(entry).getAllByRole("button");expect(controls.indexOf(within(entry).getByRole("button",{name:"Pursue"}))).toBeLessThan(controls.indexOf(within(entry).getByRole("button",{name:"Archive"})));expect(controls.indexOf(within(entry).getByRole("button",{name:"Archive"}))).toBeLessThan(controls.indexOf(within(entry).getByRole("button",{name:"Share Pending issuer"})));
   expect(within(entry).getByRole("button",{name:"Share Pending issuer"})).toBeTruthy();
   expect(within(entry).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
+  expect(within(entry).getByRole("link",{name:"View RFP"})).toHaveClass("bg-black");
+  expect(within(entry).getByText("Budget: $25K")).toBeTruthy();
+  expect(within(entry).getByText("Duration: Unknown")).toBeTruthy();
   fireEvent.click(within(entry).getByRole("button",{name:action}));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Awaiting your decision 1"})).toBeTruthy());
   expect(snapshot.activity.at(-1)).toEqual(["RFP-P","1","APP:"+action,"APP-2"]);
@@ -52,7 +55,7 @@ describe("UX-14 unified decision review",()=>{
    await waitFor(()=>expect(within(entry).queryByText("Saving pursue…")).toBeNull());
    await waitFor(()=>expect(within(entry).getByRole("combobox",{name:"Move to Pending issuer"})).toBeEnabled());
   }
-  else {nav("Archive");expect(within(screen.getByRole("table")).getByText("Pending issuer")).toBeTruthy();}
+  else {nav("Archive");expect(within(screen.getByRole("table")).getByText("Pending issuer")).toBeTruthy();nav("Overview");}
   openPending();expect(screen.queryByRole("article",{name:"Review Pending issuer"})).toBeNull();
  });
  it("shows the canonical selection immediately below the review queue and after a fresh mount",async()=>{
