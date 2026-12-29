@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {serveProposalLifecycle} from "@/lib/proposal-lifecycle.server";
-import {emptyProposal} from "@/lib/proposal-lifecycle";
+import {emptyProposal,type ProposalRecord} from "@/lib/proposal-lifecycle";
 const backend={supabaseUrl:"https://example.invalid",supabaseServiceKey:"test-secret"};
 const access={actor:"user@example.invalid",account:"test-account",canWrite:true,canonicalIds:new Set(["rfp-1"])};
 const now=new Date("2026-12-29T17:00:00Z");
@@ -60,7 +60,7 @@ describe("shared proposal persistence",()=>{
 describe("independent authorized account shared read and ownership boundary",()=>{
  it("reads the same stored revision in independent sessions, rejects foreign owner change and stale revision",async()=>{
   const viewer={...access,actor:"second@example.invalid",account:"second-account"};
-  let state:Record<string,unknown>|null=null;
+  let state:ProposalRecord|null=null;
   const net=vi.fn(async(input:unknown,init?:RequestInit)=>{
    const url=String(input);
    if(url.includes("/rpc/rfp_save_proposal")){
