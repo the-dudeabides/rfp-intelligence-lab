@@ -70,3 +70,20 @@ export async function createOriginalThreadDraft({request,repository,connector,to
     return {state:"reconcile-required"};
   }
 }
+
+// The operator must inspect the original issuer submission and confirm evidence
+// independently; a browser text request or a search snippet is never evidence.
+export function prepareOriginalSubmissionBinding({record,actor,original,issuerEmail,evidenceVerified,today,expectedRevision}){
+ requireValid(record && actor && original && evidenceVerified===true);
+ const mailbox=address(actor.mailbox),issuer=address(issuerEmail);
+ requireValid(mailbox && issuer && mailbox!==issuer && !internal.has(issuer.split("@")[1]));
+ requireValid(actor.authorized===true && typeof actor.userId==="string" && actor.userId.length>0 && actor.userId===record.ownerId);
+ requireValid(record.status==="submitted" && !record.correspondenceRef && !record.resolvedOn && Number.isSafeInteger(expectedRevision) && expectedRevision>0 && record.revision===expectedRevision);
+ requireValid(day(today) && day(record.submittedOn) && record.submittedOn<=today);
+ requireValid(typeof original.id==="string" && id.test(original.id) && typeof original.threadId==="string" && id.test(original.threadId));
+ requireValid(original.mailbox===mailbox && address(original.from)===mailbox && Array.isArray(original.labels) && original.labels.includes("SENT") && !original.labels.includes("DRAFT"));
+ requireValid(Array.isArray(original.to) && original.to.map(address).includes(issuer));
+ requireValid(typeof original.subject==="string" && original.subject.length>0 && original.subject.length<=500 && !/[\r\n\x00-\x1f\x7f]/.test(original.subject));
+ requireValid(typeof original.sentAt==="string" && easternDay(original.sentAt)===record.submittedOn);
+ return Object.freeze({opportunityId:record.opportunityId,revision:expectedRevision,ownerId:actor.userId,mailbox,provider:"gmail",messageId:original.id,threadId:original.threadId,issuerEmail:issuer,subject:original.subject,sentAt:original.sentAt,submittedOn:record.submittedOn,verifiedIssuerSubmission:true});
+}
