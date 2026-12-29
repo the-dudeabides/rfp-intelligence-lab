@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { emptyProposal, validateProposal, proposalSummary, type ProposalRecord } from "@/lib/proposal-lifecycle";
+import { emptyProposal, nextProposal, validateProposal, proposalSummary, type ProposalRecord } from "@/lib/proposal-lifecycle";
 import { ProposalLifecycleDashboard } from "./proposal-lifecycle-dashboard";
 import { ProposalLifecycleEditor } from "./proposal-lifecycle-editor";
 
@@ -37,11 +37,12 @@ export function ProposalLifecycleWorkspace({opportunities,eligibleIds,account,to
  const current=records&&selected&&known.has(selected)&&selectable.has(selected)?records.find(r=>r.opportunityId===selected)??emptyProposal(selected):null;
  const save=async(candidate:ProposalRecord,expectedRevision:number)=>{
   if(!canWrite||!current||candidate.opportunityId!==current.opportunityId||candidate.revision!==expectedRevision)throw Error("Proposal edit not authorized");
+  const expected=nextProposal(current,candidate,expectedRevision,today);
   const run=generation.current;
   const response=await fetch("/api/registry/proposals",{method:"POST",headers:{...headers,"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(candidate)});
   if(!response.ok)throw Error("Save not confirmed");
   const saved=validateProposal((await response.json()).record,today);
-  if(run!==generation.current||saved.opportunityId!==candidate.opportunityId||saved.revision!==expectedRevision+1)throw Error("Save receipt not verified");
+  if(run!==generation.current||saved.opportunityId!==candidate.opportunityId||JSON.stringify(saved)!==JSON.stringify(expected))throw Error("Save receipt not verified");
   setRecords(previous=>previous?[...previous.filter(r=>r.opportunityId!==saved.opportunityId),saved]:null);
   return saved;
  };
