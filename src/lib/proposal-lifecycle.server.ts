@@ -49,7 +49,7 @@ export async function serveProposalLifecycle(req:Request,backend:Backend,access:
   const previous=rows[0]??emptyProposal(proposed.opportunityId);
   if(previous.revision!==proposed.revision)return reply({error:"Proposal changed; refresh"},409);
   // Ordinary editor can claim or release its own ownership, never impersonate another account.
-  if(proposed.ownerId!==previous.ownerId&&!(proposed.ownerId===access.account||(proposed.ownerId===null&&previous.ownerId===access.account)))return reply({error:"Invalid owner assignment"},403);
+  if(proposed.ownerId!==previous.ownerId&&!((proposed.ownerId===access.account&&previous.ownerId===null)||(proposed.ownerId===null&&previous.ownerId===access.account)))return reply({error:"Invalid owner assignment"},403);
   // Binding correspondence is reserved for a separately verified provider adapter.
   if(proposed.correspondenceRef!==previous.correspondenceRef)return reply({error:"Correspondence must be verified separately"},403);
   if(proposed.lastFollowUpOn!==previous.lastFollowUpOn)return reply({error:"Follow-up recording requires verified correspondence"},403);
