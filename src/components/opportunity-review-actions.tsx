@@ -1,13 +1,14 @@
 import { VIEW_RFP_LABEL } from "@/lib/rfp-link-label";
 import { OpportunityShare } from "@/components/opportunity-share";
-import { decisionOrder } from "@/lib/opportunity-decision-controls";
+import { displayReviewDeadline } from "@/lib/opportunity-review";
 import { allowedDecisionActions, evidenceFor, safeUrl, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
 
+const sourceButton="inline-flex rounded-lg border border-slate-950 bg-black px-3 py-2 text-sm font-semibold !text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2";
 const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-40";
 
 // Prefer an explicitly associated solicitation document; a registry URL alone
 // is an official-source fallback, not proof that a downloadable RFP exists.
-export function OpportunitySourceLink({opportunity:o,data,className=button}:{opportunity:Opportunity;data:Registry;className?:string}){
+export function OpportunitySourceLink({opportunity:o,data,className=sourceButton}:{opportunity:Opportunity;data:Registry;className?:string}){
  if(o.id==="RFP-LAWYERING-202611-STRATEGY")return <span className="text-sm text-amber-200">Solicitation unavailable · recorded deadline passed</span>;
  const shasta=o.id==="RFP-SHASTA-27-12";
  const official=shasta?"https://procurement.opengov.com/portal/shastaca/projects/317025":safeUrl(o.url);
@@ -22,6 +23,8 @@ export function OpportunitySourceLink({opportunity:o,data,className=button}:{opp
  </div>;
 }
 
+export function DeadlineBadge({raw}:{raw:string}){const label=displayReviewDeadline(raw);return <span className="inline-flex rounded-md bg-black px-2 py-1 text-sm font-semibold !text-white" title={label} aria-label={label}>{label.replace(" (time unverified)","")}</span>;}
+
 // Show the canonical selection independently of temporary write availability.
 export function RecordedDecision({opportunity:o,fallback="None recorded"}:{opportunity:Opportunity;fallback?:string}){
  const selected=!!o.decision&&o.decision!=="Restore";
@@ -33,7 +36,7 @@ export function ReviewDecisionButtons({opportunity:o,data,now,busy,onDecision,on
  const disabled=!data.writable||busy||data.integrityIssues.length>0;
  const review=allowed.includes("Pursue");
  return <>
+  {review?(["Pursue","Archive"] as const).map(action=>allowed.includes(action)&&<button key={action} aria-pressed={o.decision===action} className={className+(o.decision===action?" border-emerald-500 bg-emerald-100 text-emerald-900 font-semibold hover:bg-emerald-100":" disabled:opacity-40")} style={o.decision===action?{opacity:1}:undefined} disabled={disabled||o.decision===action} onClick={()=>{if(o.decision!==action&&allowedDecisionActions(o,new Date()).includes(action))onDecision(o.id,action);}}>{action}</button>):allowed.includes("Restore")&&onRestore&&<button className={className+" disabled:opacity-40"} disabled={disabled} title="Return to open review" onClick={()=>onRestore(o.id,"Restore")}>Restore</button>}
   {data.shareEnabled&&<OpportunityShare opportunity={o} className={className}/>}
-  {review?decisionOrder.map(action=>action==="Auto-Pursue"?<button key={action} className={className+" disabled:opacity-40"} disabled title="Automated pursuit is deferred pending approval controls">{action}</button>:allowed.includes(action)&&<button key={action} aria-pressed={o.decision===action} className={className+(o.decision===action?" border-emerald-500 bg-emerald-100 text-emerald-900 font-semibold hover:bg-emerald-100":" disabled:opacity-40")} style={o.decision===action?{opacity:1}:undefined} disabled={disabled||o.decision===action} onClick={()=>{if(o.decision!==action&&allowedDecisionActions(o,new Date()).includes(action))onDecision(o.id,action);}}>{action}</button>):allowed.includes("Restore")&&onRestore&&<button className={className+" disabled:opacity-40"} disabled={disabled} title="Return to open review" onClick={()=>onRestore(o.id,"Restore")}>Restore</button>}
  </>;
 }

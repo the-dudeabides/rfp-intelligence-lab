@@ -17,7 +17,8 @@ describe("UX-22 authenticated workspace",()=>{
   expect(screen.queryByRole("article",{name:"Review Unclassified"})).toBeNull();
   expect(screen.queryByRole("article",{name:"Review Market-only"})).toBeNull();
   expect(screen.queryByRole("article",{name:"Review Fixed"})).toBeNull();
-  expect(within(screen.getByRole("article",{name:"Review Needs-check-0"})).getByRole("button",{name:"Filter by Verification required"})).toBeTruthy();
+  expect(within(screen.getByRole("article",{name:"Review Needs-check-0"})).queryByRole("button",{name:"Filter by Verification required"})).toBeNull();
+  expect(screen.getByRole("combobox",{name:"Research status"})).toHaveValue("verification");
  });
  it("does not reveal operational navigation until registry authentication succeeds",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(null,{status:401})));render(<RfpWorkspace operatorMode/>);
