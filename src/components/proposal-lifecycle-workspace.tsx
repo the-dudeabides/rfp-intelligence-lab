@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { emptyProposal, nextProposal, validateProposal, proposalSummary, type ProposalRecord } from "@/lib/proposal-lifecycle";
 import { ProposalLifecycleDashboard } from "./proposal-lifecycle-dashboard";
 import { ProposalLifecycleEditor } from "./proposal-lifecycle-editor";
+import { ProposalGmailHandoff } from "./proposal-gmail-handoff";
 
 type Identity={id:string;issuer:string};
 export function ProposalLifecycleWorkspace({opportunities,eligibleIds,account,today}:{opportunities:readonly Identity[];eligibleIds:readonly string[];account:string;today:string}){
@@ -54,7 +55,7 @@ export function ProposalLifecycleWorkspace({opportunities,eligibleIds,account,to
   {records&&<div className="space-y-3"><label className="block">Select a proposal or pursued opportunity<select aria-label="Select proposal" className="block w-full rounded border bg-background p-2" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select an opportunity</option>{choices.map(o=><option value={o.id} key={o.id}>{o.issuer} ({records.some(r=>r.opportunityId===o.id)?"tracked":"not yet tracked"})</option>)}</select></label>
    {!canWrite&&<p role="status">Read-only proposal access.</p>}
    {current&&canWrite&&<ProposalLifecycleEditor key={current.opportunityId+":"+current.revision+":"+refresh} record={current} today={today} account={account} save={save}/>}
-   {current?.status==="submitted"&&<p className="text-sm">Original-thread follow-up drafting remains unavailable until a verified mailbox connection is authorized. No email is sent from this workspace.</p>}
+   {current?.status==="submitted"&&<ProposalGmailHandoff key={current.opportunityId+":"+current.revision+":"+account+":"+today} record={current} account={account} today={today} canWrite={canWrite}/> }
   </div>}
  </section>;
 }
