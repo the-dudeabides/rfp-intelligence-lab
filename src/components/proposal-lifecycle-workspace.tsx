@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from "react";
+import { emptyProposal, validateProposal, proposalSummary, type ProposalRecord } from "@/lib/proposal-lifecycle";
+import { ProposalLifecycleDashboard } from "./proposal-lifecycle-dashboard";
+import { ProposalLifecycleEditor } from "./proposal-lifecycle-editor";
+
+type Identity={id:string;issuer:string};
+export function ProposalLifecycleWorkspace({opportunities,eligibleIds,account,today}:{opportunities:readonly Identity[];eligibleIds:readonly string[];account:string;today:string}){
+ const [records,setRecords]=useState<ProposalRecord[]|null>(null);
+ const [canWrite,setCanWrite]=useState(false);
+ const [selected,setSelected]=useState("");
+ const [refresh,setRefresh]=useState(0);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState("");
+ const generation=useRef(0);
+ const known=new Set(opportunities.map(o=>o.id));
+ const selectable=new Set([...eligibleIds,...(records??[]).map(r=>r.opportunityId)]);
+ const choices=opportunities.filter(o=>selectable.has(o.id)).sort((a,b)=>a.issuer.localeCompare(b.issuer));
+ const headers={"X-RFP-Preference-Account":account};
+ useEffect(()=>{
+  const controller=new AbortController();const run=++generation.current;
+  setLoading(true);setRecords(null);setCanWrite(false);setError("");
+  void (async()=>{
+   try{
+    const response=await fetch("/api/registry/proposals",{headers:{"X-RFP-Preference-Account":account},credentials:"same-origin",cache:"no-store",signal:controller.signal});
+    if(!response.ok)throw Error();
+    const body=await response.json();
+    if(!Array.isArray(body.records)||typeof body.canWrite!=="boolean")throw Error();
+    const checked=body.records.map((r:unknown)=>validateProposal(r,today)) as ProposalRecord[];
+    if(checked.some(r=>r.revision<1))throw Error();
+    proposalSummary(checked,today);
+    if(run===generation.current&&!controller.signal.aborted){setRecords(checked);setCanWrite(body.canWrite);}
+   }catch{if(!controller.signal.aborted&&run===generation.current)setError("Proposal storage unavailable; no local fallback or inferred records.");}
+   finally{if(!controller.signal.aborted&&run===generation.current)setLoading(false);}
+  })();
+  return ()=>{controller.abort();generation.current++;};
+ },[account,today,refresh]);
+ const current=records&&selected&&known.has(selected)&&selectable.has(selected)?records.find(r=>r.opportunityId===selected)??emptyProposal(selected):null;
+ const save=async(candidate:ProposalRecord,expectedRevision:number)=>{
+  if(!canWrite||!current||candidate.opportunityId!==current.opportunityId||candidate.revision!==expectedRevision)throw Error("Proposal edit not authorized");
+  const run=generation.current;
+  const response=await fetch("/api/registry/proposals",{method:"POST",headers:{...headers,"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(candidate)});
+  if(!response.ok)throw Error("Save not confirmed");
+  const saved=validateProposal((await response.json()).record,today);
+  if(run!==generation.current||saved.opportunityId!==candidate.opportunityId||saved.revision!==expectedRevision+1)throw Error("Save receipt not verified");
+  setRecords(previous=>previous?[...previous.filter(r=>r.opportunityId!==saved.opportunityId),saved]:null);
+  return saved;
+ };
+ return <section className="mt-6 space-y-4 rounded-xl border p-4" aria-label="Shared proposal workspace">
+  <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Proposals</h2><button type="button" className="rounded border px-3 py-2" disabled={loading} onClick={()=>setRefresh(n=>n+1)}>Refresh proposals</button></div>
+  {loading&&<p role="status">Loading shared proposals…</p>}
+  {error&&<p role="alert">{error}</p>}
+  {!loading&&<ProposalLifecycleDashboard records={records} opportunities={opportunities} today={today}/>}
+  {records&&<div className="space-y-3"><label className="block">Select a proposal or pursued opportunity<select aria-label="Select proposal" className="block w-full rounded border bg-background p-2" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select an opportunity</option>{choices.map(o=><option value={o.id} key={o.id}>{o.issuer} ({records.some(r=>r.opportunityId===o.id)?"tracked":"not yet tracked"})</option>)}</select></label>
+   {!canWrite&&<p role="status">Read-only proposal access.</p>}
+   {current&&canWrite&&<ProposalLifecycleEditor key={current.opportunityId+":"+current.revision+":"+refresh} record={current} today={today} account={account} save={save}/>}
+   {current?.status==="submitted"&&<p className="text-sm">Original-thread follow-up drafting remains unavailable until a verified mailbox connection is authorized. No email is sent from this workspace.</p>}
+  </div>}
+ </section>;
+}
