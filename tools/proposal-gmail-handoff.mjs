@@ -18,8 +18,8 @@ const easternDay = value => {
 // Only a trusted repository/operator bridge may supply the private binding.
 // Binding must represent inspected recipient-side submission evidence, not an
 // internal review, draft, portal-only bid, or guessed thread.
-export function planOriginalThreadDraft({record,binding,actor,original,today,expectedRevision}) {
-  requireValid(record && binding && actor && original);
+function preflight({record,binding,actor,today,expectedRevision}) {
+  requireValid(record && binding && actor);
   const issuer=address(binding.issuerEmail), mailbox=address(actor.mailbox);
   requireValid(mailbox && issuer && mailbox!==issuer && !internal.has(issuer.split("@")[1]));
   requireValid(actor.authorized===true && actor.userId===record.ownerId && actor.userId===binding.ownerId);
@@ -28,17 +28,23 @@ export function planOriginalThreadDraft({record,binding,actor,original,today,exp
   requireValid(record.status==="submitted" && record.revision===expectedRevision && Number.isSafeInteger(expectedRevision) && expectedRevision>0);
   requireValid(day(today) && day(record.submittedOn) && record.submittedOn<=today && record.submittedOn===binding.submittedOn);
   requireValid(!record.resolvedOn);
-  requireValid(original.mailbox===mailbox && address(original.from)===mailbox && Array.isArray(original.labels) && original.labels.includes("SENT") && !original.labels.includes("DRAFT"));
-  requireValid(id.test(binding.messageId??"") && id.test(binding.threadId??"") && original.id===binding.messageId && original.threadId===binding.threadId);
-  requireValid(Array.isArray(original.to) && original.to.map(address).includes(issuer));
-  requireValid(typeof original.subject==="string" && original.subject.length>0 && original.subject.length<=500 && !/[\r\n\x00-\x1f\x7f]/.test(original.subject) && original.subject===binding.subject);
-  requireValid(easternDay(original.sentAt)===record.submittedOn);
+  requireValid(typeof binding.messageId==="string" && typeof binding.threadId==="string" && id.test(binding.messageId) && id.test(binding.threadId));
   const last=record.lastFollowUpOn, expected=record.expectedDecisionOn;
   requireValid(last==null || (day(last) && last>=record.submittedOn && last<=today));
   requireValid(expected==null || (day(expected) && expected>=record.submittedOn));
   requireValid(Number.isInteger(record.followUpDays) && record.followUpDays>=1 && record.followUpDays<=90);
   const dueOn=expected && (!last || expected>last) ? expected : new Date(Date.parse((last??record.submittedOn)+"T00:00:00Z")+record.followUpDays*86400000).toISOString().slice(0,10);
   requireValid(day(dueOn) && dueOn<=today);
+  return {issuer,mailbox,dueOn};
+}
+export function planOriginalThreadDraft({record,binding,actor,original,today,expectedRevision}) {
+  const {issuer,mailbox,dueOn}=preflight({record,binding,actor,today,expectedRevision});
+  requireValid(original);
+  requireValid(original.mailbox===mailbox && address(original.from)===mailbox && Array.isArray(original.labels) && original.labels.includes("SENT") && !original.labels.includes("DRAFT"));
+  requireValid(original.id===binding.messageId && original.threadId===binding.threadId);
+  requireValid(Array.isArray(original.to) && original.to.map(address).includes(issuer));
+  requireValid(typeof original.subject==="string" && original.subject.length>0 && original.subject.length<=500 && !/[\r\n\x00-\x1f\x7f]/.test(original.subject) && original.subject===binding.subject);
+  requireValid(easternDay(original.sentAt)===record.submittedOn);
   return Object.freeze({key:JSON.stringify([record.opportunityId,dueOn]),opportunityId:record.opportunityId,revision:expectedRevision,ref:binding.ref,ownerId:actor.userId,mailbox,threadId:binding.threadId,messageId:binding.messageId,recipient:issuer,subject:/^re:/i.test(original.subject)?original.subject:"Re: "+original.subject,body:"Hello,\n\nI wanted to follow up on our proposal and check whether there is an update on the selection timeline. Please let us know if you need any additional information or have any questions.\n\nThank you,\nHelping People Help"});
 }
 // The repository must implement durable atomic reservation against current
@@ -47,6 +53,7 @@ export function planOriginalThreadDraft({record,binding,actor,original,today,exp
 // message read and createDraft. No automatic retry or follow-up status update.
 export async function createOriginalThreadDraft({request,repository,connector,today}) {
   const snapshot=await repository.readAuthorized(request);
+  preflight({...snapshot,today,expectedRevision:request.expectedRevision});
   const original=await connector.readMessage(snapshot.binding.messageId);
   const plan=planOriginalThreadDraft({...snapshot,original,today,expectedRevision:request.expectedRevision});
   const reservation=await repository.reserveCurrent(plan);
