@@ -35,8 +35,8 @@ describe("shared proposal persistence",()=>{
   vi.stubGlobal("fetch",net);
   const response=await serveProposalLifecycle(request(proposed),backend,access,now);
   expect(response.status).toBe(200);expect(await response.json()).toEqual({record:saved});
-  expect(String(net.mock.calls[1][0])).toContain("/rpc/rfp_save_proposal");
-  expect(JSON.parse(net.mock.calls[1][1].body)).toEqual({p_opportunity_id:"rfp-1",p_expected_revision:0,p_record:saved,p_actor:access.actor});
+  expect(String(net.mock.calls[1]![0])).toContain("/rpc/rfp_save_proposal");
+  expect(JSON.parse(net.mock.calls[1]![1].body)).toEqual({p_opportunity_id:"rfp-1",p_expected_revision:0,p_record:saved,p_actor:access.actor});
  });
  it("rejects unverified correspondence and impersonation",async()=>{
   const net=vi.fn().mockImplementation(()=>Promise.resolve(rows([])));vi.stubGlobal("fetch",net);
