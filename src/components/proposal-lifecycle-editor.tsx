@@ -6,7 +6,7 @@ const labels:Record<ProposalStatus,string>={draft:"In development",submitted:"Su
 const allowed:Record<ProposalStatus,readonly ProposalStatus[]>={draft:["draft","submitted","withdrawn"],submitted:["submitted","won","lost","withdrawn"],won:["won"],lost:["lost"],withdrawn:["withdrawn"]};
 // Controlled editor: a real authenticated repository owns persistence and revision.
 // Mount with key=opportunityId+revision; never mount for unknown/unavailable data.
-export function ProposalLifecycleEditor({record,today,save}:{record:ProposalRecord;today:string;save:SaveProposal}) {
+export function ProposalLifecycleEditor({record,today,save,account}:{record:ProposalRecord;today:string;save:SaveProposal;account?:string}) {
  const [value,setValue]=useState(record);
  const [busy,setBusy]=useState(false);
  const [uncertain,setUncertain]=useState(false);
@@ -38,6 +38,7 @@ export function ProposalLifecycleEditor({record,today,save}:{record:ProposalReco
    <label>Actual submission date<input type="date" max={today} value={value.submittedOn??""} disabled={Boolean(record.submittedOn)||value.status==="draft"} onChange={e=>patch({submittedOn:e.target.value||null})} className="block w-full rounded border bg-background p-2"/></label>
    <label>Expected decision date<input type="date" min={value.submittedOn??undefined} value={value.expectedDecisionOn??""} onChange={e=>patch({expectedDecisionOn:e.target.value||null})} className="block w-full rounded border bg-background p-2"/></label>
    {resolving&&<label>Outcome date<input type="date" min={value.submittedOn??undefined} max={today} value={value.resolvedOn??""} onChange={e=>patch({resolvedOn:e.target.value||null})} className="block w-full rounded border bg-background p-2"/></label>}
+   {account&&<label>Owner<select value={value.ownerId===account?"self":value.ownerId?"other":"none"} onChange={e=>patch({ownerId:e.target.value==="self"?account:null})} className="block w-full rounded border bg-background p-2"><option value="none" disabled={Boolean(record.ownerId&&record.ownerId!==account)}>Unassigned</option><option value="self">Me</option>{record.ownerId&&record.ownerId!==account&&<option value="other" disabled>Another authorized team member</option>}</select></label>}
    <label>Follow-up interval (days)<input type="number" min={1} max={90} value={value.followUpDays} onChange={e=>patch({followUpDays:Number(e.target.value)})} className="block w-full rounded border bg-background p-2"/></label>
    <button type="submit" className="rounded border px-3 py-2">Save proposal</button>
   </fieldset>
