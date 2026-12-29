@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { nextProposal, type ProposalRecord, type ProposalStatus } from "@/lib/proposal-lifecycle";
+import { nextProposal, validateProposal, type ProposalRecord, type ProposalStatus } from "@/lib/proposal-lifecycle";
 
 type SaveProposal=(candidate:ProposalRecord,expectedRevision:number)=>Promise<ProposalRecord>;
 const labels:Record<ProposalStatus,string>={draft:"In development",submitted:"Submitted / awaiting decision",won:"Won",lost:"Lost",withdrawn:"Withdrawn"};
@@ -9,28 +9,31 @@ const allowed:Record<ProposalStatus,readonly ProposalStatus[]>={draft:["draft","
 export function ProposalLifecycleEditor({record,today,save}:{record:ProposalRecord;today:string;save:SaveProposal}) {
  const [value,setValue]=useState(record);
  const [busy,setBusy]=useState(false);
+ const [uncertain,setUncertain]=useState(false);
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
  const terminal=["won","lost","withdrawn"].includes(record.status);
  const resolving=["won","lost","withdrawn"].includes(value.status);
  const patch=(p:Partial<ProposalRecord>)=>{setValue(v=>({...v,...p}));setMessage("");setError("");};
  const submit=async()=>{
-  if(busy)return;
+  if(busy||uncertain)return;
   setBusy(true);setError("");setMessage("");
+  let attempted=false;
   try{
    const candidate=nextProposal(record,value,record.revision,today);
    // Transport submits the existing revision and proposed values; the gateway
    // performs the same validation and atomically increments the revision.
-   const persisted=await save(value,record.revision);
-   if(persisted.opportunityId!==candidate.opportunityId||persisted.revision!==candidate.revision)throw Error("Save receipt not verified; refresh before retrying.");
+   attempted=true;
+   const persisted=validateProposal(await save(value,record.revision),today);
+   if(JSON.stringify(persisted)!==JSON.stringify(candidate))throw Error("Save receipt not verified; refresh before retrying.");
    setValue(persisted);setMessage("Proposal record saved.");
-  }catch(e){setError(e instanceof Error?e.message:"Save not confirmed; refresh before retrying.");}
+  }catch(e){if(attempted){setUncertain(true);setError("Save not confirmed. Refresh the authoritative record before retrying.");}else setError(e instanceof Error?e.message:"Invalid proposal record.");}
   finally{setBusy(false);}
  };
  return <form aria-label="Edit proposal lifecycle" className="space-y-3" onSubmit={e=>{e.preventDefault();void submit();}}>
   <h3 className="font-semibold">Proposal details</h3>
   {terminal&&<p>Recorded outcomes are closed. Corrections require a separately audited workflow.</p>}
-  <fieldset disabled={busy||terminal||value.revision!==record.revision} className="grid gap-3 sm:grid-cols-2">
+  <fieldset disabled={busy||uncertain||terminal||value.revision!==record.revision} className="grid gap-3 sm:grid-cols-2">
    <label>Status<select value={value.status} onChange={e=>patch({status:e.target.value as ProposalStatus,resolvedOn:null})} className="block w-full rounded border bg-background p-2">{allowed[record.status].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>
    <label>Actual submission date<input type="date" max={today} value={value.submittedOn??""} disabled={Boolean(record.submittedOn)||value.status==="draft"} onChange={e=>patch({submittedOn:e.target.value||null})} className="block w-full rounded border bg-background p-2"/></label>
    <label>Expected decision date<input type="date" min={value.submittedOn??undefined} value={value.expectedDecisionOn??""} onChange={e=>patch({expectedDecisionOn:e.target.value||null})} className="block w-full rounded border bg-background p-2"/></label>
