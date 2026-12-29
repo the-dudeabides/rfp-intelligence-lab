@@ -35,3 +35,11 @@ function harness({response,throwCreate=false,throwReceipt=false,reserved=true}={
 test("connector call is strictly a draft in exact message, no CC/BCC or send",async()=>{const h=harness();assert.deepEqual(await h.run(),{state:"draft-created",draftId:"draft1"});const args=h.calls.find(c=>c[0]==="draft")[1];assert.equal(args.reply_message_id,"m1");assert.equal(args.to,"issuer@example.org");assert.equal(args.subject,"Re: Proposal submission");assert.equal(args.cc,undefined);assert.equal(args.bcc,undefined);assert.deepEqual(h.calls.map(c=>c[0]),["read","reserve","draft","receipt"]);});
 test("duplicate/stale reservation no external draft",async()=>{const h=harness({reserved:false});assert.equal((await h.run()).state,"blocked");assert.deepEqual(h.calls.map(c=>c[0]),["read","reserve"]);});
 for(const [name,opts] of [["timeout",{throwCreate:true}],["wrong thread",{response:{id:"draft1",message:{thread_id:"other",label_ids:["DRAFT"]}}}],["sent label",{response:{id:"draft1",message:{thread_id:"t1",label_ids:["DRAFT","SENT"]}}}],["missing receipt",{response:{}}],["failed receipt write",{throwReceipt:true}]])test("fail closed on "+name,async()=>{const h=harness(opts);assert.equal((await h.run()).state,"reconcile-required");assert.equal(h.calls.filter(c=>c[0]==="draft").length,1);assert.equal(h.calls.at(-1)[0],"uncertain");});
+
+test("ineligible or foreign proposal never reads from Gmail",async()=>{
+ for(const update of [f=>f.record.expectedDecisionOn="2027-01-15",f=>f.actor.authorized=false,f=>f.binding.ownerId="other"]){
+  const f=fixture();update(f);let reads=0;
+  await assert.rejects(createOriginalThreadDraft({request:{expectedRevision:3},repository:{readAuthorized:async()=>f},connector:{readMessage:async()=>{reads++;return f.original;}},today:f.today}));
+  assert.equal(reads,0);
+ }
+});
