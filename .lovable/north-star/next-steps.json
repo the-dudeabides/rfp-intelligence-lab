@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "run_id": "01a2c2f5-b884-7577-9279-0727cd56e331",
+  "refreshed_at": "2026-12-29T18:01:38.622658644Z",
+  "nudged_at": "2026-12-29T17:31:49.207Z",
+  "title": "Next steps toward bid teams winning RFPs that fit",
+  "period": "December 22 to December 29, 2026",
+  "window": {
+    "from": "2026-12-22",
+    "to": "2026-12-29",
+    "visits": 3
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "run-deep-security-check",
+      "lane": "launch",
+      "title": "Check that only your signed-in team can reach the registry",
+      "status": "open",
+      "problem": "Nobody has yet checked that outsiders can't reach your team's records",
+      "cause": "Your team signs in with Google and records Pursue and Decline decisions, but no full security check has ever run on the app.",
+      "kind": "change",
+      "source": "security-scan",
+      "cta": "Run a security check",
+      "change": "Run a full security check of sign-in, decisions and saved filters, so your team can trust who sees what.",
+      "message": "Run a deep security check of my app: my team signs in with Google and records decisions on opportunities, and no deep scan has ever run. Step run-deep-security-check in .lovable/north-star/next-steps.json.",
+      "context": "Last deep security scan: never. The app signs people in with an allowlist of Google accounts, writes decisions to the opportunity registry and keeps saved filter presets per account. Use the deep security scan; fix what it finds before other work. No open Project monitoring findings at the time of this refresh."
+    },
+    {
+      "id": "check-app-for-bugs",
+      "lane": "launch",
+      "title": "Have the app checked for bugs",
+      "status": "open",
+      "problem": "The app hasn't had a bug check yet",
+      "cause": "No bug check has run since the app was built. A check looks through the app and lists what is broken, so you can pick what to fix.",
+      "kind": "change",
+      "source": "qa-review",
+      "cta": "Check the app for bugs",
+      "change": "Run a bug check across the dashboard and opportunity pages, then choose which problems to fix.",
+      "message": "Check my app for bugs and list what you find so I can choose what to fix. Step check-app-for-bugs in .lovable/north-star/next-steps.json.",
+      "context": "QA review status: never ran, due; 354 files in the project. The app signs people in and keeps data. Use the check-for-bugs skill. The newest change, the Phase 1 dashboard and opportunity update of 2026-12-29, is not yet published."
+    }
+  ]
+}
