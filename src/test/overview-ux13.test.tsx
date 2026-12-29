@@ -15,15 +15,15 @@ async function load(){const fetcher=vi.fn().mockResolvedValue(Response.json(fixt
 const nav=(name:string)=>fireEvent.click(within(screen.getByRole("navigation",{name:"Workspace"})).getByRole("button",{name}));
 const due=()=>document.getElementById("due-soon")!;
 describe("UX-13 Overview command center",()=>{
- it("shows only the six KPI cards followed by the urgent agenda; deadlines are ordered and include current decisions",async()=>{
+ it("shows only the three KPI cards followed by the urgent agenda; deadlines are ordered and include current decisions",async()=>{
   await load();
-  expect(document.querySelectorAll(".rfp-dashboard-card")).toHaveLength(6);
+  expect(document.querySelectorAll(".rfp-dashboard-card")).toHaveLength(3);
   expect(document.querySelector(".rfp-dashboard-card")!.compareDocumentPosition(due())&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   for(const title of ["Budget Intelligence","Pipeline composition","Published ceilings","Awaiting your decision","In pursuit"])expect(screen.queryByRole("heading",{name:title})).toBeNull();
   const summaries=within(due()).getAllByRole("article").map(s=>s.textContent);
   expect(summaries).toHaveLength(2);
-  expect(summaries[0]).toContain("Same issuer");expect(summaries[0]).toContain("Awaiting your decision");
-  expect(summaries[1]).toContain("Pursued issuer");expect(summaries[1]).toContain("In pursuit");
+  expect(summaries[0]).toContain("Same issuer");expect(summaries[0]).not.toContain("Awaiting your decision");
+  expect(summaries[1]).toContain("Pursued issuer");expect(summaries[1]).toContain("Pursue");
   expect(due().querySelectorAll("[data-urgency=urgent]")).toHaveLength(1);
   expect(due().querySelectorAll("[data-urgency=soon]")).toHaveLength(1);
   // The old pilot price calculator and research brief must not render even
@@ -39,26 +39,26 @@ describe("UX-13 Overview command center",()=>{
   expect(within(entry).queryByRole("button",{name:"Open Same issuer in Opportunities"})).toBeNull();
   await waitFor(()=>expect(within(entry).getByText("Suggested roles and responsibilities")).toBeTruthy());
  });
- it("remembers collapsed sections, and the deadline KPI reopens and focuses the agenda",async()=>{
+ it("remembers collapsed sections, and the agenda remains independently collapsible",async()=>{
   const ui=await load();const toggle=()=>within(due()).getByRole("button",{name:"Due within 7 days"});
   expect(toggle()).toHaveAttribute("aria-expanded","true");fireEvent.click(toggle());
   expect(toggle()).toHaveAttribute("aria-expanded","false");
   expect(document.getElementById("due-soon-content")).not.toBeVisible();
   nav("Archive");nav("Overview");expect(toggle()).toHaveAttribute("aria-expanded","false");
   ui.unmount();await load();await waitFor(()=>expect(toggle()).toHaveAttribute("aria-expanded","false"));
-  fireEvent.click(screen.getByRole("button",{name:"Due within 7 days 2"}));expect(toggle()).toHaveAttribute("aria-expanded","true");expect(document.activeElement).toBe(due());
+  fireEvent.click(toggle());expect(toggle()).toHaveAttribute("aria-expanded","true");
  });
- it("opens only exact comparable ceilings; cards reopen collapsed destination and preserve original evidence",async()=>{
+ it("opens exact total opportunities including archive; cards reopen collapsed destination and preserve evidence",async()=>{
   const {fetcher}=await load();nav("Opportunities");
   fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
   fireEvent.click(screen.getByRole("button",{name:"Opportunity records"}));
   expect(document.getElementById("records-Opportunities-content")).not.toBeVisible();
-  nav("Overview");fireEvent.click(screen.getByRole("button",{name:"Published ceilings $55K"}));
-  expect(screen.getByRole("heading",{level:1,name:"Published ceilings"})).toBeTruthy();
+  nav("Overview");fireEvent.click(screen.getByRole("button",{name:"Total opportunities 4"}));
+  expect(screen.getByRole("heading",{level:1,name:"All opportunities"})).toBeTruthy();
   expect(screen.getByRole("button",{name:"Opportunity records"})).toHaveAttribute("aria-expanded","true");
-  expect(screen.getByText("2 matching records")).toBeTruthy();
-  expect(within(screen.getByRole("table")).queryByText("Pursued issuer")).toBeNull();
-  expect(within(screen.getByRole("table")).queryByText("Expired issuer")).toBeNull();
+  expect(screen.getByText("4 matching records")).toBeTruthy();
+  expect(within(screen.getByRole("table")).getByText("Pursued issuer")).toBeTruthy();
+  expect(within(screen.getByRole("table")).getByText("Expired issuer")).toBeTruthy();
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
  it("shows every due record without the pending queue’s five-card cap",async()=>{
@@ -67,7 +67,7 @@ describe("UX-13 Overview command center",()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(snapshot)));
   render(<RfpWorkspace/>);await screen.findByText("Connected");
   expect(within(due()).getAllByRole("article")).toHaveLength(8);
-  expect(screen.getByRole("button",{name:"Due within 7 days 8"})).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Due within 7 days 8"})).toBeNull();
   expect(within(due()).queryByRole("button",{name:/Show all .* opportunities/})).toBeNull();
  });
  it("renders identical full opportunity cards in the dashboard and Opportunities, including pursuits",async()=>{

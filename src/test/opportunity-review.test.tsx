@@ -45,7 +45,8 @@ describe("opportunity review",()=>{
   const onBudget=vi.fn().mockResolvedValue(true);
   render(<OpportunityReviewCard opportunity={opportunity} data={data} onBudget={onBudget} onNote={vi.fn()} onDecision={vi.fn()} busy={false}/>);
   expect(screen.getByRole("link",{name:"View RFP"}).getAttribute("href")).toBe(opportunity.url);
-  expect((screen.getByRole("button",{name:"Auto-Pursue"}) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole("button",{name:"Auto-Pursue"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Decline"})).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Edit budget"}));
   fireEvent.change(screen.getByLabelText("Reported budget (USD)"),{target:{value:"80000"}});
   fireEvent.change(screen.getByLabelText("Source or conversation note"),{target:{value:"Issuer call"}});

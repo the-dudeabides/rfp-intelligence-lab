@@ -77,12 +77,12 @@ afterEach(() => {
 });
 
 describe("Budget Intelligence Overview", () => {
-  it("removes the aggregate budget intelligence and pipeline panels while retaining the ceiling metric", async () => {
+  it("removes the aggregate budget intelligence and pipeline panels and redundant ceiling metric", async () => {
     await load(true);
     expect(screen.queryByLabelText("Budget Intelligence overview")).toBeNull();
     expect(screen.queryByRole("heading",{name:"Pipeline composition"})).toBeNull();
     expect(screen.queryByRole("heading",{name:"Published ceilings"})).toBeNull();
-    expect(screen.getByRole("button",{name:"Published ceilings $225K"})).toBeTruthy();
+    expect(screen.queryByRole("button",{name:/Published ceilings/})).toBeNull();
   });
 
   it("keeps every dashboard KPI tied to canonical records when no pilot IDs are present", async () => {
@@ -92,19 +92,18 @@ describe("Budget Intelligence Overview", () => {
 
     expect(kpi("Total opportunities")).toBe("Total opportunities2");
     expect(kpi("In pursuit")).toBe("In pursuit0");
-    expect(kpi("Archived / expired")).toBe("Archived / expired0");
+    expect(screen.queryByRole("button",{name:/Archived \/ expired/})).toBeNull();
     expect(kpi("Awaiting your decision")).toBe("Awaiting your decision2");
-    expect(kpi("Published ceilings")).toBe("Published ceilings$225K");
-    expect(kpi("Due within 7 days")).toBe("Due within 7 days0");
-    expect(kpi("Published ceilings")).not.toContain("425,000");
+    expect(document.querySelectorAll(".rfp-dashboard-card")).toHaveLength(3);
+    expect(screen.getByRole("button",{name:"Due within 7 days"})).toBeTruthy();
     expect(screen.queryByLabelText("5 exact-ID opportunities")).toBeNull();
     expect(JSON.stringify(fixture)).toBe(snapshot);
   });
 
   it("opens the exact expanded detail with a temporary issuer search and no writes", async () => {
     const { fetchMock } = await load(true);
-    fireEvent.click(screen.getByRole("button",{name:"Published ceilings $225K"}));
-    expect(screen.getByRole("heading",{name:"Published ceilings",level:1})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Total opportunities 5"}));
+    expect(screen.getByRole("heading",{name:"All opportunities",level:1})).toBeTruthy();
     expect(screen.getByText("5 matching records")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox",{name:"Search opportunities"}),{target:{value:"The Pew Charitable Trusts"}});
     expect(screen.getByText("1 matching records")).toBeTruthy();
@@ -120,7 +119,7 @@ describe("Budget Intelligence Overview", () => {
       .filter((button) =>
         ["Pursue", "Auto-Pursue", "Decline", "Archive"].includes(button.textContent ?? ""),
       );
-    expect(decisionButtons.map(b=>b.textContent)).toEqual(["Pursue","Auto-Pursue","Decline","Archive"]);
+    expect(decisionButtons.map(b=>b.textContent)).toEqual(["Pursue","Archive"]);
     for (const button of decisionButtons) expect(button).toHaveProperty("disabled", true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

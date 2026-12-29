@@ -103,7 +103,7 @@ describe("review experience",()=>{
   const table=screen.getByRole("table");
   expect(within(table).getByRole("columnheader",{name:"Actions"})).toBeTruthy();
   const pending=within(table).getByText("Example Beta").closest("tr")!;
-  for(const name of ["Share Example Beta","Pursue","Auto-Pursue","Decline","Archive"]){
+  for(const name of ["Share Example Beta","Pursue","Archive"]){
    expect(within(pending).getByRole("button",{name})).toBeTruthy();
   }
   expect(fetcher).toHaveBeenCalledTimes(1);
@@ -150,9 +150,9 @@ describe("review experience",()=>{
   expect(within(screen.getByRole("table")).getAllByTestId("legacy-milestone").length).toBeGreaterThan(0);
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
- it("keeps separate editable budget, timeframe and conditional manual notes across pursuit and advanced records",async()=>{
+ it("keeps separate editable budget, timeframe and existing manual notes across pursuit and advanced records",async()=>{
   const snapshot=initial();
-  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
+  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"],["RFP-ALPHA",1,noteEvent({text:"Existing note"}),"NOTE-initial"]);
   const writes:Record<string,unknown>[]=[];
   const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{
    if(opts?.method==="POST"){
@@ -169,12 +169,12 @@ describe("review experience",()=>{
   fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
   const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   fireEvent.click(within(row()).getByText("City of Alpharetta"));
-  expect(within(row().nextElementSibling as HTMLElement).queryByRole("heading",{name:"Notes"})).toBeNull();
+  expect(within(row().nextElementSibling as HTMLElement).getByRole("heading",{name:"Notes"})).toBeTruthy();
   expect(within(row().nextElementSibling as HTMLElement).queryByText("Internal system note")).toBeNull();
   expect(within(row().nextElementSibling as HTMLElement).queryByText(/Budget guidance|Recommended team only|Key considerations|Full recorded scope/i)).toBeNull();
   expect(within(row().nextElementSibling as HTMLElement).getByText(/Darian as principal \+ \d+ delivery roles?/)).toBeTruthy();
   expect(within(row()).getByRole("button",{name:"Edit budget"}).closest("td")).not.toBe(within(row()).getByRole("button",{name:"Edit timeframe"}).closest("td"));
-  fireEvent.click(within(row()).getByRole("button",{name:"Add Notes"}));
+  fireEvent.click(within(row()).getByRole("button",{name:"Edit notes"}));
   fireEvent.change(within(row()).getByLabelText("Opportunity notes"),{target:{value:"Confirm workshops"}});
   fireEvent.click(within(row()).getByRole("button",{name:"Save notes"}));
   await waitFor(()=>expect(within(row().nextElementSibling as HTMLElement).getByText("Confirm workshops")).toBeTruthy());
@@ -182,7 +182,7 @@ describe("review experience",()=>{
   fireEvent.click(within(row()).getByRole("button",{name:"Edit timeframe"}));
   fireEvent.change(within(row()).getByLabelText("Project timeframe"),{target:{value:"February–July 2027"}});
   fireEvent.click(within(row()).getByRole("button",{name:"Save timeframe"}));
-  await waitFor(()=>expect(within(row()).getByText(/February–July 2027/)).toBeTruthy());
+  await waitFor(()=>expect(within(row()).getByText(/^February–July 2027/)).toBeTruthy());
   await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit budget"})).toBeEnabled());
   fireEvent.click(within(row()).getByRole("button",{name:"Edit budget"}));
   expect(within(row()).getByText(/Issuer budget: \$125K/)).toBeTruthy();
@@ -193,14 +193,14 @@ describe("review experience",()=>{
   await waitFor(()=>expect(within(row()).getByRole("button",{name:"Edit notes"})).toBeEnabled());
   expect(writes.map(w=>w["action"])).toEqual(["Note","Timeframe","Budget"]);
   expect(writes.every(w=>w["id"]==="RFP-ALPHA"&&w["expectedVersion"]===1&&w["expectedDecisionRun"]==="APP-one")).toBe(true);
-  expect(writes[0]?.["expectedNoteRun"]).toBeNull();expect(writes[1]?.["expectedTimeframeRun"]).toBeNull();expect(writes[2]?.["expectedBudgetRun"]).toBeNull();
+  expect(writes[0]?.["expectedNoteRun"]).toBe("NOTE-initial");expect(writes[1]?.["expectedTimeframeRun"]).toBeNull();expect(writes[2]?.["expectedBudgetRun"]).toBeNull();
   expect(snapshot.opportunities[1]![5]).toBe(125000);
   fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
   fireEvent.click(screen.getByRole("button",{name:"Show all opportunities and advanced fields"}));
   fireEvent.click(within(row()).getByText("City of Alpharetta"));
   expect(within(row().nextElementSibling as HTMLElement).getByText("Confirm workshops")).toBeTruthy();
   expect(within(row()).getByText("$140K (reported)")).toBeTruthy();
-  expect(within(row()).getByText(/February–July 2027/)).toBeTruthy();
+  expect(within(row()).getByText(/^February–July 2027/)).toBeTruthy();
   fireEvent.click(within(row()).getByRole("button",{name:"Edit notes"}));
   fireEvent.click(within(row()).getByRole("button",{name:"Cancel"}));
   expect(writes).toHaveLength(3);
@@ -302,13 +302,13 @@ describe("review experience",()=>{
   const details=within(card).getByText("Opportunity synopsis").closest("details")!;
   details.open=true;fireEvent(details,new Event("toggle"));
   expect(within(card).queryByText("Internal system note")).toBeNull();
-  expect(within(card).getByText(/Alpharetta seeks a consulting partner/)).toBeTruthy();
+  expect(within(card).getAllByText(/Alpharetta seeks a consulting partner/).length).toBeGreaterThan(0);
   const link=within(card).getByRole("link",{name:"Open Team Builder"}) as HTMLAnchorElement;
   expect(new URL(link.href).searchParams.get("opportunity")).toBe("RFP-ALPHARETTA-27-104");
   expect(scopeDetail({issuer:"Other",scope:"Research; interviews"} as Opportunity).components).toEqual(["Research","interviews"]);
   expect(latestManualNote([["header"],["RFP-ALPHA",1,noteEvent({text:"Review this"}),"NOTE-test"]],"RFP-ALPHA")?.note.text).toBe("Review this");
  });
- it("opens all four overview metrics with exact unfiltered record sets, including archives and verification",async()=>{
+ it("opens all three overview metrics and archive navigation with exact unfiltered record sets, including archives and verification",async()=>{
   const snapshot=initial();
   const row=(id:string,state="Research",deadline="2099-01-07",type="RFP")=>[id,"Issuer "+id,"Scope",type,deadline,"","Unknown",state,"","https://example.org/"+id,1];
   snapshot.opportunities=[headers,row("Pursuit-one"),row("Pursuit-verifying","Verifying","Unknown"),row("Pursuit-legacy","Shortlisted"),
@@ -341,7 +341,7 @@ describe("review experience",()=>{
   expect(screen.getByText("3 matching records")).toBeTruthy();
   expect(within(table()).getByText("Issuer Pursuit-verifying")).toBeTruthy();
   expect(within(table()).getByText("Issuer Pursuit-legacy")).toBeTruthy();
-  nav();click(/Archived \/ expired 25/);
+  nav();click(/^Archive$/);
   expect(screen.getByText("25 matching records")).toBeTruthy();
   expect(within(table()).getAllByRole("row")).toHaveLength(26);
   expect(within(table()).getByText("Issuer Archive-manual-0")).toBeTruthy();

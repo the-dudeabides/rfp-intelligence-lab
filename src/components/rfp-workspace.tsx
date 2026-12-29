@@ -10,14 +10,14 @@ import { isPresetView,presetStorageKey,type FilterSnapshot } from "@/lib/saved-f
 import { activeFilterCount, discoveryDay, emptyFilters, matchesOpportunity, withinPacificDays, type FilterKey, type OpportunityFilters } from "@/lib/opportunity-filters";
 import { comparableCeiling } from "@/lib/budget-facts";
 import { latestDecisionRun } from "@/lib/decision-state";
-import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, workingBudgetSortValue, publishedCeiling, displayReviewDeadline, compactBudget, scopeDetail, scopeDetailNotice, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
+import { latestBudgetReport, reviewDisposition, reviewDeadlineDay, workingBudgetSortValue, scopeSynopsis, scopeDetail, scopeDetailNotice, noteEvent, latestManualNote, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opportunity-timeframe-editor";
 import { timeframeEvent, type TimeframeReport } from "@/lib/timeframe-report";
 import { OpportunityReviewCard } from "@/components/opportunity-review-card";
 import { OpportunityBudgetNotes, OpportunityManualNotes, type SaveBudget, type SaveNote } from "@/components/opportunity-budget-notes";
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { reviewIntents } from "@/lib/opportunity-decision-controls";
-import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision } from "@/components/opportunity-review-actions";
+import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision, DeadlineBadge } from "@/components/opportunity-review-actions";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { WorkspaceNavigation, type WorkspaceView } from "@/components/workspace-navigation";
@@ -67,7 +67,7 @@ function destinationAfterEmailDecision(o:Opportunity,action:PursuitAction):Works
 }
 function PursuitMoveMenu({o,now,data,busy,onMove}:{o:Opportunity;now:Date;data:Registry;busy:boolean;onMove:(id:string,action:PursuitAction)=>void}){
  const allowed=allowedDecisionActions(o,now);
- return <select aria-label={"Move to "+o.issuer} className={btn+" max-w-full bg-background text-foreground disabled:opacity-40"} value="" disabled={!data.writable||busy||data.integrityIssues.length>0} onChange={e=>{const action=e.target.value as PursuitAction;if(["Restore","Decline","Archive"].includes(action)&&allowedDecisionActions(o,new Date()).includes(action))onMove(o.id,action);}}><option value="" disabled>Move to</option>{allowed.includes("Restore")&&<option value="Restore">Return to Open Opportunities</option>}{allowed.includes("Decline")&&<option value="Decline">Decline</option>}{allowed.includes("Archive")&&<option value="Archive">Archive</option>}</select>;
+ return <select aria-label={"Move to "+o.issuer} className={btn+" max-w-full bg-background text-foreground disabled:opacity-40"} value="" disabled={!data.writable||busy||data.integrityIssues.length>0} onChange={e=>{const action=e.target.value as PursuitAction;if(["Restore","Archive"].includes(action)&&allowedDecisionActions(o,new Date()).includes(action))onMove(o.id,action);}}><option value="" disabled>Move to</option>{allowed.includes("Restore")&&<option value="Restore">Return to Open Opportunities</option>}{allowed.includes("Archive")&&<option value="Archive">Archive</option>}</select>;
 }
 function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTimeframe,busy,expandId,showActions,showMoveMenu,filters,onFilter}:{items:Opportunity[];now:Date;data:Registry;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;onBudget:SaveBudget;onNote:SaveNote;onTimeframe:SaveTimeframe;busy:boolean;expandId:string|null;showActions:boolean;showMoveMenu:boolean;filters?:OpportunityFilters|undefined;onFilter?:((key:FilterKey,value:string)=>void)|undefined}){
  const detailRefs=useRef(new Map<string,HTMLDetailsElement>());
@@ -80,12 +80,12 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
   return <Fragment key={o.id}><tr className="border-t border-slate-800 align-top">
    <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} open={!!openRows[o.id]} onToggle={e=>toggle(o.id,e.currentTarget.open)} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
     <summary className="cursor-pointer font-medium" aria-controls={"rfp-detail-"+o.id} onClick={e=>{e.preventDefault();toggle(o.id,!openRows[o.id]);}}>{o.issuer}</summary>
-   </details><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/></td>
-   <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>
+   </details><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/></td>
+   <td className="p-3 whitespace-nowrap"><DeadlineBadge raw={o.deadline}/></td>
    <td className="p-3 align-top min-w-[150px]"><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></td>
     <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
    <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o} fallback={o.state}/></div><div className="mt-2 flex flex-col items-start gap-2">
-    <OpportunitySourceLink opportunity={o} data={data} className={btn}/>
+    <OpportunitySourceLink opportunity={o} data={data}/>
     <PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>
    </div></td>
   </tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
@@ -101,12 +101,12 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  return <Fragment key={o.id}><tr className="border-t border-slate-800 align-top">
  <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} open={!!openRows[o.id]} onToggle={e=>toggle(o.id,e.currentTarget.open)} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
     <summary className="cursor-pointer font-medium" aria-controls={"rfp-detail-"+o.id} onClick={e=>{e.preventDefault();toggle(o.id,!openRows[o.id]);}}>{o.issuer}</summary>
-   </details><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/></td>
- <td className="p-3 whitespace-nowrap">{displayReviewDeadline(o.deadline)}</td>
+   </details><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/></td>
+ <td className="p-3 whitespace-nowrap"><DeadlineBadge raw={o.deadline}/></td>
  <td className="p-3 align-top min-w-[150px]"><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></td>
     <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
  <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o}/></div>
- <div className="mt-2 flex flex-wrap items-start gap-2"><OpportunitySourceLink opportunity={o} data={data} className={btn}/>{showActions&&<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}</div>
+ <div className="mt-2 flex flex-wrap items-start gap-2"><OpportunitySourceLink opportunity={o} data={data}/>{showActions&&<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={onDecision} onRestore={onMove} className={btn}/>}</div>
  </td></tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
  <div><h3 className="font-semibold">Scope summary</h3><p className="whitespace-pre-wrap">{scope.overview}</p>{scope.components.length>0&&<ul className="mt-2 list-disc pl-5">{scope.components.map(c=><li key={c}>{c}</li>)}</ul>}{scope.document&&<a href={scope.document} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-teal-300 underline">Scope source</a>}{scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}</div>
  <QualificationDetails opportunity={o} data={data} now={now}/>
@@ -285,7 +285,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  const fold=(id:string)=>({id,open:sections.isOpen(id),onToggle:()=>sections.setOpen(id,!sections.isOpen(id))});
  const moveOpportunity=async(id:string,action:PursuitAction)=>{
   const record=data?.opportunities.find(o=>o.id===id);
-  if(!data?.writable||data.integrityIssues.length||busy||pending.current||refreshing||!record||!["Restore","Decline","Archive"].includes(action)||!allowedDecisionActions(record,new Date()).includes(action))return;
+  if(!data?.writable||data.integrityIssues.length||busy||pending.current||refreshing||!record||!["Restore","Archive"].includes(action)||!allowedDecisionActions(record,new Date()).includes(action))return;
   setMoveMessage("");
   if(!await decide(id,action))return;
   const restored=lifecycle({...record,decision:action},new Date());
@@ -309,23 +309,17 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
   }
  };
  const reviewCards=(opportunities:Opportunity[],paginate=false)=>data&&<div className="grid gap-3">{(!paginate||showAllReview||filtered?opportunities:opportunities.slice(0,5)).map(o=><OpportunityReviewCard key={o.id} opportunity={o} data={data} now={now} filters={facets} onFilter={filterByTag} onDecision={decide} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} pursuitActions={reviewDisposition(o)==="Active opportunities"?<PursuitMoveMenu o={o} now={now} data={data} busy={busy||refreshing} onMove={moveOpportunity}/>:undefined}/>)}{!opportunities.length&&<p className="text-slate-400">No matching opportunities.</p>}{paginate&&!filtered&&opportunities.length>5&&<button className={btn+" justify-self-start"} onClick={()=>setShowAllReview(v=>!v)}>{showAllReview?"Show fewer":"Show all "+opportunities.length+" opportunities"}</button>}</div>;
- const jumpTo=(id:string)=>{sections.setOpen(id,true);const el=document.getElementById(id);if(el){el.scrollIntoView?.({behavior:"smooth",block:"start"});el.focus({preventScroll:true});}};
  const summaryCards=[
    {label:"Total opportunities",value:data?generalRecords.length:undefined,onClick:()=>openMetric("Opportunities","all")},
    {label:"Awaiting your decision",value:data?pendingReview.length:undefined,onClick:()=>openMetric("Opportunities","pending")},
-   {label:"In pursuit",value:data?activeReview.length:undefined,onClick:()=>openMetric("Pursuit")},
-   {label:"Archived / expired",value:data?archiveReview.length:undefined,onClick:()=>openMetric("Archive")}
-  ];
- const secondaryMetrics=[
-   {label:"Published ceilings",value:data?compactBudget(ceilings.reduce((n,o)=>n+publishedCeiling(o),0)):undefined,onClick:()=>openMetric("Opportunities","ceilings")},
-   {label:"Due within 7 days",value:data?dueReview.length:undefined,onClick:()=>jumpTo("due-soon")}
+   {label:"In pursuit",value:data?activeReview.length:undefined,onClick:()=>openMetric("Pursuit")}
   ];
  return <div className="hph-suite hph-rfp min-h-screen">
   <header className="hph-header"><img src="/brand/hph.png" alt="Helping People Help" /><strong className="hph-title">RFP Intelligence Lab</strong>
     <div className="hph-user">{data&&<span>{viewer}</span>}{data?<form action="/api/auth/logout" method="post"><button title="Sign out of RFP Intelligence Lab" >Sign out</button></form>:<a  href={digestSignInHref(emailLink)}>Sign in with Google</a>}</div>
   </header>
   <div ref={workspaceRef} className="rfp-sticky-workspace"><WorkspaceNavigation active={active} onSelect={selectWorkspace} operatorMode={Boolean(data)&&operatorMode} />
- <section className="min-w-0 p-5 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="mt-2 text-3xl font-semibold">{active==="Opportunities"&&overviewScope==="all"?"All opportunities":active==="Opportunities"&&overviewScope==="pending"?"Awaiting your decision":active==="Opportunities"&&overviewScope==="ceilings"?"Published ceilings":active}</h1></div><div className="flex flex-wrap items-center gap-2"><span role="status" className="text-sm text-slate-300">{status}</span><button className={btn} disabled={refreshing||busy} onClick={refresh}>{refreshing?"Refreshing":"Refresh"}</button>{data&&<label className="text-xs text-slate-300"><input type="checkbox" checked={autoRefresh} onChange={e=>setAutoRefresh(e.target.checked)}/> Auto-refresh (60s, visible tab)</label>}</div></div>
+ <section className="min-w-0 p-5 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className={active==="Overview"&&data?"sr-only":"mt-2 text-3xl font-semibold"}>{active==="Opportunities"&&overviewScope==="all"?"All opportunities":active==="Opportunities"&&overviewScope==="pending"?"Awaiting your decision":active==="Opportunities"&&overviewScope==="ceilings"?"Published ceilings":active}</h1></div><div className="flex flex-wrap items-center gap-2"><span role="status" className="text-xs text-slate-300">{status}</span><button className={btn} disabled={refreshing||busy} onClick={refresh}>{refreshing?"Refreshing":"Refresh"}</button>{data&&<label className="text-xs text-slate-300"><input type="checkbox" checked={autoRefresh} onChange={e=>setAutoRefresh(e.target.checked)}/> Auto-refresh (60s, visible tab)</label>}</div></div>
  {!data&&<><PublicHomepage /><div className={panel+" mt-4"}><h2 className="font-semibold">Registry not connected</h2><p className="mt-2 text-sm text-slate-400">Sign in on the configured application domain. No cached or sample procurement data is displayed.</p></div></>}
  {decisionError&&<p role="alert" className="mt-3 text-amber-200">{decisionError}</p>}
  {moveMessage&&<p role="status" className="mt-3 text-foreground">{moveMessage}</p>}
@@ -337,8 +331,8 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
   </section>}
  {data&&data.integrityIssues.length>0&&<p role="alert" className="mt-3 text-amber-200">Registry integrity check failed. Decisions disabled; reconcile registry before use.</p>}
  {data&&active!=="Pursuit"&&(active!=="Opportunities"||!data.writable)&&<p className="mt-3 text-xs text-slate-400">Retrieved {new Date(data.retrievedAt).toLocaleString("en-US",{timeZone:"America/New_York"})} ET · Writer mode: {data.writerMode||"Unknown"} · {data.writable?"Decision writeback enabled":"Read-only"} · Recorded status is not fresh issuer verification.</p>}
- {active==="Overview"&&<><div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summaryCards.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} disabled={!data} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value??"Unavailable"}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
- {data&&<><div className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Budget and deadline metrics">{secondaryMetrics.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
+ {active==="Overview"&&<><div className="mt-3 grid gap-3 sm:grid-cols-3">{summaryCards.map(({label,value,onClick})=><button key={label} type="button" className={panel+" rfp-dashboard-card text-left"} disabled={!data} onClick={onClick}><p className="text-sm text-slate-400">{label}</p><p className="mt-3 text-2xl font-semibold">{value??"Unavailable"}</p><ArrowUpRight aria-hidden="true" className="rfp-card-arrow size-4"/></button>)}</div>
+ {data&&<>
  <CollapsibleSection {...fold("due-soon")} title="Due within 7 days" count={dueReview.length} className="mt-6">{reviewCards(dueReview)}</CollapsibleSection></>}</>}
  {data&&!linkedId&&isPresetView(active)&&preferenceAccount&&<SavedFilterPresets key={preferenceAccount} account={preferenceAccount} current={currentPreset} onApply={applyPreset}/>}
  {data&&!linkedId&&["Opportunities","Pursuit","Archive","Verification","Market intelligence"].includes(active)&&<OpportunityFiltersBar filters={facets} onChange={value=>{setFacets(value);setRecordFocusId(null);setShowAllReview(false);}} query={query||filter!=="All"?"active":""} onClear={clearFilters}><input aria-label="Search opportunities" className={btn+" flex-1 bg-slate-900"} value={query} onChange={e=>{setRecordFocusId(null);setQuery(e.target.value);setShowAllReview(false);}} placeholder="Search issuer, scope or notes"/>{active!=="Pursuit"&&<select aria-label="Filter status" className={btn+" bg-slate-900"} value={filter} onChange={e=>{setFilter(e.target.value);setShowAllReview(false);}}>{Array.from(new Set(["All",filter,...pool.map(o=>o.state)])).map(s=><option key={s}>{s}</option>)}</select>}<select aria-label="Sort opportunities" className={btn+" bg-slate-900"} value={sort} onChange={e=>setSort(e.target.value)}>{(active==="Pursuit"?["Deadline","Newest discovered","Issuer","Budget"]:["Deadline","Newest discovered","Issuer","Budget","Qualification"]).map(s=><option key={s}>{s}</option>)}</select></OpportunityFiltersBar>}

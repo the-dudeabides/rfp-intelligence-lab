@@ -31,16 +31,22 @@ describe("UX-14 unified decision review",()=>{
   nav("Opportunities");expect(card().innerHTML).toBe(original);
   expect(fetcher).toHaveBeenCalledTimes(1);
  });
- it.each(["Pursue","Decline","Archive"])("records %s from the urgent agenda and synchronizes all counts",async(action)=>{
+ it.each(["Pursue","Archive"])("records %s from the urgent agenda and synchronizes all counts",async(action)=>{
   const snapshot=fixture();
   const fetcher=vi.fn(async(_url:string,opts?:RequestInit)=>{if(opts?.method==="POST"){const body=JSON.parse(String(opts.body));snapshot.activity.push([body.id,String(body.expectedVersion),"APP:"+body.action,"APP-2"]);return Response.json({ok:true,run:"APP-2"});}return Response.json(snapshot);});
   vi.stubGlobal("fetch",fetcher);render(<RfpWorkspace/>);await screen.findByText("Connected");
   const entry=within(urgent()).getByRole("article",{name:"Review Pending issuer"});
   expect(within(entry).getByRole("button",{name:"Edit budget"})).toBeEnabled();
   expect(within(entry).getByRole("button",{name:"Edit timeframe"})).toBeEnabled();
-  expect(within(entry).getByRole("button",{name:"Add Notes"})).toBeEnabled();
+  expect(within(entry).queryByRole("button",{name:"Add Notes"})).toBeNull();
+  expect(within(entry).queryByRole("button",{name:"Decline"})).toBeNull();
+  expect(within(entry).queryByRole("button",{name:"Auto-Pursue"})).toBeNull();
+  const controls=within(entry).getAllByRole("button");expect(controls.indexOf(within(entry).getByRole("button",{name:"Pursue"}))).toBeLessThan(controls.indexOf(within(entry).getByRole("button",{name:"Archive"})));expect(controls.indexOf(within(entry).getByRole("button",{name:"Archive"}))).toBeLessThan(controls.indexOf(within(entry).getByRole("button",{name:"Share Pending issuer"})));
   expect(within(entry).getByRole("button",{name:"Share Pending issuer"})).toBeTruthy();
   expect(within(entry).getByRole("link",{name:"View RFP"})).toHaveAttribute("href","https://example.org/actual-rfp.pdf");
+  expect(within(entry).getByRole("link",{name:"View RFP"})).toHaveClass("bg-black");
+  expect(within(entry).getByText("Budget: $25K")).toBeTruthy();
+  expect(within(entry).getByText("Duration: Unknown")).toBeTruthy();
   fireEvent.click(within(entry).getByRole("button",{name:action}));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Awaiting your decision 1"})).toBeTruthy());
   expect(snapshot.activity.at(-1)).toEqual(["RFP-P","1","APP:"+action,"APP-2"]);
@@ -49,7 +55,7 @@ describe("UX-14 unified decision review",()=>{
    await waitFor(()=>expect(within(entry).queryByText("Saving pursue…")).toBeNull());
    await waitFor(()=>expect(within(entry).getByRole("combobox",{name:"Move to Pending issuer"})).toBeEnabled());
   }
-  else expect(screen.getByRole("button",{name:"Archived / expired 2"})).toBeTruthy();
+  else {nav("Archive");expect(within(screen.getByRole("table")).getByText("Pending issuer")).toBeTruthy();nav("Overview");}
   openPending();expect(screen.queryByRole("article",{name:"Review Pending issuer"})).toBeNull();
  });
  it("shows the canonical selection immediately below the review queue and after a fresh mount",async()=>{
