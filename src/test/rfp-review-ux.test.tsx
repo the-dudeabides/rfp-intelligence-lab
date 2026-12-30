@@ -371,7 +371,7 @@ describe("project team dashboard",()=>{
   expect(fetcher.mock.calls.filter(([url])=>url==="/api/registry/team")).toHaveLength(0);
   fireEvent.click(within(team).getByRole("button",{name:"Load team recommendations"}));
   await within(team).findByText("Saved team · revision 2");
-  expect(within(team).getByText(/Recorded Consultant/)).toBeTruthy();
+  expect(within(within(team).getByRole("list")).getByText(/Recorded Consultant/)).toBeTruthy();
   expect(within(team).getByText(/TBD/)).toBeTruthy();
   expect(within(team).getByText(/Assignments are not availability confirmations/)).toBeTruthy();
   fireEvent.change(within(team).getByLabelText("Assign Delivery"),{target:{value:""}});
