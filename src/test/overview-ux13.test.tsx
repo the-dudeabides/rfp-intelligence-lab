@@ -37,7 +37,9 @@ describe("UX-13 Overview command center",()=>{
   expect(within(entry).queryByText(/Open manual research brief/i)).toBeNull();
   expect(within(entry).getByText(/\$25K \(published\)/)).toBeTruthy();
   expect(within(entry).queryByRole("button",{name:"Open Same issuer in Opportunities"})).toBeNull();
-  await waitFor(()=>expect(within(entry).getByText("Suggested roles and responsibilities")).toBeTruthy());
+  await waitFor(()=>expect(within(entry).getByRole("region",{name:"Project team"})).toBeVisible());
+  expect(within(entry).getByRole("link",{name:"Open Team Builder"})).toBeVisible();
+  expect(within(entry).getByText("Suggested roles and responsibilities")).toBeTruthy();
  });
  it("remembers collapsed sections, and the agenda remains independently collapsible",async()=>{
   const ui=await load();const toggle=()=>within(due()).getByRole("button",{name:"Due within 7 days"});
