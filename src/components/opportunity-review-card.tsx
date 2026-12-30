@@ -7,7 +7,7 @@ import { OpportunityTimeframeEditor, type SaveTimeframe } from "@/components/opp
 import { OpportunityTeamBuilder } from "@/components/opportunity-team-builder";
 import { OpportunityBudgetNotes, OpportunityManualNotes } from "@/components/opportunity-budget-notes";
 import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision, DeadlineBadge } from "@/components/opportunity-review-actions";
-import { daysLeft, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
+import { daysLeft, lifecycle, type Opportunity, type Registry, type PursuitAction } from "@/lib/registry-model";
 import { scopeDetail, scopeDetailNotice, scopeSynopsis, type BudgetReport, type ManualNote } from "@/lib/opportunity-review";
 
 export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,onNote,onTimeframe,busy,expanded=false,now=new Date(),pursuitActions,filters,onFilter}:{
@@ -41,6 +41,7 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
      <div><p className="text-slate-400">Budget</p><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></div>
      <div><p className="text-slate-400">Project timeframe</p><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></div>
     </div>
+  {['Active','Verification'].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} dashboard/>}
   <OpportunityManualNotes opportunity={o} data={data}/>
   {message&&<p className="mt-2 text-sm" role="status">{message}</p>}
   <details className="mt-4 border-t border-slate-700 pt-3" open={expanded||undefined} onToggle={e=>setDetailsOpen(e.currentTarget.open)}>
@@ -53,7 +54,6 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
    {scopeDetailNotice(scope)&&<p className="mt-2 text-xs text-slate-400">{scopeDetailNotice(scope)}</p>}
    <QualificationDetails opportunity={o} data={data} now={now}/>
    <InternationalEngagementDetails opportunity={o}/>
-   <OpportunityTeamBuilder opportunity={o} data={data}/>
    </>}
   </details>
  </article>;
