@@ -70,7 +70,7 @@ describe("review experience",()=>{
   const row=()=>within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   await waitFor(()=>expect(within(row()).getByText("$150K (reported)")).toBeTruthy());
   fireEvent.click(within(row()).getByText("City of Alpharetta"));
-  const href=within(row().nextElementSibling as HTMLElement).getByRole("link",{name:"Open Team Builder"}).getAttribute("href")!;
+  const href=within(row()).getByRole("link",{name:"Open Team Builder"}).getAttribute("href")!;
   expect(JSON.parse(new URLSearchParams(new URL(href).hash.slice(1)).get("context")!).snapshot.budget).toBe("$150K (reported)");
   await waitFor(()=>expect(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled());
   fireEvent.change(within(row()).getByRole("combobox",{name:"Move to City of Alpharetta"}),{target:{value:"Restore"}});
@@ -354,3 +354,32 @@ describe("review experience",()=>{
 
 
 
+
+describe("project team dashboard",()=>{
+ it("shows proposed roles before any bridge request, exact saved assignments after explicit load, and labels failed reload",async()=>{
+  const snapshot=initial();
+  const response={opportunityId:"RFP-ALPHA",workspaceId:"workspace-a",revision:2,signature:"test-signature",commercialAvailable:false,directory:[{id:"d",name:"Darian Rodriguez Heyman"},{id:"c",name:"Recorded Consultant"}],roles:[{key:"principal",label:"Principal",duties:"Leadership",person:"d",assignedName:"Darian Rodriguez Heyman",response:"pending",principal:true,ranked:[],choices:["d"]},{key:"delivery",label:"Delivery",duties:"Delivery",person:"c",assignedName:"Recorded Consultant",response:"pending",principal:false,ranked:[],choices:["c"]},{key:"support",label:"Support",duties:"Support",person:"",assignedName:"",response:"",principal:false,ranked:[],choices:[]}]};
+  let fail=false;
+  const fetcher=vi.fn(async(url:string)=>url==="/api/registry/team"?fail?Response.json({error:"Unavailable"},{status:503}):Response.json(response):Response.json(snapshot));
+  vi.stubGlobal("fetch",fetcher);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Opportunities"}));
+  const card=screen.getByRole("article",{name:"Review City of Alpharetta"});
+  const team=within(card).getByRole("region",{name:"Project team"});
+  expect(within(team).getByText("Suggested team · saved assignments not loaded")).toBeTruthy();
+  expect(within(team).getByText(/Darian Rodriguez Heyman \(suggested\)/)).toBeTruthy();
+  expect(fetcher.mock.calls.filter(([url])=>url==="/api/registry/team")).toHaveLength(0);
+  fireEvent.click(within(team).getByRole("button",{name:"Load team recommendations"}));
+  await within(team).findByText("Saved team · revision 2");
+  expect(within(team).getByText(/Recorded Consultant/)).toBeTruthy();
+  expect(within(team).getByText(/TBD/)).toBeTruthy();
+  expect(within(team).getByText(/Assignments are not availability confirmations/)).toBeTruthy();
+  fireEvent.change(within(team).getByLabelText("Assign Delivery"),{target:{value:""}});
+  expect(within(team).getByText(/Unsaved changes are not reflected/)).toBeTruthy();
+  vi.spyOn(window,"confirm").mockReturnValue(true);
+  fail=true;fireEvent.click(within(team).getByRole("button",{name:"Reload recommendations"}));
+  await within(team).findByText("Team not verified · reload required");
+  expect(within(team).getByRole("button",{name:"Save assignments"})).toBeDisabled();
+  vi.restoreAllMocks();
+ });
+});
