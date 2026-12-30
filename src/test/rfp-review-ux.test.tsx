@@ -383,4 +383,38 @@ describe("project team dashboard",()=>{
   expect(within(team).getByRole("button",{name:"Save assignments"})).toBeDisabled();
   vi.restoreAllMocks();
  });
+ it("fails closed on mismatched team identity and stale save in a populated Pursuit row",async()=>{
+  const snapshot=initial();
+  snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
+  const response={opportunityId:"RFP-ALPHA",workspaceId:"workspace-fixture",revision:2,signature:"test-signature",commercialAvailable:false,directory:[{id:"d",name:"Darian Rodriguez Heyman"},{id:"c",name:"Fixture Consultant"}],roles:[{key:"principal",label:"Principal",duties:"Leadership",person:"d",assignedName:"Darian Rodriguez Heyman",response:"pending",principal:true,ranked:[],choices:["d"]},{key:"delivery",label:"Delivery",duties:"Delivery",person:"c",assignedName:"Fixture Consultant",response:"pending",principal:false,ranked:[],choices:["c"]}]};
+  let mismatched=true;
+  const bridge=vi.fn(async(url:string,opts?:RequestInit)=>{
+   if(url!=="/api/registry/team")return Response.json(snapshot);
+   const body=JSON.parse(String(opts?.body));
+   if(body.action==="save")return Response.json({error:"Revision conflict"},{status:409});
+   return Response.json(mismatched?{...response,opportunityId:"RFP-OTHER"}:response);
+  });
+  vi.stubGlobal("fetch",bridge);
+  render(<RfpWorkspace/>);await screen.findByText("Connected");
+  fireEvent.click(screen.getByRole("button",{name:"Pursuit"}));
+  const row=within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
+  const team=within(row).getByRole("region",{name:"Project team"});
+  expect(within(team).getByText("Suggested team · saved assignments not loaded")).toBeTruthy();
+  expect(bridge.mock.calls.filter(([url])=>url==="/api/registry/team")).toHaveLength(0);
+  fireEvent.click(within(team).getByRole("button",{name:"Load team recommendations"}));
+  await within(team).findByText("Team not verified · reload required");
+  expect(within(team).queryByText("Fixture Consultant")).toBeNull();
+  mismatched=false;
+  fireEvent.click(within(team).getByRole("button",{name:"Load team recommendations"}));
+  await within(team).findByText("Saved team · revision 2");
+  expect(within(within(team).getByRole("list",{name:"Project team assignments"})).getByText(/Fixture Consultant/)).toBeTruthy();
+  fireEvent.change(within(team).getByLabelText("Assign Delivery"),{target:{value:""}});
+  fireEvent.click(within(team).getByRole("button",{name:"Save assignments"}));
+  await within(team).findByText("Team not verified · reload required");
+  expect(within(team).getByRole("button",{name:"Save assignments"})).toBeDisabled();
+  const saves=bridge.mock.calls.filter(([url,opts])=>url==="/api/registry/team"&&JSON.parse(String(opts?.body)).action==="save");
+  expect(saves).toHaveLength(1);
+  expect(JSON.parse(String(saves[0]![1]?.body))).toEqual({id:"RFP-ALPHA",action:"save",revision:2,signature:"test-signature",assignments:[{key:"delivery",person:""}]});
+ });
+
 });
