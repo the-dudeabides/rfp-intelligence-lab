@@ -21,6 +21,7 @@ export function OpportunityTeamBuilder({opportunity:o,data,headingLevel=4,dashbo
   <Heading className="font-semibold">Project team</Heading>
   {plan.eligibilityWarning?<p className="text-xs text-amber-200">Confirm eligibility: the notice may restrict staffing to an individual consultant.</p>:null}
   <InlineTeam key={o.id} opportunityId={o.id} href={href} suggestedRoles={plan.roles}/>
+  <details className="text-xs text-slate-400"><summary className="cursor-pointer">Suggested roles and responsibilities</summary><ul className="mt-1 space-y-1" aria-label="Suggested role responsibilities">{plan.roles.map(role=><li key={role.label}><strong>{role.label}</strong> · {role.duties}</li>)}</ul></details>
  </section>;
  return <div className="mt-3 space-y-2">
   <Heading className="font-semibold">{headingLevel===4?<a className="text-teal-300 underline" href={href}>Suggested roles and responsibilities</a>:"Suggested roles and responsibilities"}</Heading>
@@ -61,7 +62,7 @@ function InlineTeam({opportunityId,href,suggestedRoles}:{opportunityId:string;hr
  return <section className="mt-3 space-y-3" aria-label="Inline Team Builder">
   {suggestedRoles&&<div className="space-y-1 text-sm" aria-live="polite">
    <p className="text-xs text-slate-400">{stale?"Team not verified · reload required":team?(team.revision===null?"Proposed team · not saved":"Saved team · revision "+team.revision):"Suggested team · saved assignments not loaded"}</p>
-   <ul className="space-y-1">{team?team.roles.map(r=><li key={r.key}><strong>{r.label}</strong>: {r.person?(r.assignedName||team.directory.find(p=>p.id===r.person)?.name||"Assigned name unavailable"):"TBD"}</li>):suggestedRoles.map((r,i)=><li key={r.label}><strong>{r.label}</strong>: {i===0?"Darian Rodriguez Heyman (suggested)":"TBD"}</li>)}</ul>
+   <ul className="space-y-1" aria-label="Project team assignments">{team?team.roles.map(r=><li key={r.key}><strong>{r.label}</strong>: {r.person?(r.assignedName||team.directory.find(p=>p.id===r.person)?.name||"Assigned name unavailable"):"TBD"}</li>):suggestedRoles.map((r,i)=><li key={r.label}><strong>{r.label}</strong>: {i===0?"Darian Rodriguez Heyman (suggested)":"TBD"}</li>)}</ul>
    <p className="text-xs text-slate-400">Assignments are not availability confirmations.{changes.length?" Unsaved changes are not reflected in this summary.":""}</p>
   </div>}
   <div className="flex flex-wrap gap-2">
