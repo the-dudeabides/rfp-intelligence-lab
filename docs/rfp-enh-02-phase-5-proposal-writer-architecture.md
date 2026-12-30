@@ -31,3 +31,6 @@ Opportunity snapshot -> requirement extraction with page/section references -> a
 
 ## Open decisions
 Josh/Darian: approve the initial corpus inventory/rights owners and style rubric; determine which approved proposal templates can be referenced; agree client-facing budget disclosure and final approval owner. Engineering: reconcile HPH-BD-03C exact existing interface, no speculative endpoint, no competing budget store; confirm phase 2D handoff remains a separate release gate.
+
+## Dec 30 dependency reconciliation
+Shared HPH tracker row 58 reports BD-03C UI and BD-03D private draft persistence technical acceptance complete. Independently verified HPH Command Hub main e292e0f19ee8aca2697b09ec09152cf677a783db and canonical production READY dpl_7Ti5Zw1mxd47UJvKT2FZPHJy1dwe. That is a private draft authority, not an approved quote. Darian commercial policy, exact workbook and later approved proposal-safe projection/award handoff remain open. Do not consume draft economics as approved figures, invent an interface, or reopen completed Hub development. Reference: https://github.com/helping-people-help/hph-command-hub/pull/44 and https://github.com/helping-people-help/hph-command-hub/issues/43.
