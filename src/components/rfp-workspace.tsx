@@ -82,7 +82,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
   return <Fragment key={o.id}><tr className="border-t border-slate-800 align-top">
    <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} open={!!openRows[o.id]} onToggle={e=>toggle(o.id,e.currentTarget.open)} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
     <summary className="cursor-pointer font-medium" aria-controls={"rfp-detail-"+o.id} onClick={e=>{e.preventDefault();toggle(o.id,!openRows[o.id]);}}>{o.issuer}</summary>
-   </details><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/></td>
+   </details><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/>{["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3} dashboard/>}</td>
    <td className="p-3 whitespace-nowrap"><DeadlineBadge raw={o.deadline}/></td>
    <td className="p-3 align-top min-w-[150px]"><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></td>
     <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
@@ -95,7 +95,6 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
      <QualificationDetails opportunity={o} data={data} now={now}/>
      <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
-     <OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>
     </div></td></tr></Fragment>;
  })}</tbody></StickyTable>{!items.length&&<p className="p-4 text-slate-400">No matching opportunities.</p>}</>;
  return <><StickyTable headers={["Opportunity","Deadline (PT)","Budget","Project timeframe",showActions?"Actions":"Decision"]} tableClassName="min-w-[760px]" scrollClassName="rounded-xl border border-slate-800"><tbody>{items.map(o=>{
@@ -103,7 +102,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  return <Fragment key={o.id}><tr className="border-t border-slate-800 align-top">
  <td className="p-3 w-[34%]"><details data-opportunity-details={o.id} open={!!openRows[o.id]} onToggle={e=>toggle(o.id,e.currentTarget.open)} ref={node=>{if(node)detailRefs.current.set(o.id,node);else detailRefs.current.delete(o.id);}}>
     <summary className="cursor-pointer font-medium" aria-controls={"rfp-detail-"+o.id} onClick={e=>{e.preventDefault();toggle(o.id,!openRows[o.id]);}}>{o.issuer}</summary>
-   </details><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/></td>
+   </details><p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p><OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/>{["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3} dashboard/>}</td>
  <td className="p-3 whitespace-nowrap"><DeadlineBadge raw={o.deadline}/></td>
  <td className="p-3 align-top min-w-[150px]"><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></td>
     <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
@@ -114,7 +113,6 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
  <QualificationDetails opportunity={o} data={data} now={now}/>
      <InternationalEngagementDetails opportunity={o}/>
      <OpportunityManualNotes opportunity={o} data={data}/>
- {["Active","Verification"].includes(lifecycle(o,now))&&<OpportunityTeamBuilder opportunity={o} data={data} headingLevel={3}/>}
  <details className="text-xs text-slate-400"><summary className="cursor-pointer">Research and evidence details</summary>
  <p className="mt-2 whitespace-pre-wrap">{o.notes}</p><p>{o.id}</p>
  <p data-testid="profile-cell">{profileLabel(o.id)}</p><p data-testid="lifecycle-cell">{lifecycle(o,now)} · {o.state}</p>
