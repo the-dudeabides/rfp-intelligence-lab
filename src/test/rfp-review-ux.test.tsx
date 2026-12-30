@@ -172,7 +172,8 @@ describe("review experience",()=>{
   expect(within(row().nextElementSibling as HTMLElement).getByRole("heading",{name:"Notes"})).toBeTruthy();
   expect(within(row().nextElementSibling as HTMLElement).queryByText("Internal system note")).toBeNull();
   expect(within(row().nextElementSibling as HTMLElement).queryByText(/Budget guidance|Recommended team only|Key considerations|Full recorded scope/i)).toBeNull();
-  expect(within(row().nextElementSibling as HTMLElement).getByText(/Darian as principal \+ \d+ delivery roles?/)).toBeTruthy();
+  expect(within(row()).getByRole("region",{name:"Project team"})).toBeVisible();
+  expect(within(row()).getByText(/Darian Rodriguez Heyman \(suggested\)/)).toBeVisible();
   expect(within(row()).getByRole("button",{name:"Edit budget"}).closest("td")).not.toBe(within(row()).getByRole("button",{name:"Edit timeframe"}).closest("td"));
   fireEvent.click(within(row()).getByRole("button",{name:"Edit notes"}));
   fireEvent.change(within(row()).getByLabelText("Opportunity notes"),{target:{value:"Confirm workshops"}});
@@ -205,7 +206,7 @@ describe("review experience",()=>{
   fireEvent.click(within(row()).getByRole("button",{name:"Cancel"}));
   expect(writes).toHaveLength(3);
  });
- it("reuses the same Team Builder handoff and role suggestions in expanded Pursuit and Opportunities",async()=>{
+ it("reuses the same visible Team Builder handoff and role suggestions in Pursuit and Opportunities",async()=>{
   const snapshot=initial();
   snapshot.activity.push(["RFP-ALPHA",1,"APP:Pursue","APP-one"]);
   snapshot.opportunities[1]![2]="AI strategy and governance; stakeholder workshops";
@@ -215,10 +216,10 @@ describe("review experience",()=>{
   fireEvent.click(screen.getByRole("button",{name:/^Total opportunities/}));
   const overview=within(screen.getByRole("table")).getByText("City of Alpharetta").closest("tr")!;
   fireEvent.click(within(overview).getByText("City of Alpharetta"));
-  const original=within(overview.nextElementSibling as HTMLElement).getByRole("link",{name:"Open Team Builder"});
+  const original=within(overview).getByRole("link",{name:"Open Team Builder"});
   const originalHref=original.getAttribute("href");
-  const originalSection=within(overview.nextElementSibling as HTMLElement).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
-  const originalRoles=within(originalSection).getAllByRole("listitem").map(x=>x.textContent);
+  const originalTeam=within(overview).getByRole("region",{name:"Project team"});
+  const originalRoles=Array.from(originalTeam.querySelectorAll('ul[aria-label="Suggested role responsibilities"] li')).map(x=>x.textContent);
   expect(originalRoles.length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button",{name:/^Pursuit$/}));
   const table=screen.getByRole("table");
@@ -231,8 +232,8 @@ describe("review experience",()=>{
   expect(detailRow.hidden).toBe(false);
   expect(detailRow.cells[0]?.colSpan).toBe(5);
   expect(within(detailRow).getByRole("heading",{name:"Scope summary"})).toBeVisible();
-  expect(within(alpha.nextElementSibling as HTMLElement).getByRole("heading",{name:"Suggested roles and responsibilities"})).toBeTruthy();
-  const next=within(alpha.nextElementSibling as HTMLElement).getByRole("link",{name:"Open Team Builder"});
+  expect(within(alpha).getByRole("heading",{name:"Project team"})).toBeVisible();
+  const next=within(alpha).getByRole("link",{name:"Open Team Builder"});
   expect(next.getAttribute("href")).toBe(originalHref);
   const url=new URL(next.getAttribute("href")!);
   expect(url.origin).toBe("https://hph-command-hub.vercel.app");
@@ -241,8 +242,8 @@ describe("review experience",()=>{
   const context=JSON.parse(new URLSearchParams(url.hash.slice(1)).get("context")!);
   expect(context).toMatchObject({id:"RFP-ALPHA",issuer:"City of Alpharetta",version:3,snapshot:{deadline:"1/7/27 7:00 AM PT",disposition:"Active opportunities"}});
   expect(context.roles.map((r:{label:string;duties:string})=>r.label+" · "+r.duties)).toEqual(originalRoles);
-  const pursuitSection=within(alpha.nextElementSibling as HTMLElement).getByRole("heading",{name:"Suggested roles and responsibilities"}).parentElement!;
-  expect(within(pursuitSection).getAllByRole("listitem").map(x=>x.textContent)).toEqual(originalRoles);
+  const pursuitSection=within(alpha).getByRole("region",{name:"Project team"});
+  expect(Array.from(pursuitSection.querySelectorAll('ul[aria-label="Suggested role responsibilities"] li')).map(x=>x.textContent)).toEqual(originalRoles);
   expect(within(alpha).getByRole("link",{name:"View RFP"})).toBeTruthy();
   expect(within(alpha).getByRole("combobox",{name:"Move to City of Alpharetta"})).toBeEnabled();
   expect(within(table).queryByTestId("legacy-milestone")).toBeNull();
@@ -371,7 +372,7 @@ describe("project team dashboard",()=>{
   expect(fetcher.mock.calls.filter(([url])=>url==="/api/registry/team")).toHaveLength(0);
   fireEvent.click(within(team).getByRole("button",{name:"Load team recommendations"}));
   await within(team).findByText("Saved team · revision 2");
-  expect(within(within(team).getByRole("list")).getByText(/Recorded Consultant/)).toBeTruthy();
+  expect(within(within(team).getByRole("list",{name:"Project team assignments"})).getByText(/Recorded Consultant/)).toBeTruthy();
   expect(within(team).getByText(/TBD/)).toBeTruthy();
   expect(within(team).getByText(/Assignments are not availability confirmations/)).toBeTruthy();
   fireEvent.change(within(team).getByLabelText("Assign Delivery"),{target:{value:""}});
