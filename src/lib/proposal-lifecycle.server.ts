@@ -39,8 +39,8 @@ export async function serveProposalLifecycle(req:Request,backend:Backend,access:
    const rows=await getTable("rfp_proposal_lifecycle","opportunity_id,revision,record","opportunity_id.asc",id);
    const seen=new Set<string>();
    return rows.map(row=>{
-    const record=validateProposal(row.record,today);
-    if(record.revision<1||row.opportunity_id!==record.opportunityId||row.revision!==record.revision||seen.has(record.opportunityId))throw Error("Inconsistent proposal row");
+    const record=validateProposal(row['record'],today);
+    if(record.revision<1||row['opportunity_id']!==record.opportunityId||row['revision']!==record.revision||seen.has(record.opportunityId))throw Error("Inconsistent proposal row");
     seen.add(record.opportunityId);return record;
    });
   };
@@ -53,15 +53,15 @@ export async function serveProposalLifecycle(req:Request,backend:Backend,access:
    const extras=new Map<string,{opportunityId:string;details:ProposalDetails|null;history:VerifiedCorrespondenceEvent[]}>(records.map(r=>[r.opportunityId,{opportunityId:r.opportunityId,details:null,history:[]} ]));
    const seen=new Set<string>(),receipts=new Set<string>();
    for(const row of sidecars){
-    const key=String(row.opportunity_id),record=byId.get(key),entry=extras.get(key);
-    if(!record||!entry||seen.has(key)||row.base_revision!==record.revision||row.opportunity_id!==key)throw Error("Sidecar reconciliation required");
-    const checked=validateProposalDetails(record,row.details,today);if(!checked)throw Error("Missing sidecar");
+    const key=String(row['opportunity_id']),record=byId.get(key),entry=extras.get(key);
+    if(!record||!entry||seen.has(key)||row['base_revision']!==record.revision||row['opportunity_id']!==key)throw Error("Sidecar reconciliation required");
+    const checked=validateProposalDetails(record,row['details'],today);if(!checked)throw Error("Missing sidecar");
     seen.add(key);entry.details=checked;
    }
    for(const row of history){
-    const key=String(row.opportunity_id),record=byId.get(key),entry=extras.get(key);
-    if(!record||!entry||row.opportunity_id!==key||typeof row.base_revision!=="number"||!Number.isInteger(row.base_revision)||row.base_revision<1||row.base_revision>record.revision||typeof row.receipt_ref!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(row.receipt_ref)||receipts.has(row.receipt_ref))throw Error("History reconciliation required");
-    receipts.add(row.receipt_ref);entry.history.push(...validateVerifiedHistory(record,[{receiptRef:row.receipt_ref,kind:row.kind,occurredOn:row.occurred_on}],today));
+    const key=String(row['opportunity_id']),record=byId.get(key),entry=extras.get(key);
+    if(!record||!entry||row['opportunity_id']!==key||typeof row['base_revision']!=="number"||!Number.isInteger(row['base_revision'])||row['base_revision']<1||row['base_revision']>record.revision||typeof row['receipt_ref']!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(row['receipt_ref'])||receipts.has(row['receipt_ref']))throw Error("History reconciliation required");
+    receipts.add(row['receipt_ref']);entry.history.push(...validateVerifiedHistory(record,[{receiptRef:row['receipt_ref'],kind:row['kind'],occurredOn:row['occurred_on']}],today));
    }
    for(const [key,entry] of extras)entry.history=validateVerifiedHistory(byId.get(key)!,entry.history,today);
    return extras;
