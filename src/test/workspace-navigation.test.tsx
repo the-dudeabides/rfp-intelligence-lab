@@ -8,6 +8,8 @@ describe("workspace navigation",()=>{
   const select=vi.fn();
   const {rerender}=render(<WorkspaceNavigation active="Overview" onSelect={select}/>);
   const nav=within(screen.getByRole("navigation",{name:"Workspace"}));
+  fireEvent.click(nav.getByRole("button",{name:"Proposals"}));
+  expect(select).toHaveBeenCalledWith("Proposals");
   for(const view of primaryViews)expect(nav.getByRole("button",{name:view})).toBeTruthy();
   for(const view of supportingViews)expect(screen.queryByRole("button",{name:view})).toBeNull();
   expect(screen.queryByRole("button",{name:"More"})).toBeNull();
