@@ -3,13 +3,13 @@ import { followUp, proposalSummary, type ProposalRecord, type ProposalStatus } f
 
 type ProposalIdentity = {id:string;issuer:string};
 type View = "all" | ProposalStatus | "follow-up";
-const labels:Record<ProposalStatus,string>={draft:"In development",submitted:"Awaiting decision",won:"Won",lost:"Lost",withdrawn:"Withdrawn"};
+const labels:Record<ProposalStatus,string>={draft:"In development",submitted:"Submitted / awaiting decision",won:"Won",lost:"Lost",withdrawn:"Withdrawn"};
 const views:readonly {value:View;label:string}[]=[{value:"all",label:"All proposals"},{value:"draft",label:"In development"},{value:"submitted",label:"Awaiting decision"},{value:"follow-up",label:"Follow-up due"},{value:"won",label:"Won"},{value:"lost",label:"Lost"},{value:"withdrawn",label:"Withdrawn"}];
 
 // This is a controlled, read-only projection of an authenticated proposal
 // repository response. It must never use browser storage or infer records from
 // opportunity decision state. Until the gateway is integrated it is test-only.
-export function ProposalLifecycleDashboard({records,opportunities,today}:{records:readonly ProposalRecord[]|null;opportunities:readonly ProposalIdentity[];today:string}) {
+export function ProposalLifecycleDashboard({records,opportunities,today,account,onSelect}:{records:readonly ProposalRecord[]|null;opportunities:readonly ProposalIdentity[];today:string;account?:string;onSelect?:(id:string)=>void}) {
   const [view,setView]=useState<View>("all");
   if(records===null)return <section aria-label="Proposal lifecycle"><h2 className="font-semibold">Proposal lifecycle</h2><p role="status">Proposal records are unavailable. No outcomes or submissions have been inferred.</p></section>;
   let counts:ReturnType<typeof proposalSummary>;
@@ -31,17 +31,17 @@ export function ProposalLifecycleDashboard({records,opportunities,today}:{record
     {(counts.needsOwner>0||counts.needsCorrespondence>0)&&<p role="status" className="text-sm">Needs review: {counts.needsOwner} without an owner; {counts.needsCorrespondence} without verified correspondence.</p>}
     <div className="overflow-x-auto rounded-xl border">
       <table className="w-full min-w-[680px] text-left text-sm"><caption className="sr-only">Proposal submission and outcome tracker</caption>
-        <thead><tr>{["Opportunity","Status","Submitted","Expected decision","Outcome date","Follow-up","Draft readiness"].map(h=><th scope="col" key={h} className="p-3">{h}</th>)}</tr></thead>
+        <thead><tr>{["Opportunity","Status","Submitted","Owner","Expected decision","Outcome date","Follow-up","Correspondence"].map(h=><th scope="col" key={h} className="p-3">{h}</th>)}</tr></thead>
         <tbody>{rows.map(({record:r,reminder:f})=><tr key={r.opportunityId} className="border-t align-top">
-          <th scope="row" className="p-3 font-medium">{identity.get(r.opportunityId)??"Opportunity identity unavailable"}{!identity.has(r.opportunityId)&&<p className="text-xs">Requires reconciliation</p>}</th>
+          <th scope="row" className="p-3 font-medium">{identity.has(r.opportunityId)&&onSelect?<button type="button" className="underline text-left" onClick={()=>onSelect(r.opportunityId)}>{identity.get(r.opportunityId)}</button>:identity.get(r.opportunityId)??"Opportunity identity unavailable"}{!identity.has(r.opportunityId)&&<p className="text-xs">Requires reconciliation</p>}</th>
           <td className="p-3">{labels[r.status]}</td><td className="p-3">{r.submittedOn??"Not recorded"}</td>
-          <td className="p-3">{r.expectedDecisionOn??"Unknown"}</td><td className="p-3">{r.resolvedOn??"—"}</td>
-          <td className="p-3">{f.dueOn?<><span className={f.state==="overdue"?"font-semibold text-amber-500":""}>{f.dueOn} · {f.state}</span><p className="text-xs">{f.basis==="issuer-date"?"Issuer date":"Elapsed-time reminder"}</p></>:"—"}</td>
-          <td className="p-3">{!identity.has(r.opportunityId)?"Reconcile opportunity first":f.draftBlocked??(["due","overdue"].includes(f.state)?"Ready for thread verification":"—")}</td>
+          <td className="p-3">{r.ownerId?(r.ownerId===account?"Me":"Assigned team member"):"Unassigned"}</td><td className="p-3">{r.expectedDecisionOn??"Unknown"}</td><td className="p-3">{r.resolvedOn??"—"}</td>
+          <td className="p-3">{r.lastFollowUpOn&&<p className="text-xs">Last verified: {r.lastFollowUpOn}</p>}{f.dueOn?<><span className={f.state==="overdue"?"font-semibold text-amber-500":""}>{f.dueOn} · {f.state}</span><p className="text-xs">{f.basis==="issuer-date"?"Issuer date":"Elapsed-time reminder"}</p></>:"—"}</td>
+          <td className="p-3">{!identity.has(r.opportunityId)?"Reconcile opportunity first":r.correspondenceRef?"Reference recorded; verify original thread before drafting":r.submittedOn?"Original thread unverified":"Not applicable"}</td>
         </tr>)}</tbody>
       </table>
       {!rows.length&&<p className="p-4">No matching proposal records.</p>}
     </div>
-    <p className="text-xs">Follow-up readiness does not send email. An authorized, verified correspondence connection and explicit approval are required before sending.</p>
+    <p className="text-xs">Follow-up dates never send email. Original-thread draft creation requires separate verified authorization.</p>
   </section>;
 }
