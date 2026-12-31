@@ -27,17 +27,17 @@ export function OpportunityReviewCard({opportunity:o,data,onDecision,onBudget,on
  }
  return <article className="hph-card p-5" aria-label={"Review "+o.issuer}>
   <div className="flex flex-wrap items-start justify-between gap-4">
-   <div className="min-w-0 flex-1"><h3 className="text-lg font-semibold">{o.issuer}</h3>{o.decision&&o.decision!=="Restore"&&<p className="mt-1"><RecordedDecision opportunity={o}/></p>}<p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p>
+   <div className="min-w-0 flex-1 basis-64"><h3 className="text-lg font-semibold">{o.issuer}</h3>{o.decision&&o.decision!=="Restore"&&<p className="mt-1"><RecordedDecision opportunity={o}/></p>}<p className="mt-1 text-sm text-slate-300">{scopeSynopsis(scope.overview)}</p>
 
    </div>
-   <div className="flex flex-wrap justify-end gap-2">
-    <OpportunitySourceLink opportunity={o} data={data}/>
+   <div className="flex max-w-full flex-wrap items-start gap-2 sm:justify-end">
+    <OpportunitySourceLink opportunity={o} data={data} compact/>
     {pursuitActions??<ReviewDecisionButtons opportunity={o} data={data} now={now} busy={busy} onDecision={(_,action)=>void decide(action)}/>}
    </div>
   </div>
   <OpportunityTags opportunity={o} data={data} now={now} filters={filters} onFilter={onFilter}/>
   <div className="mt-4 grid gap-4 border-t border-slate-700 pt-3 text-sm sm:grid-cols-3">
-     <div><p className="text-slate-400">Deadline</p><p><DeadlineBadge raw={o.deadline}/></p>{days!==null&&days>=0&&days<=7&&<span className="rfp-deadline-badge" data-urgency={days<=2?"urgent":"soon"}>{days} calendar days</span>}</div>
+     <div className="flex flex-col items-start gap-2"><p className="text-slate-400">Deadline</p><DeadlineBadge raw={o.deadline}/>{days!==null&&days>=0&&days<=7&&<span className="rfp-deadline-badge" data-urgency={days<=2?"urgent":"soon"}>{days} calendar days</span>}</div>
      <div><p className="text-slate-400">Budget</p><OpportunityBudgetNotes opportunity={o} data={data} busy={busy} onBudget={onBudget} onNote={onNote}/></div>
      <div><p className="text-slate-400">Project timeframe</p><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></div>
     </div>

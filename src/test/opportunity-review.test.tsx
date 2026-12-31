@@ -27,6 +27,21 @@ describe("opportunity review",()=>{
   expect(screen.queryByRole("link",{name:"View RFP"})).toBeNull();
   expect(screen.getByText("Solicitation unavailable · recorded deadline passed")).toBeTruthy();
  });
+ it("keeps card actions top aligned, wraps on narrow screens and preserves verification without helper text",()=>{
+  render(<OpportunityReviewCard opportunity={opportunity} data={{...data,shareEnabled:true}} onBudget={vi.fn()} onNote={vi.fn()} onDecision={vi.fn()} busy={false} now={new Date("2026-12-29T12:00:00Z")}/>);
+  const link=screen.getByRole("link",{name:"View RFP"});
+  expect(link).toHaveAttribute("href",opportunity.url);
+  expect(link).toHaveAttribute("title","Direct RFP document not verified");
+  expect(link).toHaveAttribute("aria-description","Direct RFP document not verified");
+  expect(screen.queryByText("Direct RFP document not verified")).toBeNull();
+  const actions=link.parentElement!.parentElement!;
+  expect(actions).toHaveClass("flex-wrap","items-start","max-w-full");
+  expect(actions).toContainElement(screen.getByRole("button",{name:"Pursue"}));
+  expect(actions).toContainElement(screen.getByRole("button",{name:"Archive"}));
+  expect(actions).toContainElement(screen.getByRole("button",{name:"Share Example"}));
+  expect(screen.getByText("Deadline").parentElement).toHaveClass("flex-col","items-start","gap-2");
+  expect(screen.getByText(/calendar days/)).toBeTruthy();
+ });
  it("converts known deadlines to Pacific Time",()=>{
   expect(displayReviewDeadline("2027-01-08 18:00 ET")).toBe("1/8/27 3:00 PM PT");
   expect(displayReviewDeadline("Rolling until filled")).toBe("Rolling until filled");
