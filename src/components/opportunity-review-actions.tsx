@@ -8,18 +8,20 @@ const button="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slat
 
 // Prefer an explicitly associated solicitation document; a registry URL alone
 // is an official-source fallback, not proof that a downloadable RFP exists.
-export function OpportunitySourceLink({opportunity:o,data,className=sourceButton}:{opportunity:Opportunity;data:Registry;className?:string}){
+export function OpportunitySourceLink({opportunity:o,data,className=sourceButton,compact=false}:{opportunity:Opportunity;data:Registry;className?:string;compact?:boolean}){
  if(o.id==="RFP-LAWYERING-202611-STRATEGY")return <span className="text-sm text-amber-200">Solicitation unavailable · recorded deadline passed</span>;
  const shasta=o.id==="RFP-SHASTA-27-12";
  const official=shasta?"https://procurement.opengov.com/portal/shastaca/projects/317025":safeUrl(o.url);
  const document=evidenceFor(data,o.id).find(e=>e.url&&/\b(rfp|solicitation|request for proposals|original procurement)\b/i.test(e.origin)&&/\.pdf(?:$|[?#])/i.test(e.url))?.url
    ??(official&&/\.pdf(?:$|[?#])/i.test(official)?official:null);
  const url=document??official;
+ // Keep verification context available without persistent helper text on review cards.
+ const verification=[url&&!document?"Direct RFP document not verified":null,shasta?"Portal and annual ceiling require issuer verification":null,o.id==="RFP-CFO-2026-DIGITALADVOCACY"?"Recorded PDF · issuer provenance unverified":null].filter(Boolean).join(" · ");
  return <div className="flex flex-col items-start gap-1">
-  {url?<a className={className} href={url} target="_blank" rel="noopener noreferrer">{VIEW_RFP_LABEL}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
-  {url&&!document&&<span className="text-xs text-slate-400">Direct RFP document not verified</span>}
-  {shasta&&<span className="text-xs text-amber-200">Portal and annual ceiling require issuer verification</span>}
-  {o.id==="RFP-CFO-2026-DIGITALADVOCACY"&&<span className="text-xs text-amber-200">Recorded PDF · issuer provenance unverified</span>}
+  {url?<a className={className} href={url} target="_blank" rel="noopener noreferrer" title={compact&&verification?verification:undefined} aria-description={compact&&verification?verification:undefined}>{VIEW_RFP_LABEL}</a>:<span className="text-sm text-slate-400">RFP link unavailable</span>}
+  {!compact&&url&&!document&&<span className="text-xs text-slate-400">Direct RFP document not verified</span>}
+  {!compact&&shasta&&<span className="text-xs text-amber-200">Portal and annual ceiling require issuer verification</span>}
+  {!compact&&o.id==="RFP-CFO-2026-DIGITALADVOCACY"&&<span className="text-xs text-amber-200">Recorded PDF · issuer provenance unverified</span>}
  </div>;
 }
 
