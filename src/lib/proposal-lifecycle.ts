@@ -103,3 +103,21 @@ export function proposalSummary(records:readonly ProposalRecord[],today:string) 
   }
   return counts;
 }
+
+/** Never confuse an unavailable repository with an untracked opportunity. */
+export function proposalDisplay(records:readonly ProposalRecord[]|null,opportunityId:string,today:string) {
+ if(records===null)return {label:"Proposal status unavailable",submittedOn:null,followUpOn:null,followUpState:null};
+ const record=records.find(r=>r.opportunityId===opportunityId);
+ if(!record)return {label:"Not yet tracked",submittedOn:null,followUpOn:null,followUpState:null};
+ const labels:Record<ProposalStatus,string>={draft:"In development",submitted:"Submitted / awaiting decision",won:"Won",lost:"Lost",withdrawn:"Withdrawn"};
+ const reminder=followUp(record,today);
+ return {label:labels[record.status],submittedOn:record.submittedOn,followUpOn:reminder.dueOn,followUpState:reminder.state};
+}
+/** Use the same strict read contract wherever the shared proposal list appears. */
+export function readProposalList(body:unknown,today:string){
+ if(!body||typeof body!=="object"||!("records" in body)||!Array.isArray(body.records)||!("canWrite" in body)||typeof body.canWrite!=="boolean")throw Error("Invalid proposal response");
+ const records=body.records.map((r:unknown)=>validateProposal(r,today));
+ if(records.some(r=>r.revision<1))throw Error("Invalid proposal revision");
+ proposalSummary(records,today);
+ return {records,canWrite:body.canWrite};
+}

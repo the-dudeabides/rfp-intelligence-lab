@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ProposalLifecycleDashboard } from "@/components/proposal-lifecycle-dashboard";
 import { emptyProposal, type ProposalRecord } from "@/lib/proposal-lifecycle";
@@ -21,8 +21,15 @@ describe("proposal lifecycle dashboard",()=>{
   expect(screen.getByText("2026-12-22 · overdue")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Proposal status"),{target:{value:"follow-up"}});
   expect(screen.queryByText("Synthetic award")).toBeNull();
-  expect(within(screen.getByRole("table")).getByText("Ready for thread verification")).toBeInTheDocument();
+  expect(within(screen.getByRole("table")).getByText("Reference recorded; verify original thread before drafting")).toBeInTheDocument();
   expect(screen.queryByRole("button",{name:/send/i})).toBeNull();
+ });
+ it("opens an exact historical record without changing status",()=>{
+  const select=vi.fn();
+  render(<ProposalLifecycleDashboard records={[pending]} opportunities={opportunities} today={today} account="owner" onSelect={select}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Synthetic prior bid"}));
+  expect(select).toHaveBeenCalledWith(pending.opportunityId);
+  expect(screen.getByText("Me")).toBeInTheDocument();
  });
  it("flags missing owner/thread and unresolved identity, without exposing references",()=>{
   render(<ProposalLifecycleDashboard records={[{...pending,ownerId:null,correspondenceRef:null}]} opportunities={[]} today={today}/>);
