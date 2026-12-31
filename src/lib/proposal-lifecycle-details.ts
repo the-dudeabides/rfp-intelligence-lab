@@ -60,3 +60,24 @@ export function validateVerifiedHistory(record:ProposalRecord,history:unknown,to
  if(rows.filter(x=>x.kind==="issuer-submission").length>1)throw Error("Multiple original submissions require reconciliation");
  return rows;
 }
+
+export const proposalStageLabels:Record<ProposalStage,string>={"in-development":"In development","awaiting-approval":"Awaiting approval","ready-to-submit":"Ready to submit","submitted":"Submitted","awaiting-decision":"Awaiting decision","shortlisted":"Shortlisted","won":"Won","lost":"Lost","withdrawn":"Withdrawn"};
+export function carryProposalDetails(previous:ProposalDetails,next:ProposalRecord):ProposalDetails{
+ return {...previous,baseRevision:next.revision,stage:allowedProposalStages(next.status).includes(previous.stage)?previous.stage:allowedProposalStages(next.status)[0]!};
+}
+export type ProposalExtra={opportunityId:string;details:ProposalDetails|null;history:VerifiedCorrespondenceEvent[]};
+export function readProposalExtras(body:unknown,records:readonly ProposalRecord[],today:string):Map<string,ProposalExtra>|null{
+ if(!body||typeof body!=="object"||!("detailsV2" in body))return null;
+ if(!Array.isArray(body.detailsV2)||body.detailsV2.length!==records.length)throw Error("Incomplete details response");
+ const base=new Map(records.map(r=>[r.opportunityId,r]));
+ const result=new Map<string,ProposalExtra>();
+ const receipts=new Set<string>();
+ for(const entry of body.detailsV2){
+  if(!entry||typeof entry!=="object"||Object.keys(entry).length!==3||typeof entry.opportunityId!=="string"||!("details" in entry)||!("history" in entry)||result.has(entry.opportunityId))throw Error("Invalid details response");
+  const r=base.get(entry.opportunityId);if(!r)throw Error("Mismatched details response");
+  const history=validateVerifiedHistory(r,entry.history,today);
+  for(const event of history){if(receipts.has(event.receiptRef)||!/^[A-Za-z0-9_-]{16,128}$/.test(event.receiptRef))throw Error("Invalid history receipt");receipts.add(event.receiptRef);}
+  result.set(r.opportunityId,{opportunityId:r.opportunityId,details:validateProposalDetails(r,entry.details,today),history});
+ }
+ return result;
+}
