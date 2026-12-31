@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {serveProposalLifecycle} from "@/lib/proposal-lifecycle.server";
-import {emptyProposal} from "@/lib/proposal-lifecycle";
+import {emptyProposal,type ProposalRecord} from "@/lib/proposal-lifecycle";
 const backend={supabaseUrl:"https://example.invalid",supabaseServiceKey:"test-secret"};
 const access={actor:"user@example.invalid",account:"test-account",canWrite:true,canonicalIds:new Set(["rfp-1"])};
 const now=new Date("2026-12-29T17:00:00Z");
@@ -54,5 +54,34 @@ describe("shared proposal persistence",()=>{
  it("refuses mismatched write receipt",async()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(rows([])).mockResolvedValueOnce(Response.json({...proposal,revision:2})));
   expect((await serveProposalLifecycle(request(proposal),backend,access,now)).status).toBe(503);
+ });
+});
+
+describe("independent authorized account shared read and ownership boundary",()=>{
+ it("reads the same stored revision in independent sessions, rejects foreign owner change and stale revision",async()=>{
+  const viewer={...access,actor:"second@example.invalid",account:"second-account"};
+  let state:ProposalRecord|null=null;
+  const net=vi.fn(async(input:unknown,init?:RequestInit)=>{
+   const url=String(input);
+   if(url.includes("/rpc/rfp_save_proposal")){
+    const payload=JSON.parse(String(init?.body));
+    if(payload.p_expected_revision!==(state?.revision??0))return Response.json({code:"40001"},{status:400});
+    state=payload.p_record;
+    return Response.json(state);
+   }
+   return rows(state?[{opportunity_id:state.opportunityId,revision:state.revision,record:state}]:[]);
+  });
+  vi.stubGlobal("fetch",net);
+  const owned={...proposal,ownerId:access.account};
+  const saved=await (await serveProposalLifecycle(request(owned),backend,access,now)).json();
+  expect(saved.record.revision).toBe(1);
+  const seen=await (await serveProposalLifecycle(request(undefined,undefined,viewer.account),backend,viewer,now)).json();
+  expect(seen.records).toEqual([saved.record]);
+  const denied=await serveProposalLifecycle(request({...saved.record,ownerId:viewer.account},undefined,viewer.account),backend,viewer,now);
+  expect(denied.status).toBe(403);
+  const stale=await serveProposalLifecycle(request(owned,undefined,viewer.account),backend,viewer,now);
+  expect(stale.status).toBe(409);
+  const final=await (await serveProposalLifecycle(request(undefined),backend,access,now)).json();
+  expect(final.records).toEqual([saved.record]);
  });
 });
