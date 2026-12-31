@@ -21,7 +21,7 @@ import { OpportunitySourceLink, ReviewDecisionButtons, RecordedDecision, Deadlin
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { ProposalLifecycleWorkspace } from "@/components/proposal-lifecycle-workspace";
-import { easternDay } from "@/lib/proposal-lifecycle";
+import { easternDay, proposalDisplay, readProposalList, type ProposalRecord } from "@/lib/proposal-lifecycle";
 import { WorkspaceNavigation, type WorkspaceView } from "@/components/workspace-navigation";
 import { isGeneralOpportunity } from "@/lib/opportunity-visibility";
 import { StickySectionHeading, StickyTable, useStickyWorkspace } from "@/components/sticky-workspace";
@@ -71,7 +71,7 @@ function PursuitMoveMenu({o,now,data,busy,onMove}:{o:Opportunity;now:Date;data:R
  const allowed=allowedDecisionActions(o,now);
  return <select aria-label={"Move to "+o.issuer} className={btn+" max-w-full bg-background text-foreground disabled:opacity-40"} value="" disabled={!data.writable||busy||data.integrityIssues.length>0} onChange={e=>{const action=e.target.value as PursuitAction;if(["Restore","Archive"].includes(action)&&allowedDecisionActions(o,new Date()).includes(action))onMove(o.id,action);}}><option value="" disabled>Move to</option>{allowed.includes("Restore")&&<option value="Restore">Return to Open Opportunities</option>}{allowed.includes("Archive")&&<option value="Archive">Archive</option>}</select>;
 }
-function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTimeframe,busy,expandId,showActions,showMoveMenu,filters,onFilter}:{items:Opportunity[];now:Date;data:Registry;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;onBudget:SaveBudget;onNote:SaveNote;onTimeframe:SaveTimeframe;busy:boolean;expandId:string|null;showActions:boolean;showMoveMenu:boolean;filters?:OpportunityFilters|undefined;onFilter?:((key:FilterKey,value:string)=>void)|undefined}){
+function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTimeframe,busy,expandId,showActions,showMoveMenu,filters,onFilter,proposalRecords=null,onProposal}:{items:Opportunity[];now:Date;data:Registry;onDecision:(id:string,action:PursuitAction)=>void;onMove:(id:string,action:PursuitAction)=>void;onBudget:SaveBudget;onNote:SaveNote;onTimeframe:SaveTimeframe;busy:boolean;expandId:string|null;showActions:boolean;showMoveMenu:boolean;proposalRecords?:readonly ProposalRecord[]|null;onProposal?:(id:string)=>void;filters?:OpportunityFilters|undefined;onFilter?:((key:FilterKey,value:string)=>void)|undefined}){
  const detailRefs=useRef(new Map<string,HTMLDetailsElement>());
  const [openRows,setOpenRows]=useState<Record<string,boolean>>({});
  const toggle=(id:string,open:boolean)=>setOpenRows(prev=>prev[id]===open?prev:{...prev,[id]:open});
@@ -88,6 +88,7 @@ function OpportunityTable({items,now,data,onDecision,onMove,onBudget,onNote,onTi
     <td className="p-3 align-top min-w-[160px]"><OpportunityTimeframeEditor opportunity={o} data={data} busy={busy} onTimeframe={onTimeframe} showValue valueOnly/></td>
    <td className="p-3"><div data-testid="decision-cell"><RecordedDecision opportunity={o} fallback={o.state}/></div><div className="mt-2 flex flex-col items-start gap-2">
     <OpportunitySourceLink opportunity={o} data={data}/>
+    {onProposal&&<div className="w-full space-y-1 border-t border-border pt-2 text-sm" aria-label={"Proposal lifecycle for "+o.issuer}>{(()=>{const p=proposalDisplay(proposalRecords,o.id,easternDay(now));return <><p className="font-medium">{p.label}</p>{p.submittedOn&&<p>Submitted: {p.submittedOn}</p>}{p.followUpOn&&<p>Follow-up: {p.followUpOn} ({p.followUpState})</p>}</>;})()}<button type="button" className={btn} onClick={()=>onProposal(o.id)}>View / edit proposal</button></div>}
     <PursuitMoveMenu o={o} now={now} data={data} busy={busy} onMove={onMove}/>
    </div></td>
   </tr><tr id={"rfp-detail-"+o.id} data-opportunity-detail-row={o.id} hidden={!openRows[o.id]} className="border-t border-slate-800"><td colSpan={5} className="p-3 sm:px-5 sm:pb-5"><div className="space-y-3 text-sm">
@@ -129,6 +130,8 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  const [data,setData]=useState<Registry|null>(null);
  const [viewer,setViewer]=useState("");
  const [preferenceAccount,setPreferenceAccount]=useState("");
+ const [proposalSelection,setProposalSelection]=useState("");
+ const [proposalRead,setProposalRead]=useState<{account:string;day:string;records:ProposalRecord[]}|null>(null);
  const [status,setStatus]=useState("Loading registry");
  const [revision,setRevision]=useState(0);
  const [query,setQuery]=useState("");
@@ -259,6 +262,15 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
   };
  const resetWorkspaceScroll=()=>{if(typeof window!=="undefined"&&window.scrollY>0)window.scrollTo({top:0,behavior:"auto"});};
  const now=new Date(clock);
+ const proposalDay=easternDay(now);
+ useEffect(()=>{
+  setProposalRead(null);
+  if(active!=="Pursuit"||!preferenceAccount)return;
+  const controller=new AbortController();
+  void (async()=>{try{const response=await fetch("/api/registry/proposals",{headers:{"X-RFP-Preference-Account":preferenceAccount},credentials:"same-origin",cache:"no-store",signal:controller.signal});if(!response.ok)throw Error();const result=readProposalList(await response.json(),proposalDay);if(!controller.signal.aborted)setProposalRead({account:preferenceAccount,day:proposalDay,records:result.records});}catch{/* Unavailable must never be shown as untracked. */}})();
+  return ()=>controller.abort();
+ },[active,preferenceAccount,proposalDay]);
+ const proposalRecords=proposalRead?.account===preferenceAccount&&proposalRead.day===proposalDay?proposalRead.records:null;
  const allRecords=data?.opportunities??[];
  const eligible=allRecords.filter(o=>isGeneralOpportunity(o,now));
  const byDeadline=compareOpportunityDeadlines;
@@ -277,7 +289,7 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
  const shownPending=sortItems(pendingReview.filter(matches)),shownActive=sortItems(activeReview.filter(matches));
  const filtered=Boolean(activeFilterCount(facets)||filter!=="All"||query.trim());
  const clearFilters=()=>{setFilter("All");setFacets({...emptyFilters});setQuery("");setRecordFocusId(null);setShowAllReview(false);};
- const selectWorkspace=(name:WorkspaceView)=>{resetWorkspaceScroll();setOverviewScope(null);setShowAdvanced(false);setShowAllReview(false);setActive(name);setSort("Deadline");setFilter("All");setFacets({...emptyFilters});setQuery("");setExpandedId(null);setRecordFocusId(null);setLinkedId(null);setEmailPrompt(null);setEmailMessage("");setMoveMessage("");};
+ const selectWorkspace=(name:WorkspaceView)=>{setProposalRead(null);setProposalSelection("");resetWorkspaceScroll();setOverviewScope(null);setShowAdvanced(false);setShowAllReview(false);setActive(name);setSort("Deadline");setFilter("All");setFacets({...emptyFilters});setQuery("");setExpandedId(null);setRecordFocusId(null);setLinkedId(null);setEmailPrompt(null);setEmailMessage("");setMoveMessage("");};
  const currentPreset:FilterSnapshot|null=isPresetView(active)&&!overviewScope&&!recordFocusId&&!linkedId?{view:active,facets,status:active==="Pursuit"?"All":filter,sort,query}:null;
  const applyPreset=(snapshot:FilterSnapshot)=>{selectWorkspace(snapshot.view);setFacets({...snapshot.facets});setFilter(snapshot.status);setSort(snapshot.sort);setQuery(snapshot.query);sections.setOpen("records-"+snapshot.view,true);if(snapshot.view==="Opportunities"){sections.setOpen("awaiting-decision",true);sections.setOpen("active-opportunities",true);}};
  const recordSection="records-"+active;
@@ -342,8 +354,8 @@ export function RfpWorkspace({emailLink={opportunityId:"",emailAction:""},operat
   {!showAdvanced&&<>{overviewScope==="pending"&&<p className="mb-3 text-sm text-slate-400">{shownPending.length} matching records</p>}{filtered&&!overviewScope&&<p className="mb-3 text-sm text-slate-400">{shownPending.length} of {pendingReview.length} awaiting decision</p>}{reviewCards(shownPending,true)}</>}
  </CollapsibleSection>}
  {data&&active==="Opportunities"&&!overviewScope&&!showAdvanced&&!linkedId&&<CollapsibleSection {...fold("active-opportunities")} title="Active opportunities" count={shownActive.length} className="mt-6">{filtered&&<p className="mb-3 text-sm text-slate-400">{shownActive.length} of {activeReview.length} active opportunities</p>}{reviewCards(shownActive)}</CollapsibleSection>}
- {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"} filters={facets} onFilter={linkedId?undefined:filterByTag}/></CollapsibleSection>}
- {data&&active==="Pursuit"&&preferenceAccount&&<ProposalLifecycleWorkspace key={preferenceAccount} account={preferenceAccount} opportunities={allRecords} eligibleIds={activeReview.map(o=>o.id)} today={easternDay(now)}/>}
+ {data&&(active!=="Opportunities"||showAdvanced||linkedId||(overviewScope&&overviewScope!=="pending"))&&["Opportunities","Archive","Verification","Market intelligence","Pursuit"].includes(active)&&<CollapsibleSection {...fold(recordSection)} title="Opportunity records" count={items.length} className="mt-6">{overviewScope==="ceilings"&&<p className="mb-3 text-sm text-slate-400">Active and verification records with comparable issuer-published ceilings. Annual or optional-service ceilings are excluded; this is not expected revenue.</p>}{recordFocusId&&<button className={btn+" mb-3"} onClick={()=>{setRecordFocusId(null);setQuery("");setExpandedId(null);}}>Show all records in this section</button>}<p className="mb-3 text-sm text-slate-400">{items.length} matching records</p>{active!=="Pursuit"&&!data.writable&&<p className="mb-3 text-sm text-amber-200">Decisions require write authorization, a clean registry and an available writer.</p>}<OpportunityTable key={active} items={items} now={now} data={data} onDecision={decide} onMove={moveOpportunity} onBudget={saveBudget} onNote={saveNote} onTimeframe={saveTimeframe} busy={busy||refreshing} expandId={expandedId} showActions={active!=="Pursuit"&&!emailPrompt} showMoveMenu={active==="Pursuit"} proposalRecords={proposalRecords} onProposal={active==="Pursuit"&&preferenceAccount?(id)=>{selectWorkspace("Proposals");setProposalSelection(id);}:undefined} filters={facets} onFilter={linkedId?undefined:filterByTag}/></CollapsibleSection>}
+ {data&&active==="Proposals"&&(preferenceAccount?<ProposalLifecycleWorkspace key={preferenceAccount} account={preferenceAccount} opportunities={allRecords} eligibleIds={activeReview.map(o=>o.id)} today={proposalDay} initialSelected={proposalSelection}/>:<p role="status">Sign in to view shared proposal records.</p>)}
  {data&&active==="Calendar"&&<OpportunityCalendar opportunities={eligible} data={data} now={now} onOpen={openOpportunity}/>}
  {data&&active==="Qualification"&&<CollapsibleSection {...fold("qualification-records")} title="Qualification records" className={panel+" mt-6"}><p className="mb-3 text-sm text-slate-400">Stored LAB-US-01 v0.2 qualification scores only, across the full canonical registry; no v0.3 scores exist. Zero evidence coverage is not a scored opportunity.</p><Rows rows={data.qualification.filter((r,i)=>i===0||data!.opportunities.some(o=>o.id===r[0]&&["Active","Verification"].includes(lifecycle(o,now))))}/></CollapsibleSection>}
  {data&&active==="Evidence"&&<CollapsibleSection {...fold("evidence-records")} title="Evidence records" className="mt-6"><p className="mb-3 text-sm text-slate-400">Recorded evidence and provenance, not a new issuer verification. Includes historical records across the full canonical registry.</p>{data!.opportunities.filter(o=>evidenceFor(data,o.id).length>0).map(o=><details className={panel+" mb-3"} key={o.id}><summary className="cursor-pointer font-medium">{o.issuer}<InternationalEngagementTag opportunity={o}/> · {evidenceFor(data,o.id).length} evidence records</summary><p className="mt-2 text-xs text-slate-400">{o.id}</p>{evidenceFor(data,o.id).map((e,i)=><div key={i} className="mt-3 border-t border-slate-800 pt-3"><p className="text-sm">{e.status||"Verification unknown"}</p><p className="text-xs text-slate-400">{e.origin}</p>{e.url&&<a className="text-teal-300 underline" href={e.url} target="_blank" rel="noopener noreferrer">Open evidence document</a>}</div>)}</details>)}</CollapsibleSection>}
