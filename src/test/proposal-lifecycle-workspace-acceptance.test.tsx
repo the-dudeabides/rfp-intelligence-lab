@@ -37,3 +37,27 @@ describe("UX24 authenticated repository UI contract (synthetic transport only)",
   expect(net.mock.calls.filter(([,init])=>init?.method==="POST")).toHaveLength(1);
  });
 });
+
+describe("UX24 v2 workspace integration",()=>{
+ const extra={opportunityId:"expired",details:{opportunityId:"expired",baseRevision:1,stage:"awaiting-decision",submissionMethod:"email",proposalDocumentUrl:null},history:[]};
+ it("mounts explicit stage editor and saves through the shared revision-bound endpoint",async()=>{
+  const changed={...extra.details,baseRevision:2,stage:"shortlisted"};
+  const net=vi.fn(async(_url:string,init?:RequestInit)=>init?.method==="POST"?response({record:{...base,revision:2},details:changed}):response({records:[base],canWrite:true,detailsV2:[extra]}));vi.stubGlobal("fetch",net);
+  render(<ProposalLifecycleWorkspace opportunities={opportunities} eligibleIds={["active"]} account="fixture-editor" today={today} initialSelected="expired"/>);
+  await screen.findByRole("heading",{name:"Proposal stage and submission details"});
+  fireEvent.change(screen.getByRole("combobox",{name:"Proposal stage"}),{target:{value:"shortlisted"}});
+  fireEvent.click(screen.getByRole("button",{name:"Save additional details"}));
+  await waitFor(()=>expect(screen.getByRole("combobox",{name:"Proposal stage"})).toHaveValue("shortlisted"));
+  await waitFor(()=>expect(net.mock.calls.filter(([,init])=>init?.method==="POST")).toHaveLength(1));
+  const request=net.mock.calls.find(([,init])=>init?.method==="POST")![1]!;
+  expect(JSON.parse(String(request.body))).toEqual({record:base,details:changed});
+  await waitFor(()=>expect(screen.getByText("Shortlisted",{selector:"td"})).toBeInTheDocument());
+ });
+ it("fails closed when an authoritative sidecar is stale",async()=>{
+  const net=vi.fn(async()=>response({records:[base],canWrite:true,detailsV2:[{...extra,details:{...extra.details,baseRevision:2}}]}));vi.stubGlobal("fetch",net);
+  render(<ProposalLifecycleWorkspace opportunities={opportunities} eligibleIds={["active"]} account="fixture-editor" today={today} initialSelected="expired"/>);
+  await screen.findByText(/Proposal storage unavailable/);
+  expect(screen.queryByRole("button",{name:"Save additional details"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Save proposal"})).toBeNull();
+ });
+});
