@@ -52,3 +52,4 @@ jobs:
           node-version: "22"
       - run: bun install --frozen-lockfile
       - run: node tools/act-03-migration-cert.mjs
+      - run: node tools/rfp-ux24-migration-cert.mjs
