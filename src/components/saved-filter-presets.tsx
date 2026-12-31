@@ -1,12 +1,14 @@
-import {useEffect,useRef,useState} from "react";
-import {maxPresets,presetStorageKey,quickPresets,readPresets,sameSnapshot,validSnapshot,validatePresetName,type FilterPreset,type FilterSnapshot} from "@/lib/saved-filter-presets";
+import {useEffect,useId,useRef,useState} from "react";
+import {maxPresets,presetStorageKey,quickPresets,readPresets,sameSnapshot,validSnapshot,validatePresetName,type FilterPreset,type FilterSnapshot,type PresetView} from "@/lib/saved-filter-presets";
 
 import {loadAccountPresets,saveAccountPresets,mergeLegacyPresets,PreferenceConflict,type PreferenceState} from "@/lib/account-filter-presets";
 
 const control="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
 type Editor={kind:"save"}|{kind:"rename";id:string};
-export function SavedFilterPresets({account,current,onApply}:{account:string;current:FilterSnapshot|null;onApply:(s:FilterSnapshot)=>void}){
+export function SavedFilterPresets({account,current,view=current?.view??"Opportunities",onApply}:{account:string;view?:PresetView;current:FilterSnapshot|null;onApply:(s:FilterSnapshot)=>void}){
  const key=presetStorageKey(account);
+ const selectId=useId(),editorId=useId();
+ const starters=quickPresets.filter(p=>p.snapshot.view===view);
  const [state,setState]=useState<PreferenceState|null>(null);
  const presets=state?.presets??[];
  const [busy,setBusy]=useState(false);
@@ -72,8 +74,8 @@ export function SavedFilterPresets({account,current,onApply}:{account:string;cur
    }
   }finally{inFlight.current=false;if(mounted.current)setBusy(false);}
  };
- const apply=(p:FilterPreset)=>{setEditor(null);setError("");setMessage(p.name+" applied.");onApply(p.snapshot);};
- const selected=presets.find(p=>sameSnapshot(current,p.snapshot))??quickPresets.find(p=>sameSnapshot(current,p.snapshot));
+ const apply=(p:FilterPreset)=>{setEditor(null);setError("");setMessage("");onApply(p.snapshot);};
+ const selected=presets.find(p=>sameSnapshot(current,p.snapshot))??starters.find(p=>sameSnapshot(current,p.snapshot));
  const submit=()=>{
   if(!editor)return;
   const trimmed=name.trim();
@@ -93,24 +95,24 @@ export function SavedFilterPresets({account,current,onApply}:{account:string;cur
    },"Preset renamed.");
   }
  };
- return <section className="mb-3 flex flex-col gap-2 rounded-lg border border-border bg-background p-3" aria-label="Saved filter views">
+ return <section className="flex min-w-0 flex-col gap-2 border-b border-border pb-3" aria-label="Saved filter views">
   <div className="flex flex-wrap items-center gap-2">
-   <label htmlFor="rfp-saved-presets" className="text-sm font-semibold">Saved views</label>
-   <select id="rfp-saved-presets" aria-label="Saved filter presets" className={control+" min-w-[10rem] max-w-full"} value={selected?.id??""} onChange={e=>{const p=[...presets,...quickPresets].find(p=>p.id===e.target.value);if(p)apply(p);}}>
+   <label htmlFor={selectId} className="text-sm font-semibold">Saved views</label>
+   <select id={selectId} aria-label="Saved filter presets" className={control+" min-w-0 max-w-full sm:min-w-[10rem]"} value={selected?.id??""} onChange={e=>{const p=[...presets,...starters].find(p=>p.id===e.target.value);if(p)apply(p);}}>
     <option value="">Choose a view</option>
-    {presets.length>0&&<optgroup label="Your saved views">{presets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
-    <optgroup label="Quick views">{quickPresets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
+    {presets.length>0&&<optgroup label="Your saved views">{presets.map(p=><option key={p.id} value={p.id}>{p.name}{p.snapshot.view!==view?" · "+p.snapshot.view:""}</option>)}</optgroup>}
+    {starters.length>0&&<optgroup label="Quick views">{starters.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
    </select>
    <button type="button" className={control+" disabled:opacity-50"} disabled={!canSave||!snapshotReady} onClick={()=>{setEditor({kind:"save"});setName("");setError("");setMessage("");}}>Save current view</button>
    <button type="button" className={control} aria-expanded={manage} onClick={()=>setManage(v=>!v)}>Manage presets</button>
+   <span className="text-xs text-muted-foreground" aria-live="polite">{busy?"Syncing…":state?"Synced across devices":""}</span>
   </div>
-  <p className="text-xs text-muted-foreground">Personal presets are private to your signed-in account and sync across devices. {busy?"Syncing…":state?"Synced.":""}</p>
   {storageError&&<p role="alert" className="text-sm text-amber-700">{storageError}</p>}
   {migrationWarning&&<p role="alert" className="text-sm text-amber-700">{migrationWarning}</p>}
   {(storageError||migrationWarning)&&<button type="button" className={control+" self-start"} disabled={busy} onClick={()=>refreshRef.current()}>Retry sync</button>}
   {editor&&<form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();submit();}}>
-   <label className="text-sm font-medium" htmlFor="rfp-preset-name">{editor.kind==="rename"?"Rename preset":"Preset name"}</label>
-   <input autoFocus id="rfp-preset-name" className={control} maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. International strategy"/>
+   <label className="text-sm font-medium" htmlFor={editorId}>{editor.kind==="rename"?"Rename preset":"Preset name"}</label>
+   <input autoFocus id={editorId} className={control} maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. International strategy"/>
    <button type="submit" className={control} disabled={!canSave||!name.trim()}>{editor.kind==="rename"?"Rename":"Save preset"}</button>
    <button type="button" className={control} onClick={()=>{setEditor(null);setError("");}}>Cancel</button>
   </form>}
@@ -125,3 +127,4 @@ export function SavedFilterPresets({account,current,onApply}:{account:string;cur
   {error&&<p role="alert" className="text-sm text-amber-700">{error}</p>}{message&&<p role="status" className="text-sm text-muted-foreground">{message}</p>}
  </section>;
 }
+
