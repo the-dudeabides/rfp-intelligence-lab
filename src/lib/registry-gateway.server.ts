@@ -284,7 +284,14 @@ export async function registryGateway(req:Request,env:unknown,trustedEmailDecisi
       const snapshot=await read.json();
       if(!Array.isArray(snapshot.integrityIssues)||snapshot.integrityIssues.length)return json({error:"Registry integrity check failed"},409);
       const canonical=parseRegistry(snapshot);
-      return serveProposalLifecycle(req,writerAuthorityConfigFromEnv(env),{actor:s.email,account:await viewerPreferenceKey(s.email,c.secret),canWrite:c.writeEnabled&&s.writable===true,canonicalIds:new Set(canonical.opportunities.map(o=>o.id))});
+      const backend=writerAuthorityConfigFromEnv(env);
+      const bindings=env&&typeof env==="object"?env as Record<string,unknown>:{};
+      const setting=(key:string)=>typeof bindings[key]==="string"?String(bindings[key]).trim():typeof process!=="undefined"?(process.env[key]||"").trim():"";
+      const enableDetails=setting("RFP_PROPOSAL_V2_ENABLED")==="true";
+      // The explicit project URL is a second independent deployment gate.
+      // Never select another backend or fall back after a requested v2 enablement.
+      if(enableDetails&&(!backend.supabaseUrl||setting("RFP_PROPOSAL_V2_EXPECTED_SUPABASE_URL")!==backend.supabaseUrl))return json({error:"Proposal details backend not certified"},503);
+      return serveProposalLifecycle(req,backend,{actor:s.email,account:await viewerPreferenceKey(s.email,c.secret),canWrite:c.writeEnabled&&s.writable===true,canonicalIds:new Set(canonical.opportunities.map(o=>o.id))},new Date(),enableDetails);
     }
     if(path==="/api/registry/presets"){
       const s=await open(c,cookie(req,"__Host-rfp-session")) as Session|null;
