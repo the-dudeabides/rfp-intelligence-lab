@@ -57,6 +57,24 @@ function budget(s, kind, key, purpose) {
     if(purpose==="urgent") require(s.details.size+1+Math.max(reservedVerify,outstanding)<=LIMITS.detail,"candidate verification capacity reserved");
   }
 }
+function nextWork(s) {
+  if(s.active)return {kind:"RECONCILE_ACTIVE_READ",workId:s.active};
+  const retry=[...s.operations.values()].find(o=>o.status==="RETRYABLE");
+  if(retry)return {kind:retry.attempt<3?"RETRY_READ":"BLOCKED_RETRY_CAP",workId:retry.id,attempt:retry.attempt+1};
+  const blocked=[...s.operations.values()].find(o=>o.status==="BLOCKED");
+  if(blocked)return {kind:"BLOCKED_READ",workId:blocked.id};
+  for(const k of s.plan.backlog)if(!s.backlogDone.has(k))return {kind:"backlog-check",key:k};
+  for(const k of s.plan.urgent)if(!s.urgentDone.has(k))return {kind:"urgent-check",key:k};
+  for(const k of s.plan.sources)if(!s.sourceDone.has(k))return {kind:"source",key:k};
+  for(const q of s.plan.queries)if(!s.queryDone.has(q.id))return {kind:"broad",workId:q.id,query:q.query,lane:q.lane};
+  if([...s.seen.values()].some(x=>x.disposition==="UNRESOLVED"))return {kind:"BLOCKED_UNRESOLVED_IDENTITY"};
+  for(const key of pendingSeeds(s)){
+    if([...s.operations.values()].some(o=>o.phase==="VERIFY"&&o.key===key&&o.kind==="detail"&&o.status==="COMPLETE"))return {kind:"VERIFY_DISPOSITION_OR_TARGETED_READ",key};
+    if(!s.details.has(key)&&s.details.size>=LIMITS.detail)return {kind:"BLOCKED_DETAIL_CAP",key};
+    return {kind:"detail",purpose:"verify",key};
+  }
+  return {kind:"EXISTING_INTAKE_REVIEW_GATE"};
+}
 function summary(s) {
   const unresolvedSources=s.plan.sources.filter(x=>!s.sourceDone.has(x));
   const unresolvedUrgent=s.plan.urgent.filter(x=>!s.urgentDone.has(x));
@@ -68,7 +86,7 @@ function summary(s) {
   const unresolvedIdentity=[...s.seen.values()].filter(x=>x.disposition==="UNRESOLVED").map(x=>x.key);
   const discoveryComplete=!unresolvedSources.length&&!unresolvedUrgent.length&&!unresolvedBacklog.length&&!unresolvedLanes.length&&!unresolvedQueries.length&&!unresolvedIdentity.length&&!openOperations.some(x=>s.operations.get(x.id).phase==="DISCOVERY");
   const verifyComplete=discoveryComplete&&!pending.length&&!openOperations.some(x=>s.operations.get(x.id).phase==="VERIFY");
-  return { date:s.plan.date, head:s.previous, counts:{ broad:s.broad, screened:s.seen.size, detail:s.details.size, targeted:s.targetedTotal, knownSourceOpens:s.opens,unconfirmedReadAttempts:s.unconfirmedReadAttempts,unscreenedResults:s.unscreened }, remaining:{broad:LIMITS.broad-s.broad,screened:LIMITS.screened-s.seen.size,detail:LIMITS.detail-s.details.size,targeted:LIMITS.targeted-s.targetedTotal}, allocations:Object.fromEntries(["triage","verify","urgent"].map(p=>[p,[...s.details.values()].filter(v=>v===p).length])), unresolvedSources,unresolvedUrgent,unresolvedBacklog,unresolvedLanes,unresolvedQueries,unresolvedIdentity,pending,openOperations,active:s.active, discoveryComplete,verifyComplete, eligibleForExistingIntakeReview:verifyComplete, candidates:[...s.seeds].map(([key,disposition])=>({key,disposition})), identities:[...s.seen.values()] };
+  return { date:s.plan.date, head:s.previous, counts:{ broad:s.broad, screened:s.seen.size, detail:s.details.size, targeted:s.targetedTotal, knownSourceOpens:s.opens,unconfirmedReadAttempts:s.unconfirmedReadAttempts,unscreenedResults:s.unscreened }, remaining:{broad:LIMITS.broad-s.broad,screened:LIMITS.screened-s.seen.size,detail:LIMITS.detail-s.details.size,targeted:LIMITS.targeted-s.targetedTotal}, allocations:Object.fromEntries(["triage","verify","urgent"].map(p=>[p,[...s.details.values()].filter(v=>v===p).length])), unresolvedSources,unresolvedUrgent,unresolvedBacklog,unresolvedLanes,unresolvedQueries,unresolvedIdentity,pending,openOperations,active:s.active, nextWork:nextWork(s), discoveryComplete,verifyComplete, eligibleForExistingIntakeReview:verifyComplete, candidates:[...s.seeds].map(([key,disposition])=>({key,disposition})), identities:[...s.seen.values()] };
 }
 function apply(s,e) {
   require(e && id(e.id) && timestamp(e.at) && e.at>=s.lastAt && e.previous===s.previous && id(e.runId), "invalid event lineage");
@@ -155,10 +173,51 @@ export function propose(plan,events,expectedHead,event) {
   const next={...event,previous:s.previous};apply(s,next);
   return {event:next, state:summary(s)};
 }
+
+// Native existing journal row adapter. Caller performs bounded complete reads/append/readback.
+// OPS12 rows coexist with historical manifests, never reinterpret or modify those manifests.
+export const JOURNAL_HEADER=["Occurrence (ET)","Phase","Run key","Recorded UTC","Result","Sequence","Record key","Public evidence / JSON"];
+const rowEquals=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function readJournal(rows,occurrence) {
+  require(Array.isArray(rows)&&rowEquals(rows[0],JOURNAL_HEADER)&&date(occurrence),"exact journal schema required");
+  const filtered=rows.slice(1).filter(r=>r[0]===occurrence&&String(r[6]).startsWith("OPS12-"));
+  if(!filtered.length)return null;
+  let plan=null;const events=[];const keys=new Set();
+  for(const [i,r] of filtered.entries()){
+    require(r.length===8&&r.every(x=>typeof x==="string")&&r[5]===String(i+1)&&!keys.has(r[6]),"journal duplicate, missing or invalid sequence");
+    keys.add(r[6]);const data=JSON.parse(r[7]);
+    require(JSON.stringify(data)===r[7],"journal payload not exact compact JSON");
+    if(i===0){
+      require(r[6]==="OPS12-PLAN"&&r[1]==="DISCOVERY"&&r[4]==="PLAN"&&id(r[2])&&timestamp(r[3])&&data.date===occurrence,"invalid plan row");plan=data;
+    }else{
+      require(plan&&r[6]==="OPS12-"+data.id&&r[1]===data.phase&&r[2]===data.runId&&r[3]===data.at&&r[4]===data.type,"journal event metadata mismatch");
+      events.push(data);
+    }
+  }
+  return {plan,events,state:replay(plan,events),controllerRows:filtered};
+}
+export function journalProposal(rows,occurrence,{plan,runId,recordedAt,event,expectedHead}){
+  const current=readJournal(rows,occurrence);
+  if(!current){
+    require(!event&&plan&&plan.date===occurrence&&id(runId)&&timestamp(recordedAt)&&recordedAt>=plan.snapshotAt,"plan initialization required");
+    const state=replay(plan,[]);
+    return {row:[occurrence,"DISCOVERY",runId,recordedAt,"PLAN","1","OPS12-PLAN",JSON.stringify(plan)],state};
+  }
+  require(!plan&&event,"existing immutable plan; propose event only");
+  const next=propose(current.plan,current.events,expectedHead,event);
+  return {row:[occurrence,next.event.phase,next.event.runId,next.event.at,next.event.type,String(current.controllerRows.length+1),"OPS12-"+next.event.id,JSON.stringify(next.event)],state:next.state};
+}
+export function verifyJournalAppend(before,after,occurrence,proposedRow){
+  const old=readJournal(before,occurrence),fresh=readJournal(after,occurrence);
+  require(fresh&&fresh.controllerRows.length===(old?.controllerRows.length??0)+1&&rowEquals(fresh.controllerRows.at(-1),proposedRow),"append readback uncertain");
+  require((old?.controllerRows??[]).every((r,i)=>rowEquals(r,fresh.controllerRows[i])),"prior checkpoint changed");
+  return fresh.state;
+}
+
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const x=JSON.parse(readFileSync(0,"utf8"));
-    const out=x.event?propose(x.plan,x.events,x.expectedHead,x.event):replay(x.plan,x.events);
+    const out=x.mode==="journal-read"?readJournal(x.rows,x.occurrence):x.mode==="journal-propose"?journalProposal(x.rows,x.occurrence,x.proposal):x.mode==="journal-verify"?verifyJournalAppend(x.before,x.after,x.occurrence,x.proposedRow):x.event?propose(x.plan,x.events,x.expectedHead,x.event):replay(x.plan,x.events);
     process.stdout.write(JSON.stringify(out)+"\n");
   } catch(e) { process.stderr.write(String(e.message)+"\n");process.exitCode=1; }
 }
