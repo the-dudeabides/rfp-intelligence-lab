@@ -26,7 +26,7 @@ async function sessionCookie(writable:boolean, email="test@example.com", exp=Dat
 const writeEnv={...env,RFP_ENABLE_WRITEBACK:"true",RFP_WRITER_MODE:"manual",RFP_WRITER_AUTHORITY_MODE:"memory",RFP_WRITER_AUTHORITY_ALLOW_MEMORY:"true"};
 const requestId="12345678-1234-1234-1234-123456789abc";
 const opHeader=["ID","Issuer","Scope","Type","Deadline raw","Published USD","Budget basis","Review state","Next action / notes","Official URL","Version"];
-const opRow=["RFP-X","Example","AI","RFP","2027-01-01","","unknown","Research","","",1];
+const opRow=["RFP-X","Example","AI","RFP",new Date(Date.now()+30*86400000).toISOString().slice(0,10),"","unknown","Research","","",1];
 const activityHeader=["ID","Version","Event","Run"];
 async function decision(writable:boolean, config:Record<string,string>=writeEnv, body:unknown={id:"RFP-X",action:"Archive",requestId,expectedVersion:1},email="test@example.com",exp=Date.now()+60000){
  return registryGateway(new Request(origin+"/api/registry/decision",{method:"POST",headers:{origin,"content-type":"application/json",cookie:await sessionCookie(writable,email,exp)},body:JSON.stringify(body&&typeof body==="object"?{expectedDecisionRun:null,...body}:body)}),config);
