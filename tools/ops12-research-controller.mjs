@@ -116,16 +116,16 @@ function apply(s,e) {
     if(e.kind==="detail"&&!s.details.has(e.key)) s.details.set(e.key,e.purpose);
     const op={id:e.workId,phase:e.phase,kind:e.kind,key:e.key,purpose:e.purpose,query:e.query,lane:e.lane,attempt:e.attempt,status:"ACTIVE",start:e.at,runId:e.runId};
     s.operations.set(e.workId,op);s.active=e.workId;
-  } else if(e.type==="FINISH") {
+  } else if(e.type==="FINISH"||e.type==="CHECKPOINT") {
     require(s.active===e.workId,"no matching active operation");
     const op=s.operations.get(e.workId);
     require(op.phase===e.phase&&op.runId===e.runId&&e.attempt===op.attempt,"operation lineage mismatch");
-    require(["COMPLETE","RETRYABLE","BLOCKED"].includes(e.status)&&string(e.evidenceRef),"result evidence required");
+    require((e.type==="CHECKPOINT"?e.status==="PARTIAL":["COMPLETE","RETRYABLE","BLOCKED"].includes(e.status))&&string(e.evidenceRef),"result evidence required");
     require(Number.isSafeInteger(e.opens)&&e.opens>=0,"actual open count required");
     // Only completed attributable results can change screened identities.
     require(Array.isArray(e.results),"explicit results array required");
     require(Number.isSafeInteger(e.unscreened)&&e.unscreened>=0,"unscreened count required");
-    require(e.status==="COMPLETE"||e.results.length===0,"checkpoint successful results before retry");
+    require(e.type==="CHECKPOINT"||e.status==="COMPLETE"||e.results.length===0,"checkpoint successful results before retry");
     require(op.phase==="DISCOVERY"||e.results.length===0,"VERIFY cannot add search identities");
     require(["broad","source","urgent-check","backlog-check","detail"].includes(op.kind)||e.results.length===0,"invalid result origin");
     for(const r of e.results){
@@ -144,7 +144,7 @@ function apply(s,e) {
       if(op.kind==="backlog-check"){require(e.coverage==="ACCESS_LIMITED"||e.results.some(r=>identity(r)===op.key),"backlog identity not checked");s.backlogDone.add(op.key);}
       if(op.kind==="broad"){s.lanesDone.add(op.lane);s.queryDone.add(op.id);}
     }
-    s.opens+=e.opens;s.unscreened+=e.unscreened;op.status=e.status;s.active=null;
+    s.opens+=e.opens;s.unscreened+=e.unscreened;if(e.type==="FINISH"){op.status=e.status;s.active=null;}
   } else if(e.type==="RECOVER_READ") {
     require(s.active===e.workId && string(e.evidenceRef),"active read evidence required");
     const op=s.operations.get(e.workId);
