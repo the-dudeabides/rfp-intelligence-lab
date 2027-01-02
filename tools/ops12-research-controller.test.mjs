@@ -103,3 +103,12 @@ test("queue prioritizes carryover then urgent and existing mandatory plan before
   x.begin("bc","backlog-check",{key:key(2)});x.finish("bc",{coverage:"ACCESS_LIMITED",coverageReason:"fixture"});
   assert.deepEqual(x.state().nextWork,{kind:"urgent-check",key:key(1)});
 });
+
+test("partial successful source screens persist before interrupted source retry",()=>{
+  const x=setup();x.begin("source-mandatory","source",{key:"mandatory"});
+  x.add({type:"CHECKPOINT",status:"PARTIAL",workId:"source-mandatory",attempt:1,evidenceRef:"fixture",opens:1,unscreened:0,results:[lead(1)]});
+  assert.equal(x.state().counts.screened,1);assert.equal(x.state().discoveryComplete,false);
+  x.finish("source-mandatory",{status:"RETRYABLE",opens:0});
+  x.begin("source-mandatory","source",{key:"mandatory",attempt:2});x.finish("source-mandatory",{attempt:2,coverage:"CHECKED",coverageReason:"fixture",results:[lead(1)]});
+  assert.equal(x.state().counts.screened,1);assert.equal(x.state().pending.length,1);
+});
