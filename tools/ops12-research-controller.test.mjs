@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {identity,replay,propose} from "./ops12-research-controller.mjs";
+import {identity,replay,propose,JOURNAL_HEADER,journalProposal,readJournal,verifyJournalAppend} from "./ops12-research-controller.mjs";
 const at="2027-01-02T08:00:00.000Z";
 const lanes=["direct","international","consulting","framework"];
 const lead=(n,disposition="SEED")=>({issuer:"Fixture "+n,reference:"RFP-"+n,sourceUrl:"https://example.invalid/rfp/"+n,disposition,reason:"synthetic offline fixture"});
@@ -83,4 +83,23 @@ test("unresolved identity blocks discovery; unsafe URL rejected",()=>{
 });
 test("carryover cannot disappear when today's source results are empty",()=>{
   const x=setup({backlog:[42]});x.cover();assert.equal(x.state().discoveryComplete,true);assert.equal(x.state().verifyComplete,false);assert.deepEqual(x.state().pending,[key(42)]);
+});
+
+test("existing Sheets journal adapter appends exact rows and rejects altered or duplicate readback",()=>{
+  const x=setup();const before=[JOURNAL_HEADER,["2027-01-01","DISCOVERY","historic","2027-01-01T08:00:00.000Z","PARTIAL","1","MANIFEST","{}"]];
+  const p=journalProposal(before,x.plan.date,{plan:x.plan,runId:"natural-run",recordedAt:at});
+  const rows=[...before,p.row];assert.equal(verifyJournalAppend(before,rows,x.plan.date,p.row).head,p.state.head);
+  const e=journalProposal(rows,x.plan.date,{expectedHead:p.state.head,event:{id:"b1",at,runId:"natural-run",phase:"DISCOVERY",type:"BEGIN",workId:"q-direct",kind:"broad",lane:"direct",query:"fixture direct",attempt:1}});
+  const next=[...rows,e.row];assert.equal(verifyJournalAppend(rows,next,x.plan.date,e.row).counts.broad,1);
+  assert.equal(readJournal(next,x.plan.date).state.active,"q-direct");
+  assert.throws(()=>verifyJournalAppend(rows,[...next,e.row],x.plan.date,e.row),/duplicate/);
+  const changed=structuredClone(next);changed[2][3]="2027-01-02T08:01:00.000Z";assert.throws(()=>verifyJournalAppend(rows,changed,x.plan.date,e.row),/prior checkpoint changed/);
+  assert.throws(()=>verifyJournalAppend(rows,rows,x.plan.date,e.row),/uncertain/);
+});
+
+test("queue prioritizes carryover then urgent and existing mandatory plan before optional work",()=>{
+  const x=setup({urgent:[1],backlog:[2]});
+  assert.deepEqual(x.state().nextWork,{kind:"backlog-check",key:key(2)});
+  x.begin("bc","backlog-check",{key:key(2)});x.finish("bc",{coverage:"ACCESS_LIMITED",coverageReason:"fixture"});
+  assert.deepEqual(x.state().nextWork,{kind:"urgent-check",key:key(1)});
 });
