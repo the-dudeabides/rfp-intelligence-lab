@@ -32,11 +32,28 @@ test("source and query results count exact identity union, preserving attributio
 test("optional search and triage cannot precede mandatory work",()=>{
   const x=setup();assert.throws(()=>x.begin("extra","broad",{lane:"direct",query:"extra"}),/planned queries/);
 });
-test("20 urgent deep inspections cannot eat eight reserved verification slots",()=>{
-  const x=setup({urgent:Array.from({length:20},(_,i)=>i)});
-  for(let i=0;i<17;i++){x.begin("d"+i,"detail",{key:key(i),purpose:"urgent"});x.finish("d"+i);}
-  assert.throws(()=>x.begin("d17","detail",{key:key(17),purpose:"urgent"}),/reserved/);
-  assert.equal(x.state().counts.detail,17);assert.equal(x.state().discoveryComplete,false);
+test("January 2 shape: twenty existing monitors and seven candidate verifications use separate pools",()=>{
+  const x=setup({urgent:Array.from({length:20},(_,i)=>i),backlog:Array.from({length:7},(_,i)=>100+i)});
+  for(let i=0;i<20;i++){x.begin("d"+i,"detail",{key:key(i),purpose:"urgent"});x.finish("d"+i);}
+  x.cover();
+  assert.equal(x.state().counts.monitoring,20);assert.equal(x.state().counts.detail,0);
+  for(let i=100;i<107;i++){
+    x.begin("v"+i,"detail",{key:key(i),purpose:"verify",phase:"VERIFY"});x.finish("v"+i,{phase:"VERIFY"});
+    x.add({type:"DISPOSITION",phase:"VERIFY",key:key(i),disposition:"INTAKE_REVIEW",reason:"synthetic fixture",evidenceRef:"fixture",packetRef:"fixture-"+i});
+  }
+  assert.equal(x.state().counts.detail,7);assert.equal(x.state().counts.monitoring,20);assert.equal(x.state().remaining.detail,18);assert.equal(x.state().verifyComplete,true);
+});
+test("monitoring cap is independent, retained monitoring checks reuse identity",()=>{
+  const x=setup({urgent:Array.from({length:26},(_,i)=>i)});
+  for(let i=0;i<25;i++){x.begin("d"+i,"detail",{key:key(i),purpose:"urgent"});x.finish("d"+i);}
+  x.begin("urgent-first","urgent-check",{key:key(0)});x.finish("urgent-first",{coverage:"CHECKED",coverageReason:"fixture"});
+  assert.throws(()=>x.begin("d25","detail",{key:key(25),purpose:"urgent"}),/monitoring cap/);
+  assert.equal(x.state().counts.monitoring,25);assert.equal(x.state().counts.detail,0);assert.equal(x.state().discoveryComplete,false);
+});
+test("existing monitoring identities cannot be admitted as new seeds or overlap backlog",()=>{
+  assert.throws(()=>setup({urgent:[1],backlog:[1]}).state(),/must not overlap/);
+  const x=setup({urgent:[1]});x.begin("source-mandatory","source",{key:"mandatory"});
+  assert.throws(()=>x.finish("source-mandatory",{coverage:"CHECKED",coverageReason:"fixture",results:[lead(1)]}),/cannot be a new seed/);
 });
 test("triage cap, candidate slot reuse and verification only after discovery",()=>{
   const x=setup();x.cover(Array.from({length:13},(_,i)=>lead(i)));
@@ -112,3 +129,4 @@ test("partial successful source screens persist before interrupted source retry"
   x.begin("source-mandatory","source",{key:"mandatory",attempt:2});x.finish("source-mandatory",{attempt:2,coverage:"CHECKED",coverageReason:"fixture",results:[lead(1)]});
   assert.equal(x.state().counts.screened,1);assert.equal(x.state().pending.length,1);
 });
+
