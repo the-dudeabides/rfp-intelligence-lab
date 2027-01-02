@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const LIMITS = Object.freeze({ broad: 20, screened: 65, detail: 25, targeted: 30, perCandidate: 2, triage: 12, verify: 8, urgent: 5 });
+export const LIMITS = Object.freeze({ broad: 20, screened: 65, detail: 25, targeted: 30, perCandidate: 2, triage: 12, verify: 8, monitoring: 25 });
 const fail = (message) => { throw new Error(message); };
 const require = (ok, message) => { if (!ok) fail(message); };
 const string = (x) => typeof x === "string" && x.trim().length > 0;
@@ -27,11 +27,12 @@ function planCheck(plan) {
   require(uniqueList(plan.sources) && plan.sources.length > 0 && uniqueList(plan.urgent) && uniqueList(plan.backlog), "exact plan lists required");
   require(Array.isArray(plan.lanes) && plan.lanes.length === 4 && new Set(plan.lanes).size === 4 && plan.lanes.every(id), "four source lanes required");
   require(Array.isArray(plan.queries) && plan.queries.length>=4 && plan.queries.length<=LIMITS.broad && uniqueList(plan.queries.map(q=>q.id)) && plan.queries.every(q=>string(q.query)&&plan.lanes.includes(q.lane)) && plan.lanes.every(l=>plan.queries.some(q=>q.lane===l)), "explicit mandatory query plan required");
+  require(!plan.urgent.some(k=>plan.backlog.includes(k)), "monitoring and backlog identities must not overlap");
   require(plan.urgent.every(x=>/^[a-f0-9]{64}$/.test(x)) && plan.backlog.every(x=>/^[a-f0-9]{64}$/.test(x)), "plan candidate keys required");
 }
 function newState(plan) {
   planCheck(plan);
-  return { plan:structuredClone(plan), events:[], operations:new Map(), seen:new Map(), seeds:new Map(plan.backlog.map(k=>[k,"PENDING"])), details:new Map(), targeted:new Map(), broad:0, targetedTotal:0, opens:0, unconfirmedReadAttempts:0, unscreened:0, sourceDone:new Set(), urgentDone:new Set(), backlogDone:new Set(), lanesDone:new Set(), queryDone:new Set(), checks:[], active:null, lastAt:plan.snapshotAt, previous:hash(plan) };
+  return { plan:structuredClone(plan), events:[], operations:new Map(), seen:new Map(), seeds:new Map(plan.backlog.map(k=>[k,"PENDING"])), details:new Map(), monitoring:new Set(), targeted:new Map(), broad:0, targetedTotal:0, opens:0, unconfirmedReadAttempts:0, unscreened:0, sourceDone:new Set(), urgentDone:new Set(), backlogDone:new Set(), lanesDone:new Set(), queryDone:new Set(), checks:[], active:null, lastAt:plan.snapshotAt, previous:hash(plan) };
 }
 function mandatoryPending(s) {
   return s.plan.sources.some(x=>!s.sourceDone.has(x)) || s.plan.urgent.some(x=>!s.urgentDone.has(x)) || s.plan.backlog.some(x=>!s.backlogDone.has(x)) || s.plan.lanes.some(x=>!s.lanesDone.has(x)) || s.plan.queries.some(q=>!s.queryDone.has(q.id));
@@ -43,18 +44,20 @@ function budget(s, kind, key, purpose) {
     require(s.details.has(key),"targeted retrieval requires detailed identity");
     require(s.targetedTotal<LIMITS.targeted && (s.targeted.get(key)??0)<LIMITS.perCandidate,"targeted cap");
   }
+  if(kind==="urgent-check"||(kind==="detail"&&purpose==="urgent")) {
+    require(s.monitoring.has(key)||s.monitoring.size<LIMITS.monitoring,"monitoring cap");
+    return;
+  }
   if (kind==="detail" && !s.details.has(key)) {
     require(s.details.size<LIMITS.detail,"detail cap");
     const triage=[...s.details.values()].filter(x=>x==="triage").length;
     const reservedVerify=Math.max(0,LIMITS.verify-[...s.details.values()].filter(x=>x==="verify").length);
-    const reservedUrgent=Math.max(0,LIMITS.urgent-[...s.details.values()].filter(x=>x==="urgent").length);
     const outstanding=pendingSeeds(s).filter(x=>!s.details.has(x)).length;
     if(purpose==="triage") {
       require(triage<LIMITS.triage,"triage cap");
       require(!mandatoryPending(s),"mandatory checks precede optional detailed triage");
-      require(s.details.size+1+Math.max(reservedVerify,outstanding)+reservedUrgent<=LIMITS.detail,"verification/urgent capacity reserved");
+      require(s.details.size+1+Math.max(reservedVerify,outstanding)<=LIMITS.detail,"verification capacity reserved");
     }
-    if(purpose==="urgent") require(s.details.size+1+Math.max(reservedVerify,outstanding)<=LIMITS.detail,"candidate verification capacity reserved");
   }
 }
 function nextWork(s) {
@@ -64,7 +67,7 @@ function nextWork(s) {
   const blocked=[...s.operations.values()].find(o=>o.status==="BLOCKED");
   if(blocked)return {kind:"BLOCKED_READ",workId:blocked.id};
   for(const k of s.plan.backlog)if(!s.backlogDone.has(k))return {kind:"backlog-check",key:k};
-  for(const k of s.plan.urgent)if(!s.urgentDone.has(k))return {kind:"urgent-check",key:k};
+  for(const k of s.plan.urgent)if(!s.urgentDone.has(k))return {kind:s.monitoring.has(k)||s.monitoring.size<LIMITS.monitoring?"urgent-check":"BLOCKED_MONITORING_CAP",key:k};
   for(const k of s.plan.sources)if(!s.sourceDone.has(k))return {kind:"source",key:k};
   for(const q of s.plan.queries)if(!s.queryDone.has(q.id))return {kind:"broad",workId:q.id,query:q.query,lane:q.lane};
   if([...s.seen.values()].some(x=>x.disposition==="UNRESOLVED"))return {kind:"BLOCKED_UNRESOLVED_IDENTITY"};
@@ -86,7 +89,7 @@ function summary(s) {
   const unresolvedIdentity=[...s.seen.values()].filter(x=>x.disposition==="UNRESOLVED").map(x=>x.key);
   const discoveryComplete=!unresolvedSources.length&&!unresolvedUrgent.length&&!unresolvedBacklog.length&&!unresolvedLanes.length&&!unresolvedQueries.length&&!unresolvedIdentity.length&&!openOperations.some(x=>s.operations.get(x.id).phase==="DISCOVERY");
   const verifyComplete=discoveryComplete&&!pending.length&&!openOperations.some(x=>s.operations.get(x.id).phase==="VERIFY");
-  return { date:s.plan.date, head:s.previous, counts:{ broad:s.broad, screened:s.seen.size, detail:s.details.size, targeted:s.targetedTotal, knownSourceOpens:s.opens,unconfirmedReadAttempts:s.unconfirmedReadAttempts,unscreenedResults:s.unscreened }, remaining:{broad:LIMITS.broad-s.broad,screened:LIMITS.screened-s.seen.size,detail:LIMITS.detail-s.details.size,targeted:LIMITS.targeted-s.targetedTotal}, allocations:Object.fromEntries(["triage","verify","urgent"].map(p=>[p,[...s.details.values()].filter(v=>v===p).length])), unresolvedSources,unresolvedUrgent,unresolvedBacklog,unresolvedLanes,unresolvedQueries,unresolvedIdentity,pending,openOperations,active:s.active, nextWork:nextWork(s), discoveryComplete,verifyComplete, eligibleForExistingIntakeReview:verifyComplete, candidates:[...s.seeds].map(([key,disposition])=>({key,disposition})), identities:[...s.seen.values()] };
+  return { date:s.plan.date, head:s.previous, counts:{ broad:s.broad, screened:s.seen.size, detail:s.details.size, monitoring:s.monitoring.size, targeted:s.targetedTotal, knownSourceOpens:s.opens,unconfirmedReadAttempts:s.unconfirmedReadAttempts,unscreenedResults:s.unscreened }, remaining:{broad:LIMITS.broad-s.broad,screened:LIMITS.screened-s.seen.size,detail:LIMITS.detail-s.details.size,monitoring:LIMITS.monitoring-s.monitoring.size,targeted:LIMITS.targeted-s.targetedTotal}, allocations:Object.fromEntries(["triage","verify"].map(p=>[p,[...s.details.values()].filter(v=>v===p).length])), unresolvedSources,unresolvedUrgent,unresolvedBacklog,unresolvedLanes,unresolvedQueries,unresolvedIdentity,pending,openOperations,active:s.active, nextWork:nextWork(s), discoveryComplete,verifyComplete, eligibleForExistingIntakeReview:verifyComplete, candidates:[...s.seeds].map(([key,disposition])=>({key,disposition})), identities:[...s.seen.values()] };
 }
 function apply(s,e) {
   require(e && id(e.id) && timestamp(e.at) && e.at>=s.lastAt && e.previous===s.previous && id(e.runId), "invalid event lineage");
@@ -107,13 +110,14 @@ function apply(s,e) {
     if(e.kind==="urgent-check") require(e.phase==="DISCOVERY" && s.plan.urgent.includes(e.key) && !s.urgentDone.has(e.key),"urgent identity not pending");
     if(e.kind==="detail") {
       require(/^[a-f0-9]{64}$/.test(e.key) && ["triage","verify","urgent"].includes(e.purpose),"detailed identity required");
-      require((e.purpose==="verify"&&e.phase==="VERIFY"&&s.seeds.get(e.key)==="PENDING") || (e.purpose==="urgent"&&e.phase==="DISCOVERY"&&s.plan.urgent.includes(e.key)) || (e.purpose==="triage"&&e.phase==="DISCOVERY"&&s.seen.has(e.key)),"detail purpose mismatch");
+      require((e.purpose==="verify"&&e.phase==="VERIFY"&&s.seeds.get(e.key)==="PENDING") || (e.purpose==="urgent"&&e.phase==="DISCOVERY"&&s.plan.urgent.includes(e.key)) || (e.purpose==="triage"&&e.phase==="DISCOVERY"&&s.seen.has(e.key)&&!s.plan.urgent.includes(e.key)),"detail purpose mismatch");
     }
     if(e.kind==="targeted") require(e.phase==="VERIFY" && s.seeds.get(e.key)==="PENDING"&&string(e.query),"targeted retrieval requires pending verification");
     budget(s,e.kind,e.key,e.purpose);
     if(e.kind==="broad") s.broad++;
     if(e.kind==="targeted"){s.targetedTotal++;s.targeted.set(e.key,(s.targeted.get(e.key)??0)+1);}
-    if(e.kind==="detail"&&!s.details.has(e.key)) s.details.set(e.key,e.purpose);
+    if(e.kind==="urgent-check"||(e.kind==="detail"&&e.purpose==="urgent"))s.monitoring.add(e.key);
+    if(e.kind==="detail"&&e.purpose!=="urgent"&&!s.details.has(e.key)) s.details.set(e.key,e.purpose);
     const op={id:e.workId,phase:e.phase,kind:e.kind,key:e.key,purpose:e.purpose,query:e.query,lane:e.lane,attempt:e.attempt,status:"ACTIVE",start:e.at,runId:e.runId};
     s.operations.set(e.workId,op);s.active=e.workId;
   } else if(e.type==="FINISH"||e.type==="CHECKPOINT") {
@@ -135,6 +139,7 @@ function apply(s,e) {
       const prev=s.seen.get(k);
       if(prev) require(prev.disposition===r.disposition || prev.disposition==="UNRESOLVED","conflicting screening dispositions");
       s.seen.set(k,{key:k,issuer:r.issuer,reference:r.reference??null,title:r.title??null,deadline:r.deadline??null,disposition:r.disposition,reason:r.reason,sourceUrls:[...new Set([...(prev?.sourceUrls??[]),r.sourceUrl])],workIds:[...new Set([...(prev?.workIds??[]),op.id])]});
+      require(r.disposition!=="SEED"||!s.plan.urgent.includes(k),"existing monitoring identity cannot be a new seed");
       if(r.disposition==="SEED"&&!s.seeds.has(k)) s.seeds.set(k,"PENDING");
     }
     if(e.status==="COMPLETE") {
@@ -221,3 +226,4 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     process.stdout.write(JSON.stringify(out)+"\n");
   } catch(e) { process.stderr.write(String(e.message)+"\n");process.exitCode=1; }
 }
+
